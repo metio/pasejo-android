@@ -32,6 +32,12 @@ android {
     }
 
     buildTypes {
+        // The debug build installs beside the release one, under its own
+        // name, sign-in scheme and keys, so development never touches the
+        // device that is in daily use.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -44,6 +50,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 

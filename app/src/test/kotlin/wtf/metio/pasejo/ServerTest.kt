@@ -54,6 +54,9 @@ class ServerTest {
                 public_url = "$url"
                 database_url = "sqlite://${File(dir, "pasejo.db").path}?mode=rwc"
                 master_key_file = "${File(dir, "master.key").path}"
+
+                [apps]
+                redirect_uris = ["${MainActivity.REDIRECT}"]
                 """.trimIndent(),
             )
             server = ProcessBuilder(binary().path, "--config", File(dir, "pasejo-server.toml").path, "serve")
