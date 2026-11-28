@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">ロック解除後にストアが開いたままになる秒数。</string>
     <string name="restriction_allow_copy">コピーを許可</string>
     <string name="restriction_allow_copy_description">パスワードとコードをクリップボードにコピーできるかどうか。</string>
+
+    <string name="welcome_title">pasejo へようこそ</string>
+    <string name="welcome_explanation">組織の pasejo サーバーに接続するか、コンピューター上で pasejo コマンドラインが管理しているストアファイルを開きます。</string>
+    <string name="action_connect">サーバーに接続</string>
+    <string name="action_open_file">ストアファイルを開く</string>
+    <string name="add_file_title">ストアファイルを追加</string>
+    <string name="add_file_explanation">下のコマンドをコンピューターで実行してください。このスマートフォンを受信者として追加し、ストアを暗号化し直します。その後、同期アプリやクラウドフォルダーなどを使ってストアファイルをこのスマートフォンから開けるようにし、選択してください。</string>
+    <string name="add_file_recipient">このスマートフォンの受信者</string>
+    <string name="add_file_command">コンピューター用のコマンド</string>
+    <string name="action_copy">コピー</string>
+    <string name="action_choose_file">ファイルを選択</string>
+    <string name="add_file_not_recipient">このファイルはまだこのスマートフォン向けに暗号化されていません。コンピューターでコマンドを実行してこのスマートフォンを受信者として追加し、ストアを暗号化し直してから、更新されたファイルを選択してください。</string>
+    <string name="add_file_keys">このスマートフォンの鍵を作成しています…</string>
+    <string name="add_file_opening">ストアファイルを開いています…</string>
+    <string name="files_locked_explanation">ロックを解除してストアファイルを開きます。</string>
+    <string name="stores_file">ストアファイル</string>
+    <string name="stores_device_problem">サーバーのストアを開けませんでした: %1$s</string>
+    <string name="action_add_file">ストアファイルを追加</string>
+    <string name="error_not_a_recipient">このストアファイルはこのスマートフォン向けに暗号化されていません。</string>
+    <string name="reset_message_files">このスマートフォンのデバイス鍵が削除され、pasejo は追加したストアファイルを忘れます。ファイル自体はそのまま残ります。</string>
+    <string name="reset_message_files_kept">pasejo は追加したストアファイルも忘れます。ファイル自体はそのまま残ります。</string>
 </resources>

@@ -41,7 +41,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun aFreshInstallationShowsTheSetupAndKeepsScreenshotsOut() {
+    fun aFreshInstallationWelcomesAndKeepsScreenshotsOut() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 val app = activity.application as PasejoApp
@@ -51,7 +51,7 @@ class MainActivityTest {
                 assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, activity.window.decorView.importantForAutofill)
             }
             val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
-            compose.onNodeWithText(context.getString(R.string.setup_title)).assertIsDisplayed()
+            compose.onNodeWithText(context.getString(R.string.welcome_title)).assertIsDisplayed()
         }
     }
 

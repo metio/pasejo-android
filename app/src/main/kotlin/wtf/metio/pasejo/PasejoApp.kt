@@ -17,17 +17,20 @@ import android.os.Looper
 import java.io.File
 import java.util.concurrent.Executors
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.verifyAppDomain
 
 /**
- * Holds the one device of this installation, its keys and the unlock
- * period. Store keys stay in memory only while the period runs; it ends
- * early when the screen turns off.
+ * Holds the one device of this installation, the store files, the keys
+ * and the unlock period. Store keys and opened files stay in memory only
+ * while the period runs; it ends early when the screen turns off.
  */
 class PasejoApp : Application() {
     lateinit var keys: DeviceKeys
         private set
     lateinit var states: StateStore
+        private set
+    lateinit var vault: Vault
         private set
     val clock = UnlockClock()
     val links = LinkCache(::verifyAppDomain)
@@ -70,6 +73,10 @@ class PasejoApp : Application() {
         super.onCreate()
         keys = DeviceKeys(File(noBackupFilesDir, "keys"), DeviceKeys.APP_ALIAS_PREFIX)
         states = StateStore(File(noBackupFilesDir, "device.state"))
+        val files = FileSource(FileStores(), JsonStoreFileList(File(noBackupFilesDir, "files.json"))) { uri ->
+            Documents.read(contentResolver, uri)
+        }
+        vault = Vault({ device }, files)
         registerReceiver(
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) = lock()
@@ -126,10 +133,10 @@ class PasejoApp : Application() {
     }
 
     /**
-     * Whether store keys are open; drops them once the period or the
-     * session ended, since an unlock period never outlasts the session.
+     * Whether store keys or files are open; drops them once the period or
+     * the session ended, since an unlock period never outlasts the session.
      */
-    fun unlocked(): Boolean = storesOpen(clock.open(), device, ::lock)
+    fun unlocked(): Boolean = storesOpen(clock.open(), device, vault.files::unlocked, ::lock)
 
     /** The unlock period the person chose, before the policy caps it. */
     var chosenUnlockSeconds: Int
@@ -165,7 +172,11 @@ class PasejoApp : Application() {
         main.removeCallbacks(expire)
         clock.lock()
         lockCount.incrementAndGet()
-        device?.let { current -> locker.execute { current.lock() } }
+        val current = device
+        locker.execute {
+            current?.lock()
+            vault.lock()
+        }
         changed()
     }
 
@@ -178,7 +189,6 @@ class PasejoApp : Application() {
         main.post { onChange?.invoke() }
     }
 
-    /** Forgets the device: its keys, its state and its session. */
     /**
      * Creates the device keys unless they exist. Everything encrypted to
      * the phone depends on the keys, so they are created once and replaced
@@ -199,9 +209,13 @@ class PasejoApp : Application() {
         states.delete()
     }
 
-    /** Forgets the server device and deletes the keys. */
+    /** This phone's age recipient, which a store file must be encrypted to. */
+    fun ageRecipient(): String = wtf.metio.pasejo.core.recipient(keys.agreementPublicKey())
+
+    /** Forgets the server device and the store files and deletes the keys; the documents stay. */
     fun reset() {
         forgetServer()
+        vault.forget()
         keys.destroy()
     }
 

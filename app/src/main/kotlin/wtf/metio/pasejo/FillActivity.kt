@@ -85,6 +85,7 @@ class FillActivity : ComponentActivity() {
     private inner class Environment(private val caller: Caller) : FillEnvironment<AutofillId> {
         override val requests: InFlight get() = app.requests
         override val device: DeviceInterface? get() = app.device
+        override val vault: Vault get() = app.vault
         override val locks: Int get() = app.locks
         override fun lock() = app.lock()
         override val browser = Browsers.trusted(caller.packageName, caller.certificates)

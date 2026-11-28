@@ -53,4 +53,12 @@ class ScreensTest {
     @Test
     fun aQuoteInAnArgumentIsEscapedForTheShell() =
         assertEquals("pasejo org approve 'dev'\\''ice' --fingerprint '01'\\''23' --org 'it'\\''s'", approveCommand("dev'ice", "01'23", "it's"))
+
+    @Test
+    fun theRecipientCommandQuotesThePhonesName() =
+        assertEquals("pasejo recipient add --public-key age1qy --name 'Pixel 9a'", recipientCommand("age1qy", "Pixel 9a"))
+
+    @Test
+    fun aQuoteInThePhonesNameIsEscapedForTheShell() =
+        assertEquals("pasejo recipient add --public-key age1qy --name 'Sam'\\''s'", recipientCommand("age1qy", "Sam's"))
 }

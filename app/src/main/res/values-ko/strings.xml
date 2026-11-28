@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">잠금 해제 후 저장소가 열려 있는 초 단위 시간입니다.</string>
     <string name="restriction_allow_copy">복사 허용</string>
     <string name="restriction_allow_copy_description">비밀번호와 코드를 클립보드에 복사할 수 있는지 여부입니다.</string>
+
+    <string name="welcome_title">pasejo에 오신 것을 환영합니다</string>
+    <string name="welcome_explanation">조직의 pasejo 서버에 연결하거나, 컴퓨터에서 pasejo 명령줄이 관리하는 저장소 파일을 여세요.</string>
+    <string name="action_connect">서버에 연결</string>
+    <string name="action_open_file">저장소 파일 열기</string>
+    <string name="add_file_title">저장소 파일 추가</string>
+    <string name="add_file_explanation">아래 명령을 컴퓨터에서 실행하세요. 이 휴대전화를 수신자로 추가하고 저장소를 다시 암호화합니다. 그런 다음 동기화 앱이나 클라우드 폴더 등을 통해 이 휴대전화에서 저장소 파일에 접근할 수 있게 하고 파일을 선택하세요.</string>
+    <string name="add_file_recipient">이 휴대전화의 수신자</string>
+    <string name="add_file_command">컴퓨터에서 실행할 명령</string>
+    <string name="action_copy">복사</string>
+    <string name="action_choose_file">파일 선택</string>
+    <string name="add_file_not_recipient">이 파일은 아직 이 휴대전화용으로 암호화되지 않았습니다. 컴퓨터에서 명령을 실행해 이 휴대전화를 수신자로 추가하고 저장소를 다시 암호화한 다음, 업데이트된 파일을 선택하세요.</string>
+    <string name="add_file_keys">이 휴대전화의 키를 만드는 중…</string>
+    <string name="add_file_opening">저장소 파일을 여는 중…</string>
+    <string name="files_locked_explanation">잠금을 해제하여 저장소 파일을 여세요.</string>
+    <string name="stores_file">저장소 파일</string>
+    <string name="stores_device_problem">서버의 저장소를 열지 못했습니다: %1$s</string>
+    <string name="action_add_file">저장소 파일 추가</string>
+    <string name="error_not_a_recipient">이 저장소 파일은 이 휴대전화용으로 암호화되지 않았습니다.</string>
+    <string name="reset_message_files">이 휴대전화의 기기 키가 삭제되고 pasejo는 추가한 저장소 파일을 잊습니다. 파일 자체는 그대로 남습니다.</string>
+    <string name="reset_message_files_kept">pasejo는 추가한 저장소 파일도 잊습니다. 파일 자체는 그대로 남습니다.</string>
 </resources>

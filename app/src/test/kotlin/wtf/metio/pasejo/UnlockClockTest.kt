@@ -75,4 +75,11 @@ class UnlockClockTest {
         assertEquals(true, storesOpen(true, FakeDevice()) { error("not closed") })
         assertEquals(false, storesOpen(true, FakeDevice().apply { unlocked = false }) { error("not closed") })
     }
+
+    @Test
+    fun openFilesKeepARunningPeriodOpenWithoutADevice() {
+        assertEquals(true, storesOpen(true, null, { true }) { error("not closed") })
+        assertEquals(false, storesOpen(true, null, { false }) { error("not closed") })
+        assertEquals(false, storesOpen(false, null, { error("files asked") }) { error("not closed") })
+    }
 }

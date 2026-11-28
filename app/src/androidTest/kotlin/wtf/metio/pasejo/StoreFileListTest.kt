@@ -1,0 +1,50 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class StoreFileListTest {
+    private lateinit var file: File
+
+    @Before
+    fun setUp() {
+        file = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "test-files.json").apply { delete() }
+    }
+
+    @After
+    fun tearDown() {
+        file.delete()
+    }
+
+    @Test
+    fun addedFilesSurviveARestart() {
+        val first = StoreFile("file-1", "content://docs/one", "Personal \"home\"")
+        val second = StoreFile("file-2", "content://docs/two", "Work")
+        JsonStoreFileList(file).apply {
+            add(first)
+            add(second)
+        }
+        assertEquals(listOf(first, second), JsonStoreFileList(file).all())
+    }
+
+    @Test
+    fun clearingForgetsEveryFile() {
+        val list = JsonStoreFileList(file)
+        list.add(StoreFile("file-1", "content://docs/one", "Personal"))
+        list.clear()
+        assertEquals(emptyList<StoreFile>(), list.all())
+        assertFalse(file.exists())
+        assertEquals(emptyList<StoreFile>(), JsonStoreFileList(file).all())
+    }
+}

@@ -7,11 +7,14 @@ import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 
-/** What every screen needs from the app and the platform to read the device. */
+/** What every screen needs from the app and the platform to read the stores. */
 interface Platform {
     /** The requests that run in the whole app; finishing one may call the screen's redraw. */
     val requests: InFlight
     val device: DeviceInterface?
+
+    /** Every store of this phone, from the device and the store files. */
+    val vault: Vault
 
     /** How often the stores were locked so far. */
     val locks: Int
@@ -32,16 +35,30 @@ interface Platform {
 }
 
 /**
- * Authenticates, opens the stores of `device` as one request and starts the
- * unlock period. A lock while the request ran, such as the screen turning
- * off, wins: the stores close again and the unlock fails.
+ * Authenticates, opens every store as one request and starts the unlock
+ * period. A lock while the request ran, such as the screen turning off,
+ * wins: the stores close again and the unlock fails.
  */
-fun Platform.unlockStores(device: DeviceInterface, done: (Result<Unit>) -> Unit) = authenticate { authenticated ->
+fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = authenticated(done) { identity -> vault.open(identity) }
+
+/**
+ * Authenticates, opens `file` and lists it once it opened. When the stores
+ * were closed, the same authentication opens every other store too, so the
+ * new file never stands alone in an unlock period.
+ */
+fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
+    val open = unlocked()
+    vault.files.add(file, identity)
+    if (!open) vault.open(identity)
+}
+
+/** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
+private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) = authenticate { authenticated ->
     authenticated.fold(
         { identity ->
             val before = locks
             background({
-                device.unlock(identity())
+                open(identity())
                 save()
             }) { result ->
                 if (result.isSuccess && locks != before) {

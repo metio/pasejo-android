@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
@@ -13,15 +14,37 @@ sealed interface Route {
     data class Busy(val text: String) : Route
     data class Failed(val message: String) : Route
     data class RestoreFailed(val reason: String) : Route
-    data class Setup(val server: SetupField, val org: SetupField, val genesis: SetupField, val checkpoint: SetupField, val tier: Tier) : Route
+
+    /** The first screen without a server device or a store file: either way in. */
+    data object Welcome : Route
+
+    /** Adding a store file: this phone's recipient, the command that adds it, and why the last file did not open. */
+    data class AddFile(val recipient: String, val command: String, val problem: String?) : Route
+
+    /** Set-up of a server device; [cancellable] when the person chose it and may go back. */
+    data class Setup(
+        val server: SetupField,
+        val org: SetupField,
+        val genesis: SetupField,
+        val checkpoint: SetupField,
+        val tier: Tier,
+        val cancellable: Boolean = false,
+    ) : Route
     data class SignIn(val server: String) : Route
     data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
+
+    /** Locked without a server device: only store files to open. */
+    data class FilesLocked(val tier: Tier?) : Route
     data class Stores(
-        val stores: List<StoreView>,
+        val stores: List<StoreRow>,
         val offline: Boolean,
+        /** Why the server device's stores did not open while store files did. */
+        val deviceProblem: String?,
         val offerAutofill: Boolean,
         val unlockChoices: List<Int>,
         val unlockSeconds: Int,
+        /** Whether a server device can still be set up. */
+        val canConnect: Boolean,
     ) : Route
     data class Entries(val store: StoreView) : Route
     data class Entry(val store: StoreView, val name: String, val allowCopy: Boolean) : Route
@@ -37,7 +60,8 @@ data class MainUi(
     /** Changes with every code fetched, so a countdown restarts even for an equal code. */
     val codeGeneration: Int = 0,
 ) {
-    val navigable: Boolean get() = route is Route.Entries || route is Route.Entry
+    val navigable: Boolean
+        get() = route is Route.Entries || route is Route.Entry || route is Route.AddFile || (route as? Route.Setup)?.cancellable == true
 }
 
 /** What the main screen needs from the app and the platform. */
@@ -57,6 +81,15 @@ interface MainEnvironment : Platform {
     /** Forgets the server device and keeps the keys. */
     fun forgetServer()
     fun create(server: String): DeviceInterface
+
+    /** Creates the device keys unless they exist. */
+    fun ensureKeys()
+
+    /** This phone's age recipient; needs the keys. */
+    fun recipient(): String
+
+    /** The name this phone gets as a recipient. */
+    val deviceName: String
     fun autofillMissing(): Boolean
     fun copy(value: String)
 
@@ -79,6 +112,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     private var store: StoreView? = null
     private var entry: String? = null
+    private var adding = false
+    private var addProblem: String? = null
+    private var recipient: String? = null
+    private var connecting = false
 
     /** Whether a request runs, during which the device must not be read here. */
     val working: Boolean get() = env.requests.busy
@@ -93,19 +130,66 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val error = env.restoreError
         val route = when {
             error != null -> Route.RestoreFailed(error)
-            device == null -> setupRoute()
+            adding -> return addFileRoute()
+            device == null -> withoutDevice()
             !device.signedIn() -> Route.SignIn(device.serverUrl())
             device.organization() == null -> return join(device)
             !env.unlocked() -> return locked(device)
-            else -> when (val open = store) {
-                null -> Route.Stores(device.stores(), device.offline(), env.autofillMissing(), env.managed.unlockChoices(), env.unlockSeconds())
-                else -> when (val name = entry) {
-                    null -> Route.Entries(open)
-                    else -> Route.Entry(open, name, env.managed.allowCopy)
-                }
-            }
+            else -> openRoute(device)
         }
         ui = MainUi(route = route)
+    }
+
+    private fun withoutDevice(): Route {
+        val files = env.vault.files.listed()
+        return when {
+            connecting || (files.isEmpty() && env.managed.serverUrl != null) -> setupRoute(cancellable = connecting)
+            files.isEmpty() -> Route.Welcome
+            !env.unlocked() -> Route.FilesLocked(env.keyTier)
+            else -> openRoute(null)
+        }
+    }
+
+    private fun openRoute(device: DeviceInterface?): Route = when (val open = store) {
+        null -> {
+            val vault = env.vault
+            Route.Stores(
+                stores = vault.listed().map { StoreRow(it.label, it.view, it.file, it.problem?.let(env::describe)) },
+                offline = vault.offline(),
+                deviceProblem = vault.deviceError?.let(env::describe),
+                offerAutofill = env.autofillMissing(),
+                unlockChoices = env.managed.unlockChoices(),
+                unlockSeconds = env.unlockSeconds(),
+                canConnect = device == null,
+            )
+        }
+        else -> when (val name = entry) {
+            null -> Route.Entries(open)
+            else -> Route.Entry(open, name, env.managed.allowCopy)
+        }
+    }
+
+    /** The add-file screen, once the keys exist; creating them is a request of its own. */
+    private fun addFileRoute() {
+        val known = recipient
+        if (known != null) {
+            ui = MainUi(route = Route.AddFile(known, recipientCommand(known, env.deviceName), addProblem))
+            return
+        }
+        busy(R.string.add_file_keys)
+        work({
+            env.ensureKeys()
+            env.recipient()
+        }) { result ->
+            result.onSuccess {
+                recipient = it
+                render()
+            }
+            result.onFailure {
+                adding = false
+                failed(it)
+            }
+        }
     }
 
     /** Hides shown values and codes, as when the screen goes out of sight. */
@@ -114,8 +198,50 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun back() {
-        if (entry != null) entry = null else store = null
+        when {
+            adding -> {
+                adding = false
+                addProblem = null
+            }
+            connecting -> connecting = false
+            entry != null -> entry = null
+            else -> store = null
+        }
         render()
+    }
+
+    /** Leaves the welcome or the stores screen for the set-up of a server device. */
+    fun connect() {
+        connecting = true
+        render()
+    }
+
+    /** Opens the screen that adds a store file. */
+    fun addFile() {
+        adding = true
+        addProblem = null
+        render()
+    }
+
+    /**
+     * Opens and lists the document the person chose. A file that does not
+     * open keeps the screen with the reason; one not encrypted to this
+     * phone says how to add the phone as a recipient.
+     */
+    fun fileChosen(uri: String, label: String) {
+        if (working) return
+        val file = StoreFile("file-${UUID.randomUUID()}", uri, label)
+        busy(R.string.add_file_opening)
+        env.addStoreFile(file) { result ->
+            result.onSuccess {
+                adding = false
+                addProblem = null
+            }
+            result.onFailure { error ->
+                addProblem = if (error is MobileException.NotARecipient) env.text(R.string.add_file_not_recipient) else env.describe(error)
+            }
+            render()
+        }
     }
 
     fun openStore(open: StoreView) {
@@ -138,7 +264,21 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    fun reset() = work({ env.reset() }) { render() }
+    /** Shows why the chosen document cannot be kept, such as a provider that grants no lasting access. */
+    fun fileRefused(error: Throwable) {
+        addProblem = env.describe(error)
+        render()
+    }
+
+    fun reset() = work({ env.reset() }) {
+        adding = false
+        addProblem = null
+        recipient = null
+        connecting = false
+        store = null
+        entry = null
+        render()
+    }
 
     fun retryRestore() = work({ env.restore() }) { render() }
 
@@ -158,7 +298,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
         }) { result ->
             result.onFailure(::failed)
-            result.onSuccess { render() }
+            result.onSuccess {
+                connecting = false
+                // Open store files lock, so the next unlock opens them and
+                // the new device's stores with one authentication, and the
+                // locked screen shows the device for approval.
+                env.lock()
+                render()
+            }
         }
     }
 
@@ -189,8 +336,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun unlock() {
         if (working) return
-        val device = env.device ?: return
-        env.unlockStores(device) { result ->
+        env.unlockStores { result ->
             result.onFailure(::failed)
             result.onSuccess { render() }
         }
@@ -238,17 +384,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * entry was left meanwhile; renders the locked screen instead when the
      * stores closed.
      */
-    private fun <T> read(task: (DeviceInterface) -> T, shown: (Result<T>) -> Unit) {
+    private fun <T> read(task: (StoreSource) -> T, shown: (Result<T>) -> Unit) {
         if (working) return
-        val device = env.device
-        if (device == null || !env.unlocked()) return render()
+        if (!env.unlocked()) return render()
         val route = ui.route
-        work({ task(device).also { env.save() } }) { result ->
+        val stores = env.vault
+        work({ task(stores).also { env.save() } }) { result ->
             if (ui.route == route) shown(result)
         }
     }
 
-    private fun setupRoute(): Route.Setup {
+    private fun setupRoute(cancellable: Boolean): Route.Setup {
         val managed = env.managed
         val saved = env.setup
         fun field(policy: String?, value: String) = SetupField(policy ?: value, policy != null)
@@ -258,6 +404,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             genesis = field(managed.genesisHash, saved.genesis),
             checkpoint = field(managed.checkpointKey, saved.checkpoint),
             tier = env.supportedTier,
+            cancellable = cancellable,
         )
     }
 
@@ -274,6 +421,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun locked(device: DeviceInterface) {
+        // Store files open whatever the device's approval says.
+        val files = env.vault.files.listed().isNotEmpty()
         val fingerprint = device.fingerprint()
         val route = Route.Locked(fingerprint, approveCommand(device.deviceId(), fingerprint, device.organization()), env.keyTier)
         ui = MainUi(route = route)
@@ -294,7 +443,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                     LockStatus(env.describe(error), canUnlock = offline, if (offline) Tone.WARNING else Tone.ERROR)
                 },
             )
-            ui = ui.copy(lockStatus = status)
+            ui = ui.copy(lockStatus = if (files) status.copy(canUnlock = true) else status)
         }
     }
 

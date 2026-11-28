@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">Segundos que los almacenes permanecen abiertos tras desbloquear.</string>
     <string name="restriction_allow_copy">Permitir copiar</string>
     <string name="restriction_allow_copy_description">Si las contraseñas y los códigos pueden copiarse al portapapeles.</string>
+
+    <string name="welcome_title">Te damos la bienvenida a pasejo</string>
+    <string name="welcome_explanation">Conéctate al servidor pasejo de tu organización o abre un archivo de almacén que la línea de comandos de pasejo mantiene en tu ordenador.</string>
+    <string name="action_connect">Conectar a un servidor</string>
+    <string name="action_open_file">Abrir un archivo de almacén</string>
+    <string name="add_file_title">Añadir un archivo de almacén</string>
+    <string name="add_file_explanation">Ejecuta el comando de abajo en tu ordenador. Añade este teléfono como destinatario y vuelve a cifrar el almacén. Después haz que el archivo de almacén sea accesible desde este teléfono, por ejemplo con una app de sincronización o una carpeta en la nube, y elígelo.</string>
+    <string name="add_file_recipient">Destinatario de este teléfono</string>
+    <string name="add_file_command">Comando para tu ordenador</string>
+    <string name="action_copy">Copiar</string>
+    <string name="action_choose_file">Elegir archivo</string>
+    <string name="add_file_not_recipient">Este archivo aún no está cifrado para este teléfono. Ejecuta el comando en tu ordenador, que añade este teléfono como destinatario y vuelve a cifrar el almacén, y luego elige el archivo actualizado.</string>
+    <string name="add_file_keys">Creando las claves de este teléfono…</string>
+    <string name="add_file_opening">Abriendo el archivo de almacén…</string>
+    <string name="files_locked_explanation">Desbloquea para abrir tus archivos de almacén.</string>
+    <string name="stores_file">Archivo de almacén</string>
+    <string name="stores_device_problem">Los almacenes del servidor no se abrieron: %1$s</string>
+    <string name="action_add_file">Añadir un archivo de almacén</string>
+    <string name="error_not_a_recipient">El archivo de almacén no está cifrado para este teléfono.</string>
+    <string name="reset_message_files">Se eliminan las claves del dispositivo en este teléfono y pasejo olvida los archivos de almacén que añadiste. Los archivos se quedan donde están.</string>
+    <string name="reset_message_files_kept">pasejo también olvida los archivos de almacén que añadiste; los archivos se quedan donde están.</string>
 </resources>

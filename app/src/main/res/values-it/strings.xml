@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">Secondi in cui gli archivi restano aperti dopo lo sblocco.</string>
     <string name="restriction_allow_copy">Consenti la copia</string>
     <string name="restriction_allow_copy_description">Se password e codici possono essere copiati negli appunti.</string>
+
+    <string name="welcome_title">Benvenuto in pasejo</string>
+    <string name="welcome_explanation">Connettiti al server pasejo della tua organizzazione oppure apri un file di archivio che la riga di comando di pasejo tiene sul tuo computer.</string>
+    <string name="action_connect">Connetti a un server</string>
+    <string name="action_open_file">Apri un file di archivio</string>
+    <string name="add_file_title">Aggiungi un file di archivio</string>
+    <string name="add_file_explanation">Esegui il comando qui sotto sul tuo computer. Aggiunge questo telefono come destinatario e cifra di nuovo l’archivio. Poi rendi il file di archivio raggiungibile da questo telefono, per esempio tramite un’app di sincronizzazione o una cartella cloud, e sceglilo.</string>
+    <string name="add_file_recipient">Destinatario di questo telefono</string>
+    <string name="add_file_command">Comando per il tuo computer</string>
+    <string name="action_copy">Copia</string>
+    <string name="action_choose_file">Scegli file</string>
+    <string name="add_file_not_recipient">Questo file non è ancora cifrato per questo telefono. Esegui il comando sul tuo computer, che aggiunge questo telefono come destinatario e cifra di nuovo l’archivio, poi scegli il file aggiornato.</string>
+    <string name="add_file_keys">Creazione delle chiavi di questo telefono…</string>
+    <string name="add_file_opening">Apertura del file di archivio…</string>
+    <string name="files_locked_explanation">Sblocca per aprire i tuoi file di archivio.</string>
+    <string name="stores_file">File di archivio</string>
+    <string name="stores_device_problem">Gli archivi del server non si sono aperti: %1$s</string>
+    <string name="action_add_file">Aggiungi un file di archivio</string>
+    <string name="error_not_a_recipient">Il file di archivio non è cifrato per questo telefono.</string>
+    <string name="reset_message_files">Le chiavi del dispositivo su questo telefono vengono eliminate e pasejo dimentica i file di archivio che hai aggiunto. I file restano dove sono.</string>
+    <string name="reset_message_files_kept">pasejo dimentica anche i file di archivio che hai aggiunto; i file restano dove sono.</string>
 </resources>
