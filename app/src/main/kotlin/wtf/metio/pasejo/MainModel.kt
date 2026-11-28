@@ -5,9 +5,19 @@ package wtf.metio.pasejo
 
 import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+
+/** What a store allows on this phone: nothing beyond reading (a server's store), reading only, or edits. */
+sealed interface Edits {
+    data object None : Edits
+
+    /** A store file that lists [recipient], which this phone cannot encrypt to. */
+    data class ReadOnly(val recipient: String) : Edits
+    data object Allowed : Edits
+}
 
 /** What the activity shows; each screen gets everything it needs from here. */
 sealed interface Route {
@@ -45,9 +55,25 @@ sealed interface Route {
         val unlockSeconds: Int,
         /** Whether a server device can still be set up. */
         val canConnect: Boolean,
+        /** Why the last save or removal from this screen failed. */
+        val problem: String? = null,
     ) : Route
-    data class Entries(val store: StoreView) : Route
-    data class Entry(val store: StoreView, val name: String, val allowCopy: Boolean) : Route
+    data class Entries(val store: StoreView, val edits: Edits = Edits.None, val saveProblem: String? = null) : Route
+    data class Entry(
+        val store: StoreView,
+        val name: String,
+        val allowCopy: Boolean,
+        val edits: Edits = Edits.None,
+        /** Whether the entry's one-time password counts codes, so the next code is an edit to save. */
+        val hotp: Boolean = false,
+        val saveProblem: String? = null,
+    ) : Route
+
+    /** Adding a secret ([new]) or changing the value of secret [name]. */
+    data class EditSecret(val store: StoreView, val name: String, val value: String, val new: Boolean, val saveProblem: String? = null) : Route
+
+    /** Entries the store file and this phone changed differently; the edits stay unsaved. */
+    data class Conflicts(val store: StoreView, val conflicts: List<FileConflict>, val problem: String? = null) : Route
 }
 
 /** Everything the main screen shows at one moment. */
@@ -61,7 +87,8 @@ data class MainUi(
     val codeGeneration: Int = 0,
 ) {
     val navigable: Boolean
-        get() = route is Route.Entries || route is Route.Entry || route is Route.AddFile || (route as? Route.Setup)?.cancellable == true
+        get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
+            route is Route.AddFile || (route as? Route.Setup)?.cancellable == true
 }
 
 /** What the main screen needs from the app and the platform. */
@@ -117,6 +144,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var recipient: String? = null
     private var connecting = false
 
+    /** The secret being added or changed in the open store: its original name (`null` for a new one), name and value. */
+    private data class Draft(val original: String?, val name: String, val value: String)
+
+    private var draft: Draft? = null
+    private var conflicts: List<FileConflict>? = null
+    private var saveProblem: String? = null
+
     /** Whether a request runs, during which the device must not be read here. */
     val working: Boolean get() = env.requests.busy
 
@@ -145,28 +179,58 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         return when {
             connecting || (files.isEmpty() && env.managed.serverUrl != null) -> setupRoute(cancellable = connecting)
             files.isEmpty() -> Route.Welcome
-            !env.unlocked() -> Route.FilesLocked(env.keyTier)
+            !env.unlocked() -> Route.FilesLocked(env.keyTier).also { forgetEdits() }
             else -> openRoute(null)
         }
     }
 
-    private fun openRoute(device: DeviceInterface?): Route = when (val open = store) {
-        null -> {
-            val vault = env.vault
-            Route.Stores(
-                stores = vault.listed().map { StoreRow(it.label, it.view, it.file, it.problem?.let(env::describe)) },
-                offline = vault.offline(),
-                deviceProblem = vault.deviceError?.let(env::describe),
-                offerAutofill = env.autofillMissing(),
-                unlockChoices = env.managed.unlockChoices(),
-                unlockSeconds = env.unlockSeconds(),
-                canConnect = device == null,
-            )
+    private fun openRoute(device: DeviceInterface?): Route {
+        val chosen = store ?: return storesRoute(device)
+        // The store as it is now, since edits change its names; a store that
+        // closed meanwhile, such as a removed file, leads back to the list.
+        val open = env.vault.stores().firstOrNull { it.id == chosen.id }
+        if (open == null) {
+            store = null
+            entry = null
+            forgetEdits()
+            return storesRoute(device)
         }
-        else -> when (val name = entry) {
-            null -> Route.Entries(open)
-            else -> Route.Entry(open, name, env.managed.allowCopy)
+        store = open
+        val editor = env.vault.editor(open.id)
+        val edits = when (editor) {
+            null -> Edits.None
+            else -> editor.unwritable(open.id)?.let(Edits::ReadOnly) ?: Edits.Allowed
         }
+        conflicts?.let { return Route.Conflicts(open, it, saveProblem) }
+        draft?.let { return Route.EditSecret(open, it.name, it.value, new = it.original == null, saveProblem) }
+        val name = entry?.takeIf { it in open.secrets || it in open.otp }
+        entry = name
+        if (name == null) return Route.Entries(open, edits, saveProblem)
+        val hotp = editor != null && edits == Edits.Allowed && name in open.otp && editor.hotpEntry(open.id, name)
+        return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem)
+    }
+
+    private fun storesRoute(device: DeviceInterface?): Route.Stores {
+        val vault = env.vault
+        return Route.Stores(
+            stores = vault.listed().map {
+                StoreRow(it.label, it.view, it.file, it.problem?.let(env::describe), fileId = it.fileId, unsaved = it.unsaved)
+            },
+            offline = vault.offline(),
+            deviceProblem = vault.deviceError?.let(env::describe),
+            offerAutofill = env.autofillMissing(),
+            unlockChoices = env.managed.unlockChoices(),
+            unlockSeconds = env.unlockSeconds(),
+            canConnect = device == null,
+            problem = saveProblem,
+        )
+    }
+
+    /** Drops the draft, the conflicts and the last save problem; the core forgets unsaved edits on its own when it locks. */
+    private fun forgetEdits() {
+        draft = null
+        conflicts = null
+        saveProblem = null
     }
 
     /** The add-file screen, once the keys exist; creating them is a request of its own. */
@@ -204,9 +268,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 addProblem = null
             }
             connecting -> connecting = false
+            conflicts != null -> conflicts = null
+            draft != null -> draft = null
             entry != null -> entry = null
             else -> store = null
         }
+        saveProblem = null
         render()
     }
 
@@ -246,11 +313,175 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun openStore(open: StoreView) {
         store = open
+        saveProblem = null
         render()
     }
 
     fun openEntry(name: String) {
         entry = name
+        saveProblem = null
+        render()
+    }
+
+    /** Opens the form for a new secret in the open store. */
+    fun addSecret() {
+        if (store == null) return
+        draft = Draft(null, "", "")
+        saveProblem = null
+        render()
+    }
+
+    /** Opens the form that changes the value of secret `name`, filled with its current value. */
+    fun editSecret(store: StoreView, name: String) = read({ it.reveal(store.id, name) }) { result ->
+        result.onSuccess {
+            draft = Draft(name, name, it)
+            saveProblem = null
+            render()
+        }
+        result.onFailure { ui = ui.copy(value = Shown.Message(env.describe(it))) }
+    }
+
+    /**
+     * Saves the form's secret and opens its entry. A new secret never
+     * replaces one of the same name. The draft keeps what was typed, so a
+     * save that fails shows the form again with it.
+     */
+    fun saveSecret(name: String, value: String) {
+        val open = store ?: return
+        val current = draft ?: return
+        if (working) return
+        val target = current.original ?: name.trim()
+        draft = current.copy(name = target, value = value)
+        if (current.original == null && taken(open, target)) return
+        change(open, { it.setSecret(open.id, target, value) }) {
+            draft = null
+            entry = target
+            render()
+        }
+    }
+
+    fun renameSecret(store: StoreView, from: String, to: String) {
+        val target = to.trim()
+        if (working || target == from || taken(store, target)) return
+        change(store, { it.renameSecret(store.id, from, target) }) {
+            entry = target
+            render()
+        }
+    }
+
+    fun removeSecret(store: StoreView, name: String) = change(store, { it.removeSecret(store.id, name) }) {
+        entry = null
+        render()
+    }
+
+    /**
+     * Advances the HOTP counter, saves it and shows the code only once the
+     * document holds the advanced counter; a code whose counter was not
+     * written could be handed out twice.
+     */
+    fun nextHotp(store: StoreView, name: String) = change(store, { it.hotp(store.id, name) }) { code ->
+        render()
+        if ((ui.route as? Route.Entry)?.name == name) ui = ui.copy(code = Shown.Value(code), liveCode = null)
+    }
+
+    /** Saves the unsaved edits of `store` again. */
+    fun retrySave(store: StoreView) = change(store, {}) { render() }
+
+    /**
+     * Drops the unsaved edits of `store` by opening it again from its
+     * document. The core keeps the decrypted store but not the device's key,
+     * so reading the document again needs an authentication.
+     */
+    fun discardEdits(store: StoreView) {
+        if (working) return
+        busy(R.string.add_file_opening)
+        env.withIdentity({ identity -> editorOf(store).reopen(store.id, identity) }) { result ->
+            result.onSuccess { forgetEdits() }
+            result.onFailure { saveProblem = env.describe(it) }
+            render()
+        }
+    }
+
+    /**
+     * Forgets the store file of `row` and gives up the access to its
+     * document, which stays unless `delete` asks to delete it too. A delete
+     * the provider refuses keeps the store listed and says why.
+     */
+    fun removeFile(row: StoreRow, delete: Boolean = false) {
+        val id = row.fileId ?: return
+        if (working) return
+        work({ env.vault.files.remove(id, delete) }) { result ->
+            saveProblem = result.exceptionOrNull()?.let(env::describe)
+            render()
+        }
+    }
+
+    /** Whether `name` is already a secret of `store`, saying so on the screen when it is. */
+    private fun taken(store: StoreView, name: String): Boolean {
+        val names = env.vault.stores().firstOrNull { it.id == store.id }?.secrets ?: store.secrets
+        if (name !in names) return false
+        saveProblem = env.text(R.string.edit_name_taken, name)
+        render()
+        return true
+    }
+
+    private fun editorOf(store: StoreView): StoreEditor = env.vault.editor(store.id) ?: throw MobileException.NotFound()
+
+    /**
+     * Applies `edit` to `store` and saves it as one request, then hands the
+     * edit's result to `saved` once the document holds it. A save that
+     * does not write keeps the edits unsaved and says why.
+     */
+    private fun <T> change(store: StoreView, edit: (StoreEditor) -> T, saved: (T) -> Unit) {
+        if (working) return
+        if (!env.unlocked()) return render()
+        busy(R.string.saving)
+        work({
+            val editor = editorOf(store)
+            val value = edit(editor)
+            value to editor.save(store.id, null)
+        }) { result ->
+            result.fold({ (value, outcome) -> saving(store, value, outcome, authenticated = false, saved) }, ::saveFailed)
+        }
+    }
+
+    /**
+     * Follows one save's outcome: a document that changed meanwhile needs
+     * the device's key for the merge, so the person authenticates and the
+     * save runs again with it.
+     */
+    private fun <T> saving(store: StoreView, value: T, outcome: SaveResult, authenticated: Boolean, saved: (T) -> Unit) {
+        when (outcome) {
+            SaveResult.Saved -> {
+                conflicts = null
+                saveProblem = null
+                saved(value)
+            }
+            SaveResult.NeedsIdentity -> {
+                if (authenticated) return saveFailed(IllegalStateException("the merge needs the key again"))
+                busy(R.string.saving)
+                env.withIdentity({ identity -> editorOf(store).save(store.id, identity) }) { result ->
+                    result.fold({ saving(store, value, it, authenticated = true, saved) }, ::saveFailed)
+                }
+            }
+            is SaveResult.Conflicts -> {
+                if (this.store?.id != store.id) {
+                    this.store = store
+                    entry = null
+                }
+                conflicts = outcome.conflicts
+                saveProblem = null
+                render()
+            }
+            is SaveResult.Unwritable -> {
+                saveProblem = env.text(R.string.store_read_only, outcome.recipient)
+                render()
+            }
+        }
+    }
+
+    private fun saveFailed(error: Throwable) {
+        saveProblem = env.text(R.string.save_failed, env.describe(error))
         render()
     }
 
@@ -421,6 +652,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun locked(device: DeviceInterface) {
+        forgetEdits()
         // Store files open whatever the device's approval says.
         val files = env.vault.files.listed().isNotEmpty()
         val fingerprint = device.fingerprint()

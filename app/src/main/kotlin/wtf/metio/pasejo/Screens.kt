@@ -15,8 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.StoreView
 
@@ -89,8 +93,26 @@ fun approveCommand(device: String, fingerprint: String, org: String?): String = 
 fun recipientCommand(recipient: String, name: String): String =
     "pasejo recipient add --public-key ${shellWord(recipient)} --name ${quoted(name)}"
 
-/** One row of the stores screen; a file that did not open has no [view] and says why in [problem]. */
-data class StoreRow(val label: String, val view: StoreView?, val file: Boolean, val problem: String? = null)
+/**
+ * One row of the stores screen; a file that did not open has no [view] and
+ * says why in [problem]. A store file carries its [fileId] and whether it
+ * holds [unsaved] edits.
+ */
+data class StoreRow(
+    val label: String,
+    val view: StoreView?,
+    val file: Boolean,
+    val problem: String? = null,
+    val fileId: String? = null,
+    val unsaved: Boolean = false,
+)
+
+/** The text naming one conflicting entry by its kind: `recipient`, `otp` or `secret`. */
+fun conflictText(kind: String): Int = when (kind) {
+    "recipient" -> R.string.conflict_recipient
+    "otp" -> R.string.conflict_otp
+    else -> R.string.conflict_secret
+}
 
 private val SAFE = Regex("[A-Za-z0-9._:/@%+=-]+")
 
@@ -274,6 +296,9 @@ fun StoresScreen(
     canConnect: Boolean = false,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
+    problem: String? = null,
+    onRetry: (StoreView) -> Unit = {},
+    onRemove: (row: StoreRow, delete: Boolean) -> Unit = { _, _ -> },
 ) = Page(
     title = stringResource(R.string.stores_title),
     actions = {
@@ -282,6 +307,9 @@ fun StoresScreen(
 ) {
     if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
     if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
+    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+    var removing by remember { mutableStateOf<StoreRow?>(null) }
+    var deleting by remember { mutableStateOf<StoreRow?>(null) }
     if (stores.isEmpty()) {
         Text(
             stringResource(R.string.stores_empty),
@@ -297,14 +325,71 @@ fun StoresScreen(
                     headlineContent = { Text(store.label) },
                     supportingContent = when {
                         store.problem != null -> ({ Text(store.problem, color = MaterialTheme.colorScheme.error) })
+                        store.unsaved -> ({ Text(stringResource(R.string.stores_unsaved), color = MaterialTheme.colorScheme.error) })
                         store.file -> ({ Text(stringResource(R.string.stores_file)) })
                         else -> null
                     },
                     leadingContent = { Monogram(store.label) },
+                    trailingContent = if (store.fileId != null) {
+                        {
+                            Row {
+                                if (store.unsaved && view != null) {
+                                    IconButton(onClick = { onRetry(view) }, modifier = Modifier.testTag("retry-${store.label}")) {
+                                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_retry))
+                                    }
+                                }
+                                IconButton(onClick = { removing = store }, modifier = Modifier.testTag("remove-${store.label}")) {
+                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_remove))
+                                }
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     modifier = if (view != null) Modifier.clickable { onOpen(view) } else Modifier,
                 )
             }
         }
+    }
+    removing?.let { row ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.remove_file_title, row.label)) },
+            text = { Text(stringResource(R.string.remove_file_message)) },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        removing = null
+                        onRemove(row, false)
+                    }) { Text(stringResource(R.string.action_remove_from_app)) }
+                    TextButton(
+                        onClick = {
+                            removing = null
+                            deleting = row
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.action_delete_file)) }
+                    TextButton(onClick = { removing = null }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            },
+        )
+    }
+    deleting?.let { row ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.delete_file_title, row.label)) },
+            text = { Text(stringResource(R.string.delete_file_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleting = null
+                        onRemove(row, true)
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(android.R.string.cancel)) } },
+        )
     }
     OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
     if (canConnect) {
@@ -338,29 +423,59 @@ fun StoresScreen(
 private fun unlockLabel(seconds: Int): String =
     if (seconds % 60 == 0) stringResource(R.string.unlock_minutes, seconds / 60) else stringResource(R.string.unlock_seconds, seconds)
 
+/** Why a store is read-only, or why its last save did not write, with a way to save again. */
 @Composable
-fun EntriesScreen(store: StoreView, onOpen: (String) -> Unit, onBack: () -> Unit) =
-    Page(title = store.label, onBack = onBack, scroll = false) {
-        var query by rememberSaveable { mutableStateOf("") }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(R.string.entries_filter)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).testTag("filter"),
-        )
-        LazyColumn(Modifier.fillMaxSize()) {
-            items(entryNames(store, query)) { name ->
-                ListItem(
-                    headlineContent = { Text(name) },
-                    leadingContent = { Monogram(name.substringAfterLast('/')) },
-                    modifier = Modifier.clickable { onOpen(name) },
-                )
-            }
+private fun EditNotices(edits: Edits, saveProblem: String?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    if (edits !is Edits.ReadOnly && saveProblem == null) return
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (edits is Edits.ReadOnly) Notice(stringResource(R.string.store_read_only, edits.recipient), icon = Icons.Filled.Lock)
+        if (saveProblem != null) {
+            Notice(saveProblem, Tone.ERROR, Icons.Filled.Warning)
+            OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
         }
     }
+}
+
+@Composable
+fun EntriesScreen(
+    store: StoreView,
+    onOpen: (String) -> Unit,
+    onBack: () -> Unit,
+    edits: Edits = Edits.None,
+    saveProblem: String? = null,
+    onAdd: () -> Unit = {},
+    onRetry: () -> Unit = {},
+) = Page(
+    title = store.label,
+    onBack = onBack,
+    scroll = false,
+    actions = {
+        if (edits == Edits.Allowed) {
+            IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_secret)) }
+        }
+    },
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    EditNotices(edits, saveProblem, onRetry, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        label = { Text(stringResource(R.string.entries_filter)) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp).testTag("filter"),
+    )
+    LazyColumn(Modifier.fillMaxSize()) {
+        items(entryNames(store, query)) { name ->
+            ListItem(
+                headlineContent = { Text(name) },
+                leadingContent = { Monogram(name.substringAfterLast('/')) },
+                modifier = Modifier.clickable { onOpen(name) },
+            )
+        }
+    }
+}
 
 @Composable
 fun EntryScreen(
@@ -375,19 +490,157 @@ fun EntryScreen(
     onShowCode: () -> Unit,
     onCopyCode: () -> Unit,
     onBack: () -> Unit,
+    edits: Edits = Edits.None,
+    hotp: Boolean = false,
+    saveProblem: String? = null,
+    onNextCode: () -> Unit = {},
+    onEdit: () -> Unit = {},
+    onRename: (String) -> Unit = {},
+    onRemove: () -> Unit = {},
+    onRetry: () -> Unit = {},
 ) = Page(title = name, onBack = onBack) {
+    var renaming by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    EditNotices(edits, saveProblem, onRetry)
     if (secret) {
         ValueCard(R.string.entry_secret, value, "value") {
             FilledTonalButton(onClick = onReveal) { Text(stringResource(R.string.action_reveal)) }
             if (allowCopy) OutlinedButton(onClick = onCopyPassword) { Text(stringResource(R.string.action_copy_password)) }
         }
+        if (edits == Edits.Allowed) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
+                OutlinedButton(onClick = { renaming = true }) { Text(stringResource(R.string.action_rename)) }
+                TextButton(
+                    onClick = { removing = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.action_remove)) }
+            }
+        }
     }
     if (otp) {
         ValueCard(R.string.entry_otp, code, "code") {
-            FilledTonalButton(onClick = onShowCode) { Text(stringResource(R.string.action_show_code)) }
-            if (allowCopy) OutlinedButton(onClick = onCopyCode) { Text(stringResource(R.string.action_copy_code)) }
+            if (hotp) {
+                FilledTonalButton(onClick = onNextCode) { Text(stringResource(R.string.action_next_code)) }
+            } else {
+                FilledTonalButton(onClick = onShowCode) { Text(stringResource(R.string.action_show_code)) }
+                if (allowCopy) OutlinedButton(onClick = onCopyCode) { Text(stringResource(R.string.action_copy_code)) }
+            }
         }
     }
+    if (renaming) {
+        RenameDialog(name, onRename = {
+            renaming = false
+            onRename(it)
+        }) { renaming = false }
+    }
+    if (removing) {
+        ConfirmDialog(
+            title = stringResource(R.string.remove_secret_title, name),
+            text = stringResource(R.string.remove_secret_message),
+            confirm = stringResource(R.string.action_remove),
+            onConfirm = {
+                removing = false
+                onRemove()
+            },
+            onDismiss = { removing = false },
+        )
+    }
+}
+
+@Composable
+private fun RenameDialog(name: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+    var to by remember { mutableStateOf(name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.rename_title, name)) },
+        text = {
+            OutlinedTextField(
+                value = to,
+                onValueChange = { to = it },
+                label = { Text(stringResource(R.string.edit_name)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                modifier = Modifier.testTag("rename-name"),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onRename(to) }, enabled = to.isNotBlank() && to.trim() != name) {
+                Text(stringResource(R.string.action_rename))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+/**
+ * The form for a new secret or a secret's new value. The value lives only
+ * in this composition and the model's draft, never in saved instance
+ * state, which the system may write to storage.
+ */
+@Composable
+fun EditSecretScreen(
+    name: String,
+    value: String,
+    new: Boolean,
+    saveProblem: String?,
+    onSave: (name: String, value: String) -> Unit,
+    onBack: () -> Unit,
+) = Page(title = if (new) stringResource(R.string.edit_title_new) else name, onBack = onBack) {
+    var nameValue by remember(name) { mutableStateOf(name) }
+    var secretValue by remember(value) { mutableStateOf(value) }
+    if (saveProblem != null) Notice(saveProblem, Tone.ERROR, Icons.Filled.Warning)
+    if (new) {
+        OutlinedTextField(
+            value = nameValue,
+            onValueChange = { nameValue = it },
+            label = { Text(stringResource(R.string.edit_name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().testTag("edit-name"),
+        )
+    }
+    OutlinedTextField(
+        value = secretValue,
+        onValueChange = { secretValue = it },
+        label = { Text(stringResource(R.string.entry_secret)) },
+        supportingText = { Text(stringResource(R.string.edit_value_hint)) },
+        minLines = 4,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth().testTag("edit-value"),
+    )
+    Button(
+        onClick = { onSave(nameValue, secretValue) },
+        enabled = nameValue.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.action_save)) }
+}
+
+/** The entries the store file and this phone changed differently, by kind, with the ways on. */
+@Composable
+fun ConflictsScreen(
+    label: String,
+    conflicts: List<FileConflict>,
+    problem: String?,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+    onBack: () -> Unit,
+) = Page(title = label, onBack = onBack) {
+    Hero(stringResource(R.string.conflicts_title), stringResource(R.string.conflicts_explanation))
+    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+    Card(Modifier.fillMaxWidth()) {
+        conflicts.forEachIndexed { index, conflict ->
+            if (index > 0) HorizontalDivider()
+            ListItem(headlineContent = { Text(stringResource(conflictText(conflict.kind), conflict.name)) })
+        }
+    }
+    OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+    Button(
+        onClick = onDiscard,
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.action_discard)) }
 }
 
 @Composable

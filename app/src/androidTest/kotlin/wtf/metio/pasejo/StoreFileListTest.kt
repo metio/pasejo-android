@@ -47,4 +47,16 @@ class StoreFileListTest {
         assertFalse(file.exists())
         assertEquals(emptyList<StoreFile>(), JsonStoreFileList(file).all())
     }
+
+    @Test
+    fun aRemovedFileStaysRemovedAfterARestart() {
+        val first = StoreFile("file-1", "content://docs/one", "Personal")
+        val second = StoreFile("file-2", "content://docs/two", "Work")
+        JsonStoreFileList(file).apply {
+            add(first)
+            add(second)
+            remove("file-1")
+        }
+        assertEquals(listOf(second), JsonStoreFileList(file).all())
+    }
 }

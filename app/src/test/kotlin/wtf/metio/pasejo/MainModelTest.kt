@@ -6,69 +6,10 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.MobileException
 
 class MainModelTest {
     private val store = teamStore
-
-    /** The main screen's environment over the shared fake app. */
-    private class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakePlatform(device, *files), MainEnvironment {
-        val copied = mutableListOf<String>()
-        var createError: Throwable? = null
-        var browseError: Throwable? = null
-        val browsed = mutableListOf<String>()
-        var resetInsideRequest: Boolean? = null
-
-        override var restoreError: String? = null
-        var restoreFails = false
-        var restores = 0
-
-        override fun restore() {
-            restores++
-            restoreError = if (restoreFails) "key store refused" else null
-        }
-        override var managed = ManagedConfig()
-        override val keyTier: Tier? = Tier.HARDWARE
-        override val supportedTier = Tier.HARDWARE
-        override var chosenUnlockSeconds = 300
-        override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")
-
-        override fun unlockSeconds() = managed.unlockSeconds(chosenUnlockSeconds)
-        var keysDeleted = false
-
-        override fun reset() {
-            keysDeleted = true
-            device = null
-            vault.forget()
-        }
-        var keysEnsured = 0
-        var keysError: Throwable? = null
-        override fun ensureKeys() {
-            keysError?.let { throw it }
-            keysEnsured++
-        }
-        override fun recipient() = "age1phone"
-        override val deviceName = "Pixel 9a"
-        override fun forgetServer() {
-            resetInsideRequest = inRequest
-            device = null
-        }
-        override fun browse(url: String) {
-            browseError?.let { throw it }
-            browsed += url
-            savesBeforeBrowsing = saves
-        }
-        var savesBeforeBrowsing = -1
-        override fun create(server: String): DeviceInterface = FakeDevice().also {
-            it.connectError = createError
-            device = it
-        }
-        override fun autofillMissing() = false
-        override fun copy(value: String) {
-            copied += value
-        }
-    }
 
     private fun model(device: FakeDevice? = FakeDevice(), vararg files: StoreFile): Pair<MainModel, FakeEnvironment> {
         val env = FakeEnvironment(device, *files)
