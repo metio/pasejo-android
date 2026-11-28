@@ -71,7 +71,7 @@ class RecipientsTest {
     }
 
     @Test
-    fun aRefusedKeyKeepsTheFormWithTheCoresReason() {
+    fun aRefusedKeyKeepsTheFormWithTheTranslatedReason() {
         val (model, env) = recipients(phone)
         model.addRecipient()
         model.saveRecipient("Laptop", "hello")
@@ -79,7 +79,7 @@ class RecipientsTest {
         val form = model.ui.route as Route.AddRecipient
         assertEquals("Laptop", form.name)
         assertEquals("hello", form.publicKey)
-        assertEquals("error reason=not a public key", form.problem)
+        assertEquals("text ${R.string.refusal_not_a_key} []", form.problem)
         assertEquals(emptyList<Boolean>(), env.core.saves)
         assertEquals(phone, env.documents[personal.uri])
         model.back()

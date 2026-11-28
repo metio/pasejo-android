@@ -166,4 +166,16 @@
     <string name="add_recipient_key_hint">粘贴 age 密钥（age1…）、SSH 密钥（ssh-ed25519、ssh-rsa）或 age-plugin-yubikey 接收者（age1yubikey1…）。</string>
     <string name="remove_recipient_title">移除 %1$s？</string>
     <string name="remove_recipient_message">此后保存存储库文件时将不再为此接收者加密。文件的副本和早期版本（例如备份或 git 历史）仍可用其密钥读取。</string>
+    <string name="refusal_save_not_written">上次保存尚未写入。请先再次保存。</string>
+    <string name="refusal_name_missing">请输入名称。</string>
+    <string name="refusal_name_taken">该名称为空或已被使用。</string>
+    <string name="refusal_not_hotp">此一次性密码不是 HOTP 条目。</string>
+    <string name="refusal_one_time_password_invalid">此一次性密码无法生成代码。</string>
+    <string name="refusal_not_a_key">这不是公钥。</string>
+    <string name="refusal_recipient_unsupported">这部手机无法为该接收者加密。</string>
+    <string name="refusal_recipient_listed">该接收者已在列表中。</string>
+    <string name="refusal_device_recipient">这部手机始终是接收者，以便读取它保存的内容。</string>
+    <string name="refusal_not_last_save">写入的文件不是上次保存的内容。</string>
+    <string name="refusal_not_a_store_file">该文件不包含存储库。</string>
+    <string name="refusal_encryption_failed">无法加密存储库。</string>
 </resources>

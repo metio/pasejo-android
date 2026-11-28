@@ -166,4 +166,16 @@
     <string name="add_recipient_key_hint">Collez une clé age (age1…), une clé SSH (ssh-ed25519, ssh-rsa) ou un destinataire age-plugin-yubikey (age1yubikey1…).</string>
     <string name="remove_recipient_title">Retirer %1$s ?</string>
     <string name="remove_recipient_message">Les enregistrements suivants du fichier de coffre ne sont plus chiffrés pour ce destinataire. Les copies et les versions antérieures du fichier, comme les sauvegardes ou l’historique git, restent lisibles avec sa clé.</string>
+    <string name="refusal_save_not_written">La dernière sauvegarde n’est pas encore écrite. Enregistrez d’abord à nouveau.</string>
+    <string name="refusal_name_missing">Saisissez un nom.</string>
+    <string name="refusal_name_taken">Ce nom est vide ou déjà pris.</string>
+    <string name="refusal_not_hotp">Ce mot de passe à usage unique n’est pas une entrée HOTP.</string>
+    <string name="refusal_one_time_password_invalid">Ce mot de passe à usage unique ne peut pas produire de code.</string>
+    <string name="refusal_not_a_key">Ce n’est pas une clé publique.</string>
+    <string name="refusal_recipient_unsupported">Ce téléphone ne peut pas chiffrer pour ce destinataire.</string>
+    <string name="refusal_recipient_listed">Ce destinataire figure déjà dans la liste.</string>
+    <string name="refusal_device_recipient">Ce téléphone reste destinataire pour pouvoir lire ce qu’il enregistre.</string>
+    <string name="refusal_not_last_save">Le fichier écrit n’est pas la dernière sauvegarde.</string>
+    <string name="refusal_not_a_store_file">Le fichier ne contient aucun coffre.</string>
+    <string name="refusal_encryption_failed">Le coffre n’a pas pu être chiffré.</string>
 </resources>

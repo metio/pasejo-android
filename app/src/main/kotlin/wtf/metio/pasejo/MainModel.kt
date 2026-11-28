@@ -608,7 +608,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun <T> change(
         store: StoreView,
         edit: (StoreEditor) -> T,
-        refused: (MobileException.Invalid) -> Unit = ::saveFailed,
+        refused: (MobileException.File) -> Unit = ::saveFailed,
         saved: (T) -> Unit,
     ) {
         if (working) return
@@ -618,7 +618,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             val editor = editorOf(store)
             val value = try {
                 edit(editor)
-            } catch (error: MobileException.Invalid) {
+            } catch (error: MobileException.File) {
                 throw Refused(error)
             }
             value to editor.save(store.id, null)
@@ -631,7 +631,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /** The core refused an edit before anything was saved. */
-    private class Refused(val reason: MobileException.Invalid) : Exception(reason)
+    private class Refused(val reason: MobileException.File) : Exception(reason)
 
     /**
      * Follows one save's outcome: a document that changed meanwhile needs

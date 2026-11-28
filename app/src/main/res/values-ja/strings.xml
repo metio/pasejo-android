@@ -166,4 +166,16 @@
     <string name="add_recipient_key_hint">age の鍵 (age1…)、SSH の鍵 (ssh-ed25519、ssh-rsa)、または age-plugin-yubikey の受信者 (age1yubikey1…) を貼り付けてください。</string>
     <string name="remove_recipient_title">%1$s を削除しますか?</string>
     <string name="remove_recipient_message">今後のストアファイルの保存はこの受信者向けに暗号化されません。バックアップや git の履歴など、ファイルのコピーや以前のバージョンはこの受信者の鍵で引き続き読めます。</string>
+    <string name="refusal_save_not_written">前回の保存がまだ書き込まれていません。先にもう一度保存してください。</string>
+    <string name="refusal_name_missing">名前を入力してください。</string>
+    <string name="refusal_name_taken">その名前は空か、すでに使われています。</string>
+    <string name="refusal_not_hotp">このワンタイムパスワードは HOTP エントリではありません。</string>
+    <string name="refusal_one_time_password_invalid">このワンタイムパスワードではコードを生成できません。</string>
+    <string name="refusal_not_a_key">これは公開鍵ではありません。</string>
+    <string name="refusal_recipient_unsupported">このスマートフォンはその受信者向けに暗号化できません。</string>
+    <string name="refusal_recipient_listed">その受信者はすでに登録されています。</string>
+    <string name="refusal_device_recipient">このスマートフォンは保存した内容を読めるよう、受信者のままです。</string>
+    <string name="refusal_not_last_save">書き込まれたファイルは前回の保存ではありません。</string>
+    <string name="refusal_not_a_store_file">このファイルにはストアが含まれていません。</string>
+    <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
 </resources>

@@ -168,4 +168,16 @@
     <string name="add_recipient_key_hint">Paste an age key (age1…), an SSH key (ssh-ed25519, ssh-rsa) or an age-plugin-yubikey recipient (age1yubikey1…).</string>
     <string name="remove_recipient_title">Remove %1$s?</string>
     <string name="remove_recipient_message">Later saves of the store file are no longer encrypted to this recipient. Copies and earlier versions of the file, such as backups or git history, stay readable with its key.</string>
+    <string name="refusal_save_not_written">The last save is not written yet. Save again first.</string>
+    <string name="refusal_name_missing">Enter a name.</string>
+    <string name="refusal_name_taken">That name is empty or already taken.</string>
+    <string name="refusal_not_hotp">This one-time password is not a HOTP entry.</string>
+    <string name="refusal_one_time_password_invalid">This one-time password cannot produce a code.</string>
+    <string name="refusal_not_a_key">This is not a public key.</string>
+    <string name="refusal_recipient_unsupported">This phone cannot encrypt to that recipient.</string>
+    <string name="refusal_recipient_listed">That recipient is already listed.</string>
+    <string name="refusal_device_recipient">This phone stays a recipient, so it can read what it saves.</string>
+    <string name="refusal_not_last_save">The written file is not the last save.</string>
+    <string name="refusal_not_a_store_file">The file holds no store.</string>
+    <string name="refusal_encryption_failed">The store could not be encrypted.</string>
 </resources>
