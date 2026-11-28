@@ -35,7 +35,13 @@ class MainModelTest {
         override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")
 
         override fun unlockSeconds() = managed.unlockSeconds(chosenUnlockSeconds)
+        var keysDeleted = false
+
         override fun reset() {
+            keysDeleted = true
+            device = null
+        }
+        override fun forgetServer() {
             resetInsideRequest = inRequest
             device = null
         }
@@ -266,6 +272,7 @@ class MainModelTest {
         env.finishAll()
         assertEquals(true, env.resetInsideRequest)
         assertEquals(0, env.saves)
+        assertEquals(false, env.keysDeleted)
     }
 
     @Test

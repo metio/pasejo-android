@@ -113,8 +113,7 @@ class PasejoApp : Application() {
      * screen gets no keys at all.
      */
     fun create(serverUrl: String): Device {
-        if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) throw NoScreenLockException()
-        keys.create(supportedTier())
+        ensureKeys()
         val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.agreementPublicKey(), TrustAnchors.system())
         device = created
         restoreError = null
@@ -180,13 +179,30 @@ class PasejoApp : Application() {
     }
 
     /** Forgets the device: its keys, its state and its session. */
-    fun reset() {
+    /**
+     * Creates the device keys unless they exist. Everything encrypted to
+     * the phone depends on the keys, so they are created once and replaced
+     * only by [reset].
+     */
+    fun ensureKeys() {
+        if (keys.tier != null) return
+        if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) throw NoScreenLockException()
+        keys.create(supportedTier())
+    }
+
+    /** Signs out and forgets the server device, keeping the keys. */
+    fun forgetServer() {
         lock()
         runCatching { device?.signOut() }
         device = null
         restoreError = null
-        keys.destroy()
         states.delete()
+    }
+
+    /** Forgets the server device and deletes the keys. */
+    fun reset() {
+        forgetServer()
+        keys.destroy()
     }
 
     /**

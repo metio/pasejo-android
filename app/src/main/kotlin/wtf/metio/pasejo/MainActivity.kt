@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
         override fun unlockSeconds() = app.unlockSeconds()
         override fun lock() = app.lock()
         override fun reset() = app.reset()
+        override fun forgetServer() = app.forgetServer()
         override fun create(server: String): DeviceInterface = app.create(server)
         override fun save() = app.save()
         override fun opened() = app.opened(app.unlockSeconds())
