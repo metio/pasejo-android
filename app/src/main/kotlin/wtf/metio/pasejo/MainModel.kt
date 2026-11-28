@@ -159,10 +159,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
+    /**
+     * Opens the server's sign-in page. The pending sign-in is part of the
+     * saved state, so it is saved before the browser comes to the front,
+     * where the system may end the app.
+     */
     fun signIn() {
         if (working) return
         val device = env.device ?: return
-        runCatching { env.browse(device.startSignIn(MainActivity.REDIRECT)) }.onFailure(::failed)
+        work({ device.startSignIn(MainActivity.REDIRECT).also { env.save() } }) { result ->
+            result.mapCatching(env::browse).onFailure(::failed)
+        }
     }
 
     fun finishSignIn(redirect: String) {

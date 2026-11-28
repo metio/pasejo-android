@@ -42,7 +42,9 @@ class MainModelTest {
         override fun browse(url: String) {
             browseError?.let { throw it }
             browsed += url
+            savesBeforeBrowsing = saves
         }
+        var savesBeforeBrowsing = -1
         override fun create(server: String): DeviceInterface = FakeDevice().also {
             it.connectError = createError
             device = it
@@ -299,7 +301,19 @@ class MainModelTest {
         env.fake.signedIn = false
         model.render()
         model.signIn()
+        env.finishAll()
         assertEquals(listOf("https://pasejo.example/auth"), env.browsed)
+        assertEquals(listOf<String>(), env.fake.outsideCalls)
+    }
+
+    @Test
+    fun theSignInIsSavedBeforeTheBrowserOpens() {
+        val (model, env) = model()
+        env.fake.signedIn = false
+        model.render()
+        model.signIn()
+        env.finishAll()
+        assertEquals(1, env.savesBeforeBrowsing)
     }
 
     @Test
@@ -309,6 +323,7 @@ class MainModelTest {
         env.browseError = IllegalStateException("no browser")
         model.render()
         model.signIn()
+        env.finishAll()
         assertEquals(Route.Failed("error no browser"), model.ui.route)
     }
 
