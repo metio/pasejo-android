@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">Secondes pendant lesquelles les coffres restent ouverts après un déverrouillage.</string>
     <string name="restriction_allow_copy">Autoriser la copie</string>
     <string name="restriction_allow_copy_description">Si les mots de passe et les codes peuvent être copiés dans le presse-papiers.</string>
+
+    <string name="welcome_title">Bienvenue dans pasejo</string>
+    <string name="welcome_explanation">Connectez-vous au serveur pasejo de votre organisation, ou ouvrez un fichier de coffre que la ligne de commande pasejo tient sur votre ordinateur.</string>
+    <string name="action_connect">Se connecter à un serveur</string>
+    <string name="action_open_file">Ouvrir un fichier de coffre</string>
+    <string name="add_file_title">Ajouter un fichier de coffre</string>
+    <string name="add_file_explanation">Exécutez la commande ci-dessous sur votre ordinateur. Elle ajoute ce téléphone comme destinataire et chiffre à nouveau le coffre. Rendez ensuite le fichier de coffre accessible depuis ce téléphone, par exemple via une application de synchronisation ou un dossier cloud, puis choisissez-le.</string>
+    <string name="add_file_recipient">Destinataire de ce téléphone</string>
+    <string name="add_file_command">Commande pour votre ordinateur</string>
+    <string name="action_copy">Copier</string>
+    <string name="action_choose_file">Choisir un fichier</string>
+    <string name="add_file_not_recipient">Ce fichier n’est pas encore chiffré pour ce téléphone. Exécutez la commande sur votre ordinateur, qui ajoute ce téléphone comme destinataire et chiffre à nouveau le coffre, puis choisissez le fichier mis à jour.</string>
+    <string name="add_file_keys">Création des clés de ce téléphone…</string>
+    <string name="add_file_opening">Ouverture du fichier de coffre…</string>
+    <string name="files_locked_explanation">Déverrouillez pour ouvrir vos fichiers de coffre.</string>
+    <string name="stores_file">Fichier de coffre</string>
+    <string name="stores_device_problem">Les coffres du serveur ne se sont pas ouverts : %1$s</string>
+    <string name="action_add_file">Ajouter un fichier de coffre</string>
+    <string name="error_not_a_recipient">Le fichier de coffre n’est pas chiffré pour ce téléphone.</string>
+    <string name="reset_message_files">Les clés de l’appareil sur ce téléphone sont supprimées et pasejo oublie les fichiers de coffre que vous avez ajoutés. Les fichiers eux-mêmes restent où ils sont.</string>
+    <string name="reset_message_files_kept">pasejo oublie aussi les fichiers de coffre que vous avez ajoutés ; les fichiers eux-mêmes restent où ils sont.</string>
 </resources>

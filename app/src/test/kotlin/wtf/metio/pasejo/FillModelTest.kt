@@ -9,10 +9,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FillCredential
+import wtf.metio.pasejo.core.FillMatch
 
 class FillModelTest {
-    private class FakeFillEnvironment(device: DeviceInterface?, override val browser: Boolean) :
-        FakePlatform(device), FillEnvironment<String> {
+    private class FakeFillEnvironment(device: DeviceInterface?, override val browser: Boolean, vararg files: StoreFile) :
+        FakePlatform(device, *files), FillEnvironment<String> {
         val delivered = mutableListOf<List<Pair<String, String>>>()
         var closed = false
 
@@ -32,8 +33,9 @@ class FillModelTest {
         device: FakeDevice? = FakeDevice(),
         caller: Caller = site,
         browser: Boolean = true,
+        vararg files: StoreFile,
     ): Pair<FillModel<String>, FakeFillEnvironment> {
-        val env = FakeFillEnvironment(device, browser)
+        val env = FakeFillEnvironment(device, browser, *files)
         return FillModel(env, targets, caller) to env
     }
 
@@ -175,4 +177,41 @@ class FillModelTest {
             listOf("p" to "hunter2"),
             fillValues(Targets(null, "p", "o"), FillCredential("me", "hunter2", null)),
         )
+
+    private val personal = StoreFile("file-1", "content://personal", "Personal")
+
+    private fun fileMatch(store: String, score: Double = 1.0) =
+        FillMatch(store = store, storeLabel = "Personal", name = "bank", username = "file-user", url = null, exact = true, confirm = false, score = score)
+
+    @Test
+    fun fileStoresFillWithoutADevice() {
+        val (model, env) = model(device = null, files = arrayOf(personal))
+        env.periodOpen = false
+        env.documents[personal.uri] = "bank=s3cret"
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        assertEquals(1, env.authentications)
+        assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
+        model.choose(model.ui.found!!.matches.single())
+        env.finishAll()
+        assertEquals(listOf("file-1" to "bank"), env.core.fills)
+        assertEquals(listOf(listOf("u" to "file-user", "p" to "s3cret")), env.delivered)
+    }
+
+    @Test
+    fun matchesFromTheDeviceAndTheFilesAreListedTogether() {
+        val (model, env) = model(files = arrayOf(personal))
+        env.periodOpen = false
+        env.fake.unlocked = false
+        env.documents[personal.uri] = "bank=s3cret"
+        env.core.matches = { listOf(fileMatch(it, score = 0.5)) }
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("s1" to "mail", "file-1" to "bank"), model.ui.found?.matches?.map { it.store to it.name })
+        model.choose(match("mail"))
+        env.finishAll()
+        assertEquals(listOf("mail"), env.fake.fills)
+        assertEquals(emptyList<Pair<String, String>>(), env.core.fills)
+    }
 }

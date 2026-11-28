@@ -81,6 +81,54 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theWelcomeOffersBothWaysIn() {
+        var connect = false
+        var file = false
+        compose.setContent { PasejoTheme { WelcomeScreen(onConnect = { connect = true }, onOpenFile = { file = true }) } }
+        compose.onNodeWithText(text(R.string.action_connect)).performClick()
+        compose.onNodeWithText(text(R.string.action_open_file)).performClick()
+        assertEquals(true, connect)
+        assertEquals(true, file)
+    }
+
+    @Test
+    fun addingAFileShowsTheRecipientAndTheCommandToCopy() {
+        val copied = mutableListOf<String>()
+        var chosen = false
+        val command = recipientCommand("age1phone", "Pixel 9a")
+        compose.setContent {
+            PasejoTheme {
+                AddFileScreen("age1phone", command, text(R.string.add_file_not_recipient), onCopy = { copied += it }, onChoose = { chosen = true }, onBack = {})
+            }
+        }
+        compose.onNodeWithTag("recipient").assertTextEquals("age1phone")
+        compose.onNodeWithTag("command").assertTextEquals(command)
+        compose.onNodeWithText(text(R.string.add_file_not_recipient)).assertIsDisplayed()
+        compose.onNodeWithTag("copy-recipient").performClick()
+        compose.onNodeWithTag("copy-command").performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.action_choose_file)).performScrollTo().performClick()
+        assertEquals(listOf("age1phone", command), copied)
+        assertEquals(true, chosen)
+    }
+
+    @Test
+    fun aStoreFileThatDidNotOpenSaysWhyAndDoesNotOpen() {
+        var opened = false
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow("Personal", null, file = true, problem = "gone")), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = { opened = true }, onAutofill = {}, onLock = {},
+                )
+            }
+        }
+        compose.onNodeWithText("gone").assertIsDisplayed()
+        compose.onNodeWithText("Personal").performClick()
+        assertEquals(false, opened)
+    }
+
+    @Test
     fun aFailureOffersRetryAndReset() {
         var reset = false
         compose.setContent { PasejoTheme { FailedScreen("bad genesis", text(R.string.action_retry), onAction = {}) { reset = true } } }
@@ -127,7 +175,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(store), offline = false, offerAutofill = false,
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, offerAutofill = false,
                     unlockChoices = ManagedConfig(maxUnlockSeconds = 600).unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = { chosen = it }, onOpen = {}, onAutofill = {}, onLock = {},
                 )

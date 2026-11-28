@@ -99,4 +99,25 @@
     <string name="restriction_max_unlock_seconds_description">Seconds the stores stay open after an unlock.</string>
     <string name="restriction_allow_copy">Allow copying</string>
     <string name="restriction_allow_copy_description">Whether passwords and codes may be copied to the clipboard.</string>
+
+    <string name="welcome_title">Welcome to pasejo</string>
+    <string name="welcome_explanation">Connect to your organization\'s pasejo server, or open a store file that the pasejo command line keeps on your computer.</string>
+    <string name="action_connect">Connect to a server</string>
+    <string name="action_open_file">Open a store file</string>
+    <string name="add_file_title">Add a store file</string>
+    <string name="add_file_explanation">Run the command below on your computer. It adds this phone as a recipient and encrypts the store to it again. Then make the store file reachable from this phone, for example through a sync app or a cloud folder, and choose it.</string>
+    <string name="add_file_recipient">This phone\'s recipient</string>
+    <string name="add_file_command">Command for your computer</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_choose_file">Choose file</string>
+    <string name="add_file_not_recipient">This file is not encrypted to this phone yet. Run the command on your computer, which adds this phone as a recipient and encrypts the store again, then choose the updated file.</string>
+    <string name="add_file_keys">Creating this phone\'s keys…</string>
+    <string name="add_file_opening">Opening the store file…</string>
+    <string name="files_locked_explanation">Unlock to open your store files.</string>
+    <string name="stores_file">Store file</string>
+    <string name="stores_device_problem">The server\'s stores did not open: %1$s</string>
+    <string name="action_add_file">Add a store file</string>
+    <string name="error_not_a_recipient">The store file is not encrypted to this phone.</string>
+    <string name="reset_message_files">The device keys on this phone are deleted and pasejo forgets the store files you added. The files themselves stay where they are.</string>
+    <string name="reset_message_files_kept">pasejo also forgets the store files you added; the files themselves stay where they are.</string>
 </resources>

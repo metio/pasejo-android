@@ -6,12 +6,15 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
+import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.KeyAgreement
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgInfo
 import wtf.metio.pasejo.core.QueryResult
+import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
@@ -33,6 +36,10 @@ class FakeDevice : DeviceInterface {
     var insideRequest = false
     var connectError: Throwable? = null
     var refreshError: Throwable? = null
+    var unlockError: Throwable? = null
+
+    /** Runs when the device unlocks, before it opens its stores. */
+    var onUnlock: () -> Unit = {}
     val outsideCalls = mutableListOf<String>()
     val secrets = mutableMapOf("mail" to "hunter2\nuser: me")
     var matches = listOf(match("mail"))
@@ -84,11 +91,76 @@ class FakeDevice : DeviceInterface {
     override fun state() = "{}".also { call("state") }
     override fun stores() = listOf(teamStore).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
-    override fun unlock(identity: KeyAgreement) = stores().also {
+    override fun unlock(identity: KeyAgreement): List<StoreView> {
         call("unlock")
+        onUnlock()
+        unlockError?.let { throw it }
         unlocked = true
+        return stores()
     }
     override fun unlocked() = unlocked.also { call("unlocked") }
+}
+
+/**
+ * The core's store files over documents whose bytes spell their secrets:
+ * `name=value` pairs separated by `;`. Documents in [refused] are not
+ * encrypted to this phone.
+ */
+class FakeFileStores : FileStoresInterface {
+    private val open = linkedMapOf<String, Pair<String, Map<String, String>>>()
+    val refused = mutableSetOf<String>()
+    var matches: (String) -> List<FillMatch> = { emptyList() }
+    val fills = mutableListOf<Pair<String, String>>()
+    var opens = 0
+
+    override fun open(id: String, label: String, bytes: ByteArray, identity: KeyAgreement): StoreView {
+        opens++
+        val text = String(bytes)
+        if (text in refused) throw MobileException.NotARecipient()
+        val secrets = text.split(';').filter { it.isNotEmpty() }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        open[id] = label to secrets
+        return view(id)
+    }
+    private fun view(id: String) = open.getValue(id).let { (label, secrets) -> StoreView(id, label, secrets.keys.toList(), emptyList()) }
+    private fun secret(id: String, name: String): String {
+        if (open.isEmpty()) throw MobileException.Locked()
+        return open[id]?.second?.get(name) ?: throw MobileException.NotFound()
+    }
+
+    override fun lock() = open.clear()
+    override fun close(id: String) {
+        open.remove(id)
+    }
+    override fun unlocked() = open.isNotEmpty()
+    override fun stores() = open.keys.map(::view)
+    override fun reveal(id: String, name: String) = secret(id, name)
+    override fun totp(id: String, name: String) = TotpCode("654321", 10u).also { secret(id, name) }
+    override fun query(request: FillRequest, verifier: DomainVerifier?) =
+        QueryResult(open.keys.flatMap { matches(it) }, emptyList(), request)
+    override fun fill(request: FillRequest, store: String, name: String): FillCredential {
+        val value = secret(store, name)
+        fills += store to name
+        return FillCredential("file-user", value, null)
+    }
+    override fun unwritable(id: String): String? = null
+    override fun edited(id: String) = false
+    override fun committed(id: String, bytes: ByteArray) = error("not in this slice")
+    override fun hotp(id: String, name: String) = error("not in this slice")
+    override fun removeSecret(id: String, name: String) = error("not in this slice")
+    override fun renameSecret(id: String, from: String, to: String) = error("not in this slice")
+    override fun save(id: String, current: ByteArray, identity: KeyAgreement?): SaveOutcome = error("not in this slice")
+    override fun setSecret(id: String, name: String, value: String) = error("not in this slice")
+}
+
+/** The list of store files, in memory. */
+class FakeStoreFileList(vararg files: StoreFile) : StoreFileList {
+    val files = files.toMutableList()
+    override fun all() = files.toList()
+    override fun add(file: StoreFile) {
+        files.removeAll { it.id == file.id }
+        files += file
+    }
+    override fun clear() = files.clear()
 }
 
 /** An age identity the fake device never uses. */
@@ -101,8 +173,16 @@ val unusedIdentity = object : KeyAgreement {
  * The app as the screens see it. Requests wait in a queue until the test
  * finishes them, as on the worker; the requests count is the real one.
  */
-open class FakePlatform(override var device: DeviceInterface?) : Platform {
+open class FakePlatform(override var device: DeviceInterface?, vararg files: StoreFile) : Platform {
     val fake get() = device as FakeDevice
+    val core = FakeFileStores()
+    val fileList = FakeStoreFileList(*files)
+
+    /** The documents' bytes by URI; a missing one fails to read, as a deleted document does. */
+    val documents = mutableMapOf<String, String>()
+    override val vault = Vault({ device }, FileSource(core, fileList) { uri ->
+        documents[uri]?.toByteArray() ?: throw java.io.FileNotFoundException(uri)
+    })
     override val requests = InFlight()
     val queue = ArrayDeque<() -> Unit>()
     var authentication: Result<() -> KeyAgreement>? = Result.success { unusedIdentity }
@@ -117,11 +197,12 @@ open class FakePlatform(override var device: DeviceInterface?) : Platform {
     /** What PasejoApp calls as onChange: the redraw of the screen in front. */
     var redraw: () -> Unit = {}
 
-    override fun unlocked() = periodOpen && device?.unlocked() == true
+    override fun unlocked() = periodOpen && vault.unlocked()
     override fun lock() {
         periodOpen = false
         locks++
         device?.lock()
+        vault.lock()
     }
     override fun save() {
         saves++

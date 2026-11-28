@@ -3,7 +3,6 @@
 
 package wtf.metio.pasejo
 
-import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
@@ -60,7 +59,7 @@ class FillModel<Id>(
     }
 
     fun start() {
-        val device = env.device ?: return env.close()
+        if (env.device == null && env.vault.files.listed().isEmpty()) return env.close()
         message(R.string.fill_checking)
         // Whether the stores are open is asked inside the request, where no
         // other request can hold the core's lock.
@@ -68,11 +67,11 @@ class FillModel<Id>(
             val (request, open) = result.getOrNull() ?: return@background message(R.string.fill_nothing)
             if (request == null) return@background message(R.string.fill_nothing)
             if (open) {
-                query(device, request)
+                query(request)
             } else {
-                env.unlockStores(device) { opened ->
+                env.unlockStores { opened ->
                     opened.onFailure { ui = FillUi(text = env.describe(it)) }
-                    opened.onSuccess { query(device, request) }
+                    opened.onSuccess { query(request) }
                 }
             }
         }
@@ -93,20 +92,21 @@ class FillModel<Id>(
         ui = ui.copy(confirming = null)
     }
 
-    private fun query(device: DeviceInterface, request: FillRequest) {
-        env.background({ device.query(request, verifier) to device.offline() }) { result ->
+    private fun query(request: FillRequest) {
+        val stores = env.vault
+        env.background({ stores.query(request, verifier) to stores.offline() }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
             result.onSuccess { (found, offline) -> ui = FillUi(found = found, offline = offline) }
         }
     }
 
     private fun fill(match: FillMatch) {
-        val device = env.device ?: return env.close()
+        val stores = env.vault
         val request = ui.found?.request ?: return
         if (env.requests.busy) return
         env.background({
             if (!env.unlocked()) throw MobileException.Locked()
-            device.fill(request, match.store, match.name).also { env.save() }
+            stores.fill(request, match.store, match.name).also { env.save() }
         }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
             result.onSuccess { credential ->

@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">解锁后存储库保持打开的秒数。</string>
     <string name="restriction_allow_copy">允许复制</string>
     <string name="restriction_allow_copy_description">是否允许将密码和验证码复制到剪贴板。</string>
+
+    <string name="welcome_title">欢迎使用 pasejo</string>
+    <string name="welcome_explanation">连接到你所在组织的 pasejo 服务器，或打开 pasejo 命令行在你电脑上保存的存储库文件。</string>
+    <string name="action_connect">连接到服务器</string>
+    <string name="action_open_file">打开存储库文件</string>
+    <string name="add_file_title">添加存储库文件</string>
+    <string name="add_file_explanation">在你的电脑上运行下面的命令。它会把这部手机添加为接收者，并重新加密存储库。然后让这部手机能够访问该存储库文件，例如通过同步应用或云文件夹，再选择它。</string>
+    <string name="add_file_recipient">这部手机的接收者</string>
+    <string name="add_file_command">在电脑上运行的命令</string>
+    <string name="action_copy">复制</string>
+    <string name="action_choose_file">选择文件</string>
+    <string name="add_file_not_recipient">此文件尚未为这部手机加密。请在电脑上运行该命令，把这部手机添加为接收者并重新加密存储库，然后选择更新后的文件。</string>
+    <string name="add_file_keys">正在创建这部手机的密钥…</string>
+    <string name="add_file_opening">正在打开存储库文件…</string>
+    <string name="files_locked_explanation">解锁以打开你的存储库文件。</string>
+    <string name="stores_file">存储库文件</string>
+    <string name="stores_device_problem">服务器的存储库未能打开：%1$s</string>
+    <string name="action_add_file">添加存储库文件</string>
+    <string name="error_not_a_recipient">此存储库文件未为这部手机加密。</string>
+    <string name="reset_message_files">这部手机上的设备密钥将被删除，pasejo 会忘记你添加的存储库文件。文件本身保留在原处。</string>
+    <string name="reset_message_files_kept">pasejo 也会忘记你添加的存储库文件；文件本身保留在原处。</string>
 </resources>

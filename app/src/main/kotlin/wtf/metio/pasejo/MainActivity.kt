@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.autofill.AutofillManager
@@ -12,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,8 +24,9 @@ import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.KeyAgreement
 
 /**
- * The app's one activity: set-up, sign-in, enrollment, unlock, then the
- * stores, their entries and one entry at a time. [MainModel] decides what it
+ * The app's one activity: the way in (a server device or a store file),
+ * set-up, sign-in, enrollment, unlock, then the stores, their entries and
+ * one entry at a time. [MainModel] decides what it
  * shows; the activity supplies the platform.
  */
 class MainActivity : ComponentActivity() {
@@ -31,6 +34,19 @@ class MainActivity : ComponentActivity() {
     private var ui by mutableStateOf(MainUi())
     private var confirmingReset by mutableStateOf(false)
     private lateinit var model: MainModel
+
+    // The picker grants access to the one document chosen; keeping it lets
+    // the app read the document again at every unlock.
+    private val chooseFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val label = try {
+            Documents.keep(contentResolver, uri)
+            Documents.name(contentResolver, uri)
+        } catch (error: Exception) {
+            return@registerForActivityResult model.fileRefused(error)
+        }
+        model.fileChosen(uri.toString(), label)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -75,6 +91,16 @@ class MainActivity : ComponentActivity() {
                 stringResource(R.string.action_retry),
                 onAction = model::retryRestore,
             ) { confirmingReset = true }
+            Route.Welcome -> WelcomeScreen(onConnect = model::connect, onOpenFile = model::addFile)
+            is Route.AddFile -> AddFileScreen(
+                current.recipient,
+                current.command,
+                current.problem,
+                onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
+                onChoose = { chooseFile.launch(arrayOf("*/*")) },
+                onBack = model::back,
+            )
+            is Route.FilesLocked -> FilesLockedScreen(current.tier, model::unlock) { confirmingReset = true }
             is Route.Setup -> SetupScreen(current.server, current.org, current.genesis, current.checkpoint, current.tier, model::create)
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
             is Route.Locked -> LockedScreen(current.fingerprint, current.command, current.tier, ui.lockStatus, model::unlock) {
@@ -90,6 +116,10 @@ class MainActivity : ComponentActivity() {
                 onOpen = model::openStore,
                 onAutofill = ::offerAutofill,
                 onLock = model::lock,
+                deviceProblem = current.deviceProblem,
+                canConnect = current.canConnect,
+                onAddFile = model::addFile,
+                onConnect = model::connect,
             )
             is Route.Entries -> EntriesScreen(current.store, onOpen = model::openEntry, onBack = model::back)
             is Route.Entry -> {
@@ -116,7 +146,11 @@ class MainActivity : ComponentActivity() {
         if (confirmingReset) {
             ConfirmDialog(
                 title = stringResource(R.string.reset_title),
-                text = stringResource(R.string.reset_message),
+                text = when {
+                    app.device == null -> stringResource(R.string.reset_message_files)
+                    app.vault.files.listed().isEmpty() -> stringResource(R.string.reset_message)
+                    else -> stringResource(R.string.reset_message) + " " + stringResource(R.string.reset_message_files_kept)
+                },
                 confirm = stringResource(R.string.action_reset),
                 onConfirm = {
                     confirmingReset = false
@@ -143,6 +177,10 @@ class MainActivity : ComponentActivity() {
 
         override val requests: InFlight get() = app.requests
         override val device: DeviceInterface? get() = app.device
+        override val vault: Vault get() = app.vault
+        override val deviceName: String get() = Build.MODEL
+        override fun ensureKeys() = app.ensureKeys()
+        override fun recipient() = app.ageRecipient()
         override val locks: Int get() = app.locks
         override val restoreError: String? get() = app.restoreError
         override fun restore() = app.restore()

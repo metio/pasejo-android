@@ -5,7 +5,7 @@ SPDX-License-Identifier: 0BSD
 
 # pasejo for Android
 
-An Android app for stores on a [pasejo](https://github.com/metio/pasejo) server. It signs in through the system browser and enrolls the phone as a device that an admin approves. It then lists stores and entries, reveals secrets, shows TOTP codes, and fills logins in apps and browsers through Android's autofill framework. It reads only: editing secrets and approving devices are not implemented yet. The interface is translated into the same eight languages as the pasejo CLI.
+An Android app for stores on a [pasejo](https://github.com/metio/pasejo) server and for the store files of the pasejo CLI. For a server, it signs in through the system browser and enrolls the phone as a device that an admin approves. A store file needs no server: the CLI adds the phone's age recipient (`pasejo recipient add --public-key <recipient>`), and the app opens the file through the system's file picker and keeps access to it. One authentication opens the server's stores and every store file. The app lists stores and entries, reveals secrets, shows TOTP codes, and fills logins in apps and browsers through Android's autofill framework. It reads only: editing secrets and approving devices are not implemented yet. The interface is translated into the same eight languages as the pasejo CLI.
 
 The app needs Android 13 (API 33) or later and a secure lock screen. Its design is `design/mobile.md` in the pasejo repository.
 
@@ -16,6 +16,7 @@ The app needs Android 13 (API 33) or later and a secure lock screen. Its design 
   - Other phones generate both in memory and seal them under key-store keys. The age identity is sealed to a key that needs a biometric or the screen lock for every use.
   - The app refuses to enroll when the key store keeps any of these keys in software, and keys are never backed up.
 - **Server answers.** The core verifies every log, index and object against keys pinned on first use: the organization fingerprint and the server's checkpoint key. A server that withholds, swaps or rolls back data is detected.
+- **Store files.** The app keeps the document URI and a label of each store file; it reads the file at every unlock and keeps the decrypted store in memory only for the unlock period. Removing the device forgets the list, and the files stay where they are.
 - **Unlocking.** Store keys stay in memory for five minutes after an unlock, or less when managed configuration says so. They are dropped when the screen turns off. Secret values are fetched per reveal, so the server records every read.
 - **Offline reads.** Only in organizations that allow them (`pasejo org settings --offline-reads true`). Each value the phone fetched is then also encrypted to the phone's own age key and kept in the device state. Without network, unlocking opens that copy with the same authentication; reads from it are reported to the server on the next online unlock. The copy is deleted when the organization stops allowing offline reads, when the device is removed, and on sign-out. A phone that stays offline cannot learn of the first two and reports nothing.
 - **Autofill.**

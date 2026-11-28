@@ -81,6 +81,17 @@ fun approveCommand(device: String, fingerprint: String, org: String?): String = 
     if (org != null) append(" --org ").append(shellWord(org))
 }
 
+/**
+ * The command that adds this phone as a recipient of a store on the
+ * person's computer, ready to paste into a POSIX shell; the CLI re-encrypts
+ * the store to every recipient.
+ */
+fun recipientCommand(recipient: String, name: String): String =
+    "pasejo recipient add --public-key ${shellWord(recipient)} --name ${quoted(name)}"
+
+/** One row of the stores screen; a file that did not open has no [view] and says why in [problem]. */
+data class StoreRow(val label: String, val view: StoreView?, val file: Boolean, val problem: String? = null)
+
 private val SAFE = Regex("[A-Za-z0-9._:/@%+=-]+")
 
 private fun shellWord(value: String) = if (SAFE.matches(value)) value else quoted(value)
@@ -142,6 +153,41 @@ private fun SetupInput(
 )
 
 @Composable
+fun WelcomeScreen(onConnect: () -> Unit, onOpenFile: () -> Unit) = Page(title = null) {
+    Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
+    Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
+    OutlinedButton(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_open_file)) }
+}
+
+@Composable
+fun AddFileScreen(
+    recipient: String,
+    command: String,
+    problem: String?,
+    onCopy: (String) -> Unit,
+    onChoose: () -> Unit,
+    onBack: () -> Unit,
+) = Page(title = stringResource(R.string.add_file_title), onBack = onBack) {
+    Text(stringResource(R.string.add_file_explanation), style = MaterialTheme.typography.bodyMedium)
+    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle(stringResource(R.string.add_file_recipient))
+            Text(recipient, Modifier.testTag("recipient"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            OutlinedButton(onClick = { onCopy(recipient) }, modifier = Modifier.testTag("copy-recipient")) {
+                Text(stringResource(R.string.action_copy))
+            }
+            SectionTitle(stringResource(R.string.add_file_command))
+            Text(command, Modifier.testTag("command"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            OutlinedButton(onClick = { onCopy(command) }, modifier = Modifier.testTag("copy-command")) {
+                Text(stringResource(R.string.action_copy))
+            }
+        }
+    }
+    Button(onClick = onChoose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_choose_file)) }
+}
+
+@Composable
 fun SignInScreen(server: String, onSignIn: () -> Unit, onReset: () -> Unit) = Page(title = null) {
     Hero(stringResource(R.string.sign_in_title), stringResource(R.string.sign_in_explanation, server))
     Button(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
@@ -189,6 +235,18 @@ fun LockedScreen(
     ResetButton(onReset)
 }
 
+/** The locked screen without a server device: no approval to show, only the store files to open. */
+@Composable
+fun FilesLockedScreen(tier: Tier?, onUnlock: () -> Unit, onReset: () -> Unit) = Page(title = null) {
+    Hero(stringResource(R.string.locked_title), stringResource(R.string.files_locked_explanation))
+    if (tier != null) TierNotice(tier)
+    Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+        Text(stringResource(R.string.action_unlock))
+    }
+    ResetButton(onReset)
+}
+
 /** Where this phone keeps, or will keep, the device keys. */
 @Composable
 private fun TierNotice(tier: Tier) =
@@ -203,7 +261,7 @@ private fun ResetButton(onReset: () -> Unit) = TextButton(
 
 @Composable
 fun StoresScreen(
-    stores: List<StoreView>,
+    stores: List<StoreRow>,
     offline: Boolean,
     offerAutofill: Boolean,
     unlockChoices: List<Int>,
@@ -212,6 +270,10 @@ fun StoresScreen(
     onOpen: (StoreView) -> Unit,
     onAutofill: () -> Unit,
     onLock: () -> Unit,
+    deviceProblem: String? = null,
+    canConnect: Boolean = false,
+    onAddFile: () -> Unit = {},
+    onConnect: () -> Unit = {},
 ) = Page(
     title = stringResource(R.string.stores_title),
     actions = {
@@ -219,6 +281,7 @@ fun StoresScreen(
     },
 ) {
     if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
+    if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     if (stores.isEmpty()) {
         Text(
             stringResource(R.string.stores_empty),
@@ -229,13 +292,23 @@ fun StoresScreen(
         Card(Modifier.fillMaxWidth()) {
             stores.forEachIndexed { index, store ->
                 if (index > 0) HorizontalDivider()
+                val view = store.view
                 ListItem(
                     headlineContent = { Text(store.label) },
+                    supportingContent = when {
+                        store.problem != null -> ({ Text(store.problem, color = MaterialTheme.colorScheme.error) })
+                        store.file -> ({ Text(stringResource(R.string.stores_file)) })
+                        else -> null
+                    },
                     leadingContent = { Monogram(store.label) },
-                    modifier = Modifier.clickable { onOpen(store) },
+                    modifier = if (view != null) Modifier.clickable { onOpen(view) } else Modifier,
                 )
             }
         }
+    }
+    OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
+    if (canConnect) {
+        OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
     }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

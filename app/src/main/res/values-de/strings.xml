@@ -97,4 +97,25 @@
     <string name="restriction_max_unlock_seconds_description">Sekunden, die die Speicher nach dem Entsperren geöffnet bleiben.</string>
     <string name="restriction_allow_copy">Kopieren erlauben</string>
     <string name="restriction_allow_copy_description">Ob Passwörter und Codes in die Zwischenablage kopiert werden dürfen.</string>
+
+    <string name="welcome_title">Willkommen bei pasejo</string>
+    <string name="welcome_explanation">Verbinde dich mit dem pasejo-Server deiner Organisation oder öffne eine Speicherdatei, die die pasejo-Kommandozeile auf deinem Computer führt.</string>
+    <string name="action_connect">Mit einem Server verbinden</string>
+    <string name="action_open_file">Speicherdatei öffnen</string>
+    <string name="add_file_title">Speicherdatei hinzufügen</string>
+    <string name="add_file_explanation">Führe den Befehl unten auf deinem Computer aus. Er fügt dieses Telefon als Empfänger hinzu und verschlüsselt den Speicher neu. Mache die Speicherdatei dann auf diesem Telefon erreichbar, etwa über eine Sync-App oder einen Cloud-Ordner, und wähle sie aus.</string>
+    <string name="add_file_recipient">Empfänger dieses Telefons</string>
+    <string name="add_file_command">Befehl für deinen Computer</string>
+    <string name="action_copy">Kopieren</string>
+    <string name="action_choose_file">Datei auswählen</string>
+    <string name="add_file_not_recipient">Diese Datei ist noch nicht für dieses Telefon verschlüsselt. Führe den Befehl auf deinem Computer aus, der dieses Telefon als Empfänger hinzufügt und den Speicher neu verschlüsselt, und wähle dann die aktualisierte Datei.</string>
+    <string name="add_file_keys">Die Schlüssel dieses Telefons werden erzeugt…</string>
+    <string name="add_file_opening">Die Speicherdatei wird geöffnet…</string>
+    <string name="files_locked_explanation">Entsperre, um deine Speicherdateien zu öffnen.</string>
+    <string name="stores_file">Speicherdatei</string>
+    <string name="stores_device_problem">Die Speicher des Servers wurden nicht geöffnet: %1$s</string>
+    <string name="action_add_file">Speicherdatei hinzufügen</string>
+    <string name="error_not_a_recipient">Die Speicherdatei ist nicht für dieses Telefon verschlüsselt.</string>
+    <string name="reset_message_files">Die Geräteschlüssel auf diesem Telefon werden gelöscht, und pasejo vergisst die hinzugefügten Speicherdateien. Die Dateien selbst bleiben, wo sie sind.</string>
+    <string name="reset_message_files_kept">pasejo vergisst auch die hinzugefügten Speicherdateien; die Dateien selbst bleiben, wo sie sind.</string>
 </resources>
