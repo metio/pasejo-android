@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.StoreView
@@ -131,6 +132,22 @@ data class RecipientRow(
 
 /** A public key short enough for one line: its start and its end. */
 fun shortKey(key: String): String = if (key.length <= 24) key else key.take(14) + "…" + key.takeLast(8)
+
+/** The text saying why a store file refused a read or an edit. */
+fun refusalText(refusal: FileRefusal): Int = when (refusal) {
+    FileRefusal.SAVE_NOT_WRITTEN -> R.string.refusal_save_not_written
+    FileRefusal.NAME_MISSING -> R.string.refusal_name_missing
+    FileRefusal.NAME_TAKEN -> R.string.refusal_name_taken
+    FileRefusal.NOT_HOTP -> R.string.refusal_not_hotp
+    FileRefusal.ONE_TIME_PASSWORD_INVALID -> R.string.refusal_one_time_password_invalid
+    FileRefusal.NOT_A_KEY -> R.string.refusal_not_a_key
+    FileRefusal.RECIPIENT_UNSUPPORTED -> R.string.refusal_recipient_unsupported
+    FileRefusal.RECIPIENT_LISTED -> R.string.refusal_recipient_listed
+    FileRefusal.DEVICE_RECIPIENT -> R.string.refusal_device_recipient
+    FileRefusal.NOT_LAST_SAVE -> R.string.refusal_not_last_save
+    FileRefusal.NOT_A_STORE_FILE -> R.string.refusal_not_a_store_file
+    FileRefusal.ENCRYPTION_FAILED -> R.string.refusal_encryption_failed
+}
 
 /** The text naming one conflicting entry by its kind: `recipient`, `otp` or `secret`. */
 fun conflictText(kind: String): Int = when (kind) {

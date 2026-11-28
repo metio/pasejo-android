@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
@@ -198,14 +199,14 @@ class FakeFileStores : FileStoresInterface {
     }
     override fun addRecipient(id: String, name: String, publicKey: String) {
         val key = publicKey.trim()
-        if (!key.startsWith("age1") && !key.startsWith("ssh-")) throw MobileException.Invalid("not a public key")
-        if (key.startsWith("age1plugin")) throw MobileException.Invalid("this device cannot encrypt to that recipient")
-        if (name.isBlank()) throw MobileException.Invalid("a recipient needs a name")
-        if (file(id).recipients.any { it.second == key }) throw MobileException.Invalid("that recipient is already listed")
+        if (!key.startsWith("age1") && !key.startsWith("ssh-")) throw MobileException.File(FileRefusal.NOT_A_KEY)
+        if (key.startsWith("age1plugin")) throw MobileException.File(FileRefusal.RECIPIENT_UNSUPPORTED)
+        if (name.isBlank()) throw MobileException.File(FileRefusal.NAME_MISSING)
+        if (file(id).recipients.any { it.second == key }) throw MobileException.File(FileRefusal.RECIPIENT_LISTED)
         edit(id).recipients += name to key
     }
     override fun removeRecipient(id: String, publicKey: String) {
-        if (publicKey == PHONE_KEY) throw MobileException.Invalid("this device's own recipient stays in the store")
+        if (publicKey == PHONE_KEY) throw MobileException.File(FileRefusal.DEVICE_RECIPIENT)
         if (file(id).recipients.none { it.second == publicKey }) throw MobileException.NotFound()
         edit(id).recipients.removeAll { it.second == publicKey }
     }
@@ -222,7 +223,7 @@ class FakeFileStores : FileStoresInterface {
     }
     private fun secret(id: String, name: String): String = file(id).secrets[name] ?: throw MobileException.NotFound()
     private fun edit(id: String): Open = file(id).also {
-        if (it.pending != null) throw MobileException.Invalid("a save of this store is not written yet")
+        if (it.pending != null) throw MobileException.File(FileRefusal.SAVE_NOT_WRITTEN)
         it.edited = true
     }
 
@@ -260,7 +261,7 @@ class FakeFileStores : FileStoresInterface {
     override fun committed(id: String, bytes: ByteArray) {
         val store = file(id)
         val written = String(bytes)
-        if (store.pending != written) throw MobileException.Invalid("these bytes are not the last save")
+        if (store.pending != written) throw MobileException.File(FileRefusal.NOT_LAST_SAVE)
         onCommit()
         store.base = written
         store.pending = null
@@ -278,7 +279,7 @@ class FakeFileStores : FileStoresInterface {
     }
     override fun renameSecret(id: String, from: String, to: String) {
         val value = secret(id, from)
-        if (to in file(id).secrets) throw MobileException.Invalid("the new name is taken or empty")
+        if (to in file(id).secrets) throw MobileException.File(FileRefusal.NAME_TAKEN)
         edit(id).secrets.remove(from)
         file(id).secrets[to] = value
     }
@@ -392,7 +393,11 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         saves++
     }
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
-    override fun describe(error: Throwable) = "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
+    override fun describe(error: Throwable) = when (error) {
+        // Mirrors Activity.describe, which words a file's refusal through refusalText.
+        is MobileException.File -> text(refusalText(error.refusal))
+        else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
+    }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
         authentications++
         done(requireNotNull(authentication))

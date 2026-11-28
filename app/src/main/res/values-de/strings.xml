@@ -166,4 +166,16 @@
     <string name="add_recipient_key_hint">Füge einen age-Schlüssel (age1…), einen SSH-Schlüssel (ssh-ed25519, ssh-rsa) oder einen age-plugin-yubikey-Empfänger (age1yubikey1…) ein.</string>
     <string name="remove_recipient_title">%1$s entfernen?</string>
     <string name="remove_recipient_message">Was danach in der Speicherdatei gespeichert wird, wird nicht mehr für diesen Empfänger verschlüsselt. Kopien und frühere Versionen der Datei, etwa in Backups oder in der Git-Historie, bleiben mit seinem Schlüssel lesbar.</string>
+    <string name="refusal_save_not_written">Die letzte Speicherung ist noch nicht geschrieben. Speichere zuerst erneut.</string>
+    <string name="refusal_name_missing">Gib einen Namen ein.</string>
+    <string name="refusal_name_taken">Der Name ist leer oder schon vergeben.</string>
+    <string name="refusal_not_hotp">Dieses Einmalpasswort ist kein HOTP-Eintrag.</string>
+    <string name="refusal_one_time_password_invalid">Dieses Einmalpasswort kann keinen Code erzeugen.</string>
+    <string name="refusal_not_a_key">Das ist kein öffentlicher Schlüssel.</string>
+    <string name="refusal_recipient_unsupported">Dieses Telefon kann nicht für diesen Empfänger verschlüsseln.</string>
+    <string name="refusal_recipient_listed">Dieser Empfänger ist schon eingetragen.</string>
+    <string name="refusal_device_recipient">Dieses Telefon bleibt Empfänger, damit es lesen kann, was es speichert.</string>
+    <string name="refusal_not_last_save">Die geschriebene Datei ist nicht die letzte Speicherung.</string>
+    <string name="refusal_not_a_store_file">Die Datei enthält keinen Speicher.</string>
+    <string name="refusal_encryption_failed">Der Speicher konnte nicht verschlüsselt werden.</string>
 </resources>

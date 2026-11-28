@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.StoreView
 
@@ -61,4 +62,8 @@ class ScreensTest {
     @Test
     fun aQuoteInThePhonesNameIsEscapedForTheShell() =
         assertEquals("pasejo recipient add --public-key age1qy --name 'Sam'\\''s'", recipientCommand("age1qy", "Sam's"))
+
+    @Test
+    fun everyRefusalOfAStoreFileHasItsOwnText() =
+        assertEquals(FileRefusal.entries.size, FileRefusal.entries.map(::refusalText).distinct().size)
 }

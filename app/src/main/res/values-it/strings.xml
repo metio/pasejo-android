@@ -166,4 +166,16 @@
     <string name="add_recipient_key_hint">Incolla una chiave age (age1…), una chiave SSH (ssh-ed25519, ssh-rsa) o un destinatario age-plugin-yubikey (age1yubikey1…).</string>
     <string name="remove_recipient_title">Rimuovere %1$s?</string>
     <string name="remove_recipient_message">I salvataggi successivi del file di archivio non sono più cifrati per questo destinatario. Le copie e le versioni precedenti del file, come i backup o la cronologia git, restano leggibili con la sua chiave.</string>
+    <string name="refusal_save_not_written">L’ultimo salvataggio non è ancora scritto. Salva di nuovo prima.</string>
+    <string name="refusal_name_missing">Inserisci un nome.</string>
+    <string name="refusal_name_taken">Il nome è vuoto o già in uso.</string>
+    <string name="refusal_not_hotp">Questa password monouso non è una voce HOTP.</string>
+    <string name="refusal_one_time_password_invalid">Questa password monouso non può generare un codice.</string>
+    <string name="refusal_not_a_key">Questa non è una chiave pubblica.</string>
+    <string name="refusal_recipient_unsupported">Questo telefono non può cifrare per quel destinatario.</string>
+    <string name="refusal_recipient_listed">Quel destinatario è già nell’elenco.</string>
+    <string name="refusal_device_recipient">Questo telefono resta destinatario, così può leggere ciò che salva.</string>
+    <string name="refusal_not_last_save">Il file scritto non è l’ultimo salvataggio.</string>
+    <string name="refusal_not_a_store_file">Il file non contiene alcun archivio.</string>
+    <string name="refusal_encryption_failed">Impossibile cifrare l’archivio.</string>
 </resources>
