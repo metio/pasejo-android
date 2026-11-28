@@ -151,4 +151,21 @@
     <string name="delete_file_title">Delete %1$s for good?</string>
     <string name="delete_file_message">The file is deleted where it is stored and is gone for good, also for your computers and other devices that use it. This cannot be undone.</string>
     <string name="error_delete_refused">The app that holds this file does not let pasejo delete it. The store stays in the list.</string>
+    <string name="action_create_file">Create a new store file</string>
+    <string name="create_file_title">New store file</string>
+    <string name="create_file_explanation">pasejo creates an empty store that only this phone can read and saves it where you choose, for example in a folder a sync app shares with your computer. Add your other devices as recipients afterwards.</string>
+    <string name="create_file_label">Name of the store</string>
+    <string name="action_choose_location">Choose where to save</string>
+    <string name="create_file_creating">Creating the store file…</string>
+    <string name="action_recipients">Recipients</string>
+    <string name="recipients_title">Recipients of %1$s</string>
+    <string name="recipients_this_phone">This phone</string>
+    <string name="recipients_unsupported">This phone cannot encrypt to this recipient</string>
+    <string name="recipients_hint">To use this store on a computer, add the computer\'s public key as a recipient here, copy the file to the computer and run this command there, with the file\'s path on the computer:</string>
+    <string name="action_add_recipient">Add recipient</string>
+    <string name="add_recipient_title">New recipient</string>
+    <string name="add_recipient_key">Public key</string>
+    <string name="add_recipient_key_hint">Paste an age key (age1…), an SSH key (ssh-ed25519, ssh-rsa) or an age-plugin-yubikey recipient (age1yubikey1…).</string>
+    <string name="remove_recipient_title">Remove %1$s?</string>
+    <string name="remove_recipient_message">Later saves of the store file are no longer encrypted to this recipient. Copies and earlier versions of the file, such as backups or git history, stay readable with its key.</string>
 </resources>

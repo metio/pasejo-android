@@ -149,4 +149,21 @@
     <string name="delete_file_title">Supprimer %1$s définitivement ?</string>
     <string name="delete_file_message">Le fichier est supprimé là où il est stocké et disparaît définitivement, aussi pour vos ordinateurs et autres appareils qui l’utilisent. Cette action est irréversible.</string>
     <string name="error_delete_refused">L’app qui héberge ce fichier ne permet pas à pasejo de le supprimer. Le coffre reste dans la liste.</string>
+    <string name="action_create_file">Créer un nouveau fichier de coffre</string>
+    <string name="create_file_title">Nouveau fichier de coffre</string>
+    <string name="create_file_explanation">pasejo crée un coffre vide que seul ce téléphone peut lire et l’enregistre à l’endroit choisi, par exemple dans un dossier qu’une application de synchronisation partage avec votre ordinateur. Ajoutez ensuite vos autres appareils comme destinataires.</string>
+    <string name="create_file_label">Nom du coffre</string>
+    <string name="action_choose_location">Choisir l’emplacement</string>
+    <string name="create_file_creating">Création du fichier de coffre…</string>
+    <string name="action_recipients">Destinataires</string>
+    <string name="recipients_title">Destinataires de %1$s</string>
+    <string name="recipients_this_phone">Ce téléphone</string>
+    <string name="recipients_unsupported">Ce téléphone ne sait pas chiffrer pour ce destinataire</string>
+    <string name="recipients_hint">Pour utiliser ce coffre sur un ordinateur, ajoutez ici la clé publique de l’ordinateur comme destinataire, copiez le fichier sur l’ordinateur et exécutez-y cette commande avec le chemin du fichier sur l’ordinateur :</string>
+    <string name="action_add_recipient">Ajouter un destinataire</string>
+    <string name="add_recipient_title">Nouveau destinataire</string>
+    <string name="add_recipient_key">Clé publique</string>
+    <string name="add_recipient_key_hint">Collez une clé age (age1…), une clé SSH (ssh-ed25519, ssh-rsa) ou un destinataire age-plugin-yubikey (age1yubikey1…).</string>
+    <string name="remove_recipient_title">Retirer %1$s ?</string>
+    <string name="remove_recipient_message">Les enregistrements suivants du fichier de coffre ne sont plus chiffrés pour ce destinataire. Les copies et les versions antérieures du fichier, comme les sauvegardes ou l’historique git, restent lisibles avec sa clé.</string>
 </resources>

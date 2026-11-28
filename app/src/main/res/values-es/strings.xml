@@ -149,4 +149,21 @@
     <string name="delete_file_title">¿Eliminar %1$s definitivamente?</string>
     <string name="delete_file_message">El archivo se elimina donde está guardado y desaparece definitivamente, también para tus ordenadores y otros dispositivos que lo usan. No se puede deshacer.</string>
     <string name="error_delete_refused">La app que guarda este archivo no permite que pasejo lo elimine. El almacén sigue en la lista.</string>
+    <string name="action_create_file">Crear un archivo de almacén nuevo</string>
+    <string name="create_file_title">Nuevo archivo de almacén</string>
+    <string name="create_file_explanation">pasejo crea un almacén vacío que solo este teléfono puede leer y lo guarda donde elijas, por ejemplo en una carpeta que una app de sincronización comparte con tu ordenador. Después añade tus otros dispositivos como destinatarios.</string>
+    <string name="create_file_label">Nombre del almacén</string>
+    <string name="action_choose_location">Elegir dónde guardar</string>
+    <string name="create_file_creating">Creando el archivo de almacén…</string>
+    <string name="action_recipients">Destinatarios</string>
+    <string name="recipients_title">Destinatarios de %1$s</string>
+    <string name="recipients_this_phone">Este teléfono</string>
+    <string name="recipients_unsupported">Este teléfono no puede cifrar para este destinatario</string>
+    <string name="recipients_hint">Para usar este almacén en un ordenador, añade aquí la clave pública del ordenador como destinatario, copia el archivo al ordenador y ejecuta allí este comando con la ruta del archivo en el ordenador:</string>
+    <string name="action_add_recipient">Añadir destinatario</string>
+    <string name="add_recipient_title">Nuevo destinatario</string>
+    <string name="add_recipient_key">Clave pública</string>
+    <string name="add_recipient_key_hint">Pega una clave age (age1…), una clave SSH (ssh-ed25519, ssh-rsa) o un destinatario de age-plugin-yubikey (age1yubikey1…).</string>
+    <string name="remove_recipient_title">¿Quitar %1$s?</string>
+    <string name="remove_recipient_message">Los guardados posteriores del archivo de almacén ya no se cifran para este destinatario. Las copias y versiones anteriores del archivo, como copias de seguridad o el historial de git, siguen siendo legibles con su clave.</string>
 </resources>

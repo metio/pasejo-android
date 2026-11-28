@@ -149,4 +149,21 @@
     <string name="delete_file_title">Eliminare %1$s definitivamente?</string>
     <string name="delete_file_message">Il file viene eliminato dove è salvato e sparisce definitivamente, anche per i tuoi computer e gli altri dispositivi che lo usano. L’operazione non si può annullare.</string>
     <string name="error_delete_refused">L’app che ospita questo file non consente a pasejo di eliminarlo. L’archivio resta nell’elenco.</string>
+    <string name="action_create_file">Crea un nuovo file di archivio</string>
+    <string name="create_file_title">Nuovo file di archivio</string>
+    <string name="create_file_explanation">pasejo crea un archivio vuoto che solo questo telefono può leggere e lo salva dove scegli, per esempio in una cartella che un’app di sincronizzazione condivide con il tuo computer. Poi aggiungi gli altri tuoi dispositivi come destinatari.</string>
+    <string name="create_file_label">Nome dell’archivio</string>
+    <string name="action_choose_location">Scegli dove salvare</string>
+    <string name="create_file_creating">Creazione del file di archivio…</string>
+    <string name="action_recipients">Destinatari</string>
+    <string name="recipients_title">Destinatari di %1$s</string>
+    <string name="recipients_this_phone">Questo telefono</string>
+    <string name="recipients_unsupported">Questo telefono non può cifrare per questo destinatario</string>
+    <string name="recipients_hint">Per usare questo archivio su un computer, aggiungi qui la chiave pubblica del computer come destinatario, copia il file sul computer ed esegui lì questo comando con il percorso del file sul computer:</string>
+    <string name="action_add_recipient">Aggiungi destinatario</string>
+    <string name="add_recipient_title">Nuovo destinatario</string>
+    <string name="add_recipient_key">Chiave pubblica</string>
+    <string name="add_recipient_key_hint">Incolla una chiave age (age1…), una chiave SSH (ssh-ed25519, ssh-rsa) o un destinatario age-plugin-yubikey (age1yubikey1…).</string>
+    <string name="remove_recipient_title">Rimuovere %1$s?</string>
+    <string name="remove_recipient_message">I salvataggi successivi del file di archivio non sono più cifrati per questo destinatario. Le copie e le versioni precedenti del file, come i backup o la cronologia git, restano leggibili con la sua chiave.</string>
 </resources>
