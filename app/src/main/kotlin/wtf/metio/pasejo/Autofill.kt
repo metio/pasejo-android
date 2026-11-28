@@ -7,9 +7,11 @@ import android.app.PendingIntent
 import android.app.assist.AssistStructure
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.os.CancellationSignal
 import android.service.autofill.AutofillService
+import android.service.autofill.Dataset
 import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
@@ -98,6 +100,24 @@ object Forms {
 }
 
 /**
+ * The "Fill with pasejo" entry for the fields `ids`: one dataset whose
+ * values are unknown until [FillActivity] authenticates and answers with
+ * the filled dataset. The authentication sits on the dataset, so Android
+ * fills the returned dataset at once; on the response it would expect a
+ * whole response back and drop a dataset.
+ */
+fun offer(context: Context, ids: List<AutofillId>, sender: IntentSender): FillResponse {
+    val label = RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
+        setTextViewText(android.R.id.text1, context.getString(R.string.autofill_entry))
+    }
+    val dataset = Dataset.Builder(Presentations.Builder().setMenuPresentation(label).build()).apply {
+        for (id in ids) setField(id, null)
+        setAuthentication(sender)
+    }.build()
+    return FillResponse.Builder().addDataset(dataset).build()
+}
+
+/**
  * Offers one entry, "Fill with pasejo", on every login form. Choosing it
  * opens [FillActivity], which authenticates, lists the matches and fills
  * the chosen credential; the service itself reads no secrets.
@@ -113,13 +133,7 @@ class PasejoAutofillService : AutofillService() {
             intent,
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
         ).intentSender
-        val label = RemoteViews(packageName, android.R.layout.simple_list_item_1).apply {
-            setTextViewText(android.R.id.text1, getString(R.string.autofill_entry))
-        }
-        val response = FillResponse.Builder()
-            .setAuthentication(form.targets.ids.toTypedArray(), sender, Presentations.Builder().setMenuPresentation(label).build())
-            .build()
-        callback.onSuccess(response)
+        callback.onSuccess(offer(this, form.targets.ids, sender))
     }
 
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
