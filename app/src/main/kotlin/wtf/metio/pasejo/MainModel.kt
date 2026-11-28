@@ -53,6 +53,9 @@ interface MainEnvironment : Platform {
     var setup: SetupValues
     fun unlockSeconds(): Int
     fun reset()
+
+    /** Forgets the server device and keeps the keys. */
+    fun forgetServer()
     fun create(server: String): DeviceInterface
     fun autofillMissing(): Boolean
     fun copy(value: String)
@@ -150,7 +153,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 env.create(values.server).connect(values.checkpoint.ifEmpty { null })
                 env.save()
             } catch (error: Exception) {
-                env.reset()
+                env.forgetServer()
                 throw error
             }
         }) { result ->
