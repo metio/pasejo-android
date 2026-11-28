@@ -178,4 +178,5 @@
     <string name="refusal_not_last_save">기록된 파일이 마지막 저장이 아닙니다.</string>
     <string name="refusal_not_a_store_file">파일에 저장소가 없습니다.</string>
     <string name="refusal_encryption_failed">저장소를 암호화할 수 없습니다.</string>
+    <string name="stores_add_heading">저장소 추가</string>
 </resources>

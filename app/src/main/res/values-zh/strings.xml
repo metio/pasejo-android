@@ -178,4 +178,5 @@
     <string name="refusal_not_last_save">写入的文件不是上次保存的内容。</string>
     <string name="refusal_not_a_store_file">该文件不包含存储库。</string>
     <string name="refusal_encryption_failed">无法加密存储库。</string>
+    <string name="stores_add_heading">添加存储库</string>
 </resources>

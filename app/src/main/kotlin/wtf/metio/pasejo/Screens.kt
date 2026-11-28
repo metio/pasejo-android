@@ -3,6 +3,8 @@
 
 package wtf.metio.pasejo
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -575,6 +577,13 @@ fun StoresScreen(
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(android.R.string.cancel)) } },
         )
     }
+    HorizontalDivider(Modifier.padding(top = 8.dp))
+    Text(
+        stringResource(R.string.stores_add_heading),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.semantics { heading() },
+    )
     OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
     OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
     if (canConnect) {
