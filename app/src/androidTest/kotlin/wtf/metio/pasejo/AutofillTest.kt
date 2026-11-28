@@ -120,6 +120,10 @@ class AutofillTest {
             Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         val pasejo = instrumentation.targetContext.packageName
+        val connect = instrumentation.targetContext.getString(R.string.action_connect)
+        val welcome = ui.wait(Until.findObject(By.pkg(pasejo).text(connect)), TIMEOUT)
+        assertNotNull("no welcome screen", welcome)
+        welcome.click()
         val server = ui.wait(Until.findObject(By.pkg(pasejo).clazz("android.widget.EditText")), TIMEOUT)
         assertNotNull(server)
         server.click()
