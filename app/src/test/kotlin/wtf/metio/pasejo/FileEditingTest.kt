@@ -235,6 +235,16 @@ class FileEditingTest {
     }
 
     @Test
+    fun theCoreSaysWhichOneTimePasswordsCountCodes() {
+        val (model, _) = unlocked("@github=bad;#bank=0")
+        model.openFileEntry("github")
+        assertFalse(model.entry().hotp)
+        model.back()
+        model.openEntry("bank")
+        assertTrue(model.entry().hotp)
+    }
+
+    @Test
     fun aHotpCodeWaitsForTheMergeOfAChangedDocument() {
         val (model, env) = unlocked("#bank=0")
         env.documents[personal.uri] = "mail=laptop;#bank=0;"

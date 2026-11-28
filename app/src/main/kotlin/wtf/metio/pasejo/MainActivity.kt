@@ -48,6 +48,19 @@ class MainActivity : ComponentActivity() {
         model.fileChosen(uri.toString(), label)
     }
 
+    // The picker creates the document and grants access to it; keeping that
+    // access lets the app write it now and read it at every unlock.
+    private val createFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) return@registerForActivityResult model.documentCancelled()
+        val name = try {
+            Documents.keep(contentResolver, uri)
+            Documents.name(contentResolver, uri)
+        } catch (error: Exception) {
+            return@registerForActivityResult model.createRefused(uri.toString(), error)
+        }
+        model.documentCreated(uri.toString(), name)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -91,7 +104,8 @@ class MainActivity : ComponentActivity() {
                 stringResource(R.string.action_retry),
                 onAction = model::retryRestore,
             ) { confirmingReset = true }
-            Route.Welcome -> WelcomeScreen(onConnect = model::connect, onOpenFile = model::addFile)
+            Route.Welcome -> WelcomeScreen(onConnect = model::connect, onOpenFile = model::addFile, onCreateFile = model::newFile)
+            is Route.CreateFile -> CreateFileScreen(current.label, current.problem, onChoose = model::chooseLocation, onBack = model::back)
             is Route.AddFile -> AddFileScreen(
                 current.recipient,
                 current.command,
@@ -123,6 +137,7 @@ class MainActivity : ComponentActivity() {
                 problem = current.problem,
                 onRetry = model::retrySave,
                 onRemove = model::removeFile,
+                onCreateFile = model::newFile,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
@@ -132,6 +147,26 @@ class MainActivity : ComponentActivity() {
                 saveProblem = current.saveProblem,
                 onAdd = model::addSecret,
                 onRetry = { model.retrySave(current.store) },
+                onRecipients = model::openRecipients,
+            )
+            is Route.Recipients -> RecipientsScreen(
+                current.store.label,
+                current.recipients,
+                current.edits,
+                current.saveProblem,
+                current.hint,
+                onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
+                onAdd = model::addRecipient,
+                onRemove = { model.removeRecipient(current.store, it.publicKey) },
+                onRetry = { model.retrySave(current.store) },
+                onBack = model::back,
+            )
+            is Route.AddRecipient -> AddRecipientScreen(
+                current.name,
+                current.publicKey,
+                current.problem,
+                onSave = model::saveRecipient,
+                onBack = model::back,
             )
             is Route.EditSecret -> EditSecretScreen(
                 current.name,
@@ -214,6 +249,7 @@ class MainActivity : ComponentActivity() {
         override val device: DeviceInterface? get() = app.device
         override val vault: Vault get() = app.vault
         override val deviceName: String get() = Build.MODEL
+        override fun createDocument(name: String) = createFile.launch(name)
         override fun ensureKeys() = app.ensureKeys()
         override fun recipient() = app.ageRecipient()
         override val locks: Int get() = app.locks

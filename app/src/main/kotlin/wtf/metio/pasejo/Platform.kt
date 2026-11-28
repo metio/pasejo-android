@@ -52,6 +52,18 @@ fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) = authe
     if (!open) vault.open(identity)
 }
 
+/**
+ * Authenticates, creates the store of `file` with this phone as its only
+ * recipient, named `deviceName`, writes it to the new document and lists
+ * it. The new store is open at once, and when the stores were closed the
+ * same authentication opens every other store too.
+ */
+fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
+    val open = unlocked()
+    vault.files.create(file, deviceName, identity)
+    if (!open) vault.open(identity)
+}
+
 /** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
 private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) =
     withIdentity({ identity ->

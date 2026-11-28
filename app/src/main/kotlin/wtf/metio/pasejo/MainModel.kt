@@ -28,6 +28,9 @@ sealed interface Route {
     /** The first screen without a server device or a store file: either way in. */
     data object Welcome : Route
 
+    /** Creating a store file: the label typed so far and why the last attempt created nothing. */
+    data class CreateFile(val label: String, val problem: String?) : Route
+
     /** Adding a store file: this phone's recipient, the command that adds it, and why the last file did not open. */
     data class AddFile(val recipient: String, val command: String, val problem: String?) : Route
 
@@ -72,6 +75,21 @@ sealed interface Route {
     /** Adding a secret ([new]) or changing the value of secret [name]. */
     data class EditSecret(val store: StoreView, val name: String, val value: String, val new: Boolean, val saveProblem: String? = null) : Route
 
+    /**
+     * The recipients of a store file. [hint] is the command that adds a
+     * store created on this phone to the command line.
+     */
+    data class Recipients(
+        val store: StoreView,
+        val recipients: List<RecipientRow>,
+        val edits: Edits,
+        val saveProblem: String? = null,
+        val hint: String? = null,
+    ) : Route
+
+    /** Adding a recipient to a store file: what was typed and why the core refused it. */
+    data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
+
     /** Entries the store file and this phone changed differently; the edits stay unsaved. */
     data class Conflicts(val store: StoreView, val conflicts: List<FileConflict>, val problem: String? = null) : Route
 }
@@ -88,7 +106,8 @@ data class MainUi(
 ) {
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
-            route is Route.AddFile || (route as? Route.Setup)?.cancellable == true
+            route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
+            (route as? Route.Setup)?.cancellable == true
 }
 
 /** What the main screen needs from the app and the platform. */
@@ -117,6 +136,13 @@ interface MainEnvironment : Platform {
 
     /** The name this phone gets as a recipient. */
     val deviceName: String
+
+    /**
+     * Asks the person where to create a new document, suggesting `name`.
+     * The choice reaches [MainModel.documentCreated], a cancelled picker
+     * [MainModel.documentCancelled].
+     */
+    fun createDocument(name: String)
     fun autofillMissing(): Boolean
     fun copy(value: String)
 
@@ -143,6 +169,18 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var addProblem: String? = null
     private var recipient: String? = null
     private var connecting = false
+    private var creating = false
+    private var createLabel = ""
+    private var createProblem: String? = null
+    private var recipientsOpen = false
+
+    /** The recipient being added to the open store: what was typed and why the core refused it. */
+    private data class RecipientDraft(val name: String, val publicKey: String, val problem: String?)
+
+    private var recipientDraft: RecipientDraft? = null
+
+    /** The command that adds each store created on this phone to the command line, by store id. */
+    private val createdHints = mutableMapOf<String, String>()
 
     /** The secret being added or changed in the open store: its original name (`null` for a new one), name and value. */
     private data class Draft(val original: String?, val name: String, val value: String)
@@ -165,6 +203,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val route = when {
             error != null -> Route.RestoreFailed(error)
             adding -> return addFileRoute()
+            creating -> Route.CreateFile(createLabel, createProblem)
             device == null -> withoutDevice()
             !device.signedIn() -> Route.SignIn(device.serverUrl())
             device.organization() == null -> return join(device)
@@ -192,6 +231,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (open == null) {
             store = null
             entry = null
+            recipientsOpen = false
             forgetEdits()
             return storesRoute(device)
         }
@@ -202,13 +242,26 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             else -> editor.unwritable(open.id)?.let(Edits::ReadOnly) ?: Edits.Allowed
         }
         conflicts?.let { return Route.Conflicts(open, it, saveProblem) }
+        recipientDraft?.let { return Route.AddRecipient(open, it.name, it.publicKey, it.problem) }
         draft?.let { return Route.EditSecret(open, it.name, it.value, new = it.original == null, saveProblem) }
+        if (recipientsOpen && editor != null) return recipientsRoute(open, editor, edits)
         val name = entry?.takeIf { it in open.secrets || it in open.otp }
         entry = name
         if (name == null) return Route.Entries(open, edits, saveProblem)
         val hotp = editor != null && edits == Edits.Allowed && name in open.otp && editor.hotpEntry(open.id, name)
         return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem)
     }
+
+    /** The recipients of `open`; only other recipients of a writable store can be removed. */
+    private fun recipientsRoute(open: StoreView, editor: StoreEditor, edits: Edits) = Route.Recipients(
+        store = open,
+        recipients = editor.recipients(open.id).map {
+            RecipientRow(it.name, it.publicKey, it.device, it.supported, removable = !it.device && edits == Edits.Allowed)
+        },
+        edits = edits,
+        saveProblem = saveProblem,
+        hint = createdHints[open.id],
+    )
 
     private fun storesRoute(device: DeviceInterface?): Route.Stores {
         val vault = env.vault
@@ -229,6 +282,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Drops the draft, the conflicts and the last save problem; the core forgets unsaved edits on its own when it locks. */
     private fun forgetEdits() {
         draft = null
+        recipientDraft = null
         conflicts = null
         saveProblem = null
     }
@@ -267,9 +321,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 adding = false
                 addProblem = null
             }
+            creating -> {
+                creating = false
+                createProblem = null
+            }
             connecting -> connecting = false
             conflicts != null -> conflicts = null
+            recipientDraft != null -> recipientDraft = null
             draft != null -> draft = null
+            recipientsOpen -> recipientsOpen = false
             entry != null -> entry = null
             else -> store = null
         }
@@ -311,8 +371,85 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
+    /** Opens the screen that creates a new store file. */
+    fun newFile() {
+        creating = true
+        createLabel = ""
+        createProblem = null
+        render()
+    }
+
+    /**
+     * Creates the device keys unless they exist, then asks where to create
+     * the store file, suggesting `label` plus `.age` as its name.
+     */
+    fun chooseLocation(label: String) {
+        val name = label.trim()
+        if (working || name.isEmpty()) return
+        createLabel = name
+        createProblem = null
+        busy(R.string.add_file_keys)
+        work({ env.ensureKeys() }) { result ->
+            result.onFailure { createProblem = env.describe(it) }
+            render()
+            if (result.isSuccess) env.createDocument("$name.age")
+        }
+    }
+
+    /** The picker closed without a document; nothing changes. */
+    fun documentCancelled() = render()
+
+    /**
+     * Creates the store in the document the picker created, named
+     * `fileName`, and lists it, after an authentication: the store's only
+     * recipient is this phone. The new store opens at once on its recipients
+     * screen with the command for the computer. A store that was not
+     * created or not written lists nothing and gives up the new document.
+     */
+    fun documentCreated(uri: String, fileName: String) {
+        // A recreated screen has lost the label; the file name stands in.
+        val label = createLabel.ifEmpty { fileName.removeSuffix(".age") }
+        val file = StoreFile("file-${UUID.randomUUID()}", uri, label)
+        busy(R.string.create_file_creating)
+        env.createStoreFile(file, env.deviceName) { result ->
+            result.onSuccess {
+                creating = false
+                createLabel = ""
+                createProblem = null
+                createdHints[file.id] = storeAddCommand(fileName, label)
+                store = env.vault.stores().firstOrNull { it.id == file.id }
+                entry = null
+                forgetEdits()
+                recipientsOpen = store != null
+                render()
+            }
+            result.onFailure { error -> createFailed(file, label, error) }
+        }
+    }
+
+    /** Shows why the created document cannot be kept, such as a provider that grants no lasting access, and gives it up. */
+    fun createRefused(uri: String, error: Throwable) {
+        creating = true
+        createProblem = env.describe(error)
+        work({ env.vault.files.abandon(uri) }) { render() }
+    }
+
+    /**
+     * Keeps the create screen with the reason, and gives up the new
+     * document unless its store got listed, as when a lock while the
+     * request ran is the failure.
+     */
+    private fun createFailed(file: StoreFile, label: String, error: Throwable) {
+        creating = true
+        createLabel = label
+        createProblem = env.describe(error)
+        val files = env.vault.files
+        work({ if (files.listed().none { it.id == file.id }) files.abandon(file.uri) }) { render() }
+    }
+
     fun openStore(open: StoreView) {
         store = open
+        recipientsOpen = false
         saveProblem = null
         render()
     }
@@ -322,6 +459,42 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         saveProblem = null
         render()
     }
+
+    /** Opens the recipients of the open store, which only a store file has. */
+    fun openRecipients() {
+        val open = store ?: return
+        if (env.vault.editor(open.id) == null) return
+        recipientsOpen = true
+        saveProblem = null
+        render()
+    }
+
+    /** Opens the form that adds a recipient to the open store. */
+    fun addRecipient() {
+        if (store == null || !recipientsOpen) return
+        recipientDraft = RecipientDraft("", "", null)
+        saveProblem = null
+        render()
+    }
+
+    /**
+     * Adds the form's recipient and saves the store. A key the core refuses
+     * shows the form again with what was typed and the core's reason; a
+     * save that does not write leaves the recipients screen saying why.
+     */
+    fun saveRecipient(name: String, publicKey: String) {
+        val open = store ?: return
+        if (working || recipientDraft == null) return
+        val typed = RecipientDraft(name, publicKey, null)
+        recipientDraft = null
+        change(open, { it.addRecipient(open.id, name.trim(), publicKey.trim()) }, refused = { error ->
+            recipientDraft = typed.copy(problem = env.describe(error))
+            render()
+        }) { render() }
+    }
+
+    /** Removes the recipient `publicKey` from later saves of `store` and saves it. */
+    fun removeRecipient(store: StoreView, publicKey: String) = change(store, { it.removeRecipient(store.id, publicKey) }) { render() }
 
     /** Opens the form for a new secret in the open store. */
     fun addSecret() {
@@ -432,18 +605,33 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * edit's result to `saved` once the document holds it. A save that
      * does not write keeps the edits unsaved and says why.
      */
-    private fun <T> change(store: StoreView, edit: (StoreEditor) -> T, saved: (T) -> Unit) {
+    private fun <T> change(
+        store: StoreView,
+        edit: (StoreEditor) -> T,
+        refused: (MobileException.Invalid) -> Unit = ::saveFailed,
+        saved: (T) -> Unit,
+    ) {
         if (working) return
         if (!env.unlocked()) return render()
         busy(R.string.saving)
         work({
             val editor = editorOf(store)
-            val value = edit(editor)
+            val value = try {
+                edit(editor)
+            } catch (error: MobileException.Invalid) {
+                throw Refused(error)
+            }
             value to editor.save(store.id, null)
         }) { result ->
-            result.fold({ (value, outcome) -> saving(store, value, outcome, authenticated = false, saved) }, ::saveFailed)
+            result.fold(
+                { (value, outcome) -> saving(store, value, outcome, authenticated = false, saved) },
+                { error -> if (error is Refused) refused(error.reason) else saveFailed(error) },
+            )
         }
     }
+
+    /** The core refused an edit before anything was saved. */
+    private class Refused(val reason: MobileException.Invalid) : Exception(reason)
 
     /**
      * Follows one save's outcome: a document that changed meanwhile needs
@@ -504,6 +692,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun reset() = work({ env.reset() }) {
         adding = false
         addProblem = null
+        creating = false
+        createProblem = null
+        recipientsOpen = false
+        createdHints.clear()
         recipient = null
         connecting = false
         store = null

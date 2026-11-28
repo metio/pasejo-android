@@ -149,4 +149,21 @@
     <string name="delete_file_title">%1$s을(를) 영구적으로 삭제할까요?</string>
     <string name="delete_file_message">파일이 저장된 곳에서 삭제되어 영구적으로 사라지며, 이 파일을 쓰는 컴퓨터와 다른 기기에서도 사라집니다. 되돌릴 수 없습니다.</string>
     <string name="error_delete_refused">이 파일을 보관하는 앱이 pasejo의 삭제를 허용하지 않습니다. 저장소는 목록에 남습니다.</string>
+    <string name="action_create_file">새 저장소 파일 만들기</string>
+    <string name="create_file_title">새 저장소 파일</string>
+    <string name="create_file_explanation">pasejo가 이 휴대전화만 읽을 수 있는 빈 저장소를 만들고 선택한 위치에 저장합니다. 예를 들어 동기화 앱이 컴퓨터와 공유하는 폴더를 고를 수 있습니다. 그런 다음 다른 기기를 수신자로 추가하세요.</string>
+    <string name="create_file_label">저장소 이름</string>
+    <string name="action_choose_location">저장 위치 선택</string>
+    <string name="create_file_creating">저장소 파일을 만드는 중…</string>
+    <string name="action_recipients">수신자</string>
+    <string name="recipients_title">%1$s의 수신자</string>
+    <string name="recipients_this_phone">이 휴대전화</string>
+    <string name="recipients_unsupported">이 휴대전화는 이 수신자에게 암호화할 수 없습니다</string>
+    <string name="recipients_hint">컴퓨터에서 이 저장소를 사용하려면 여기에서 컴퓨터의 공개 키를 수신자로 추가하고, 파일을 컴퓨터로 복사한 다음 컴퓨터에서 파일 경로를 넣어 이 명령을 실행하세요:</string>
+    <string name="action_add_recipient">수신자 추가</string>
+    <string name="add_recipient_title">새 수신자</string>
+    <string name="add_recipient_key">공개 키</string>
+    <string name="add_recipient_key_hint">age 키(age1…), SSH 키(ssh-ed25519, ssh-rsa) 또는 age-plugin-yubikey 수신자(age1yubikey1…)를 붙여 넣으세요.</string>
+    <string name="remove_recipient_title">%1$s을(를) 제거할까요?</string>
+    <string name="remove_recipient_message">이후 저장소 파일을 저장할 때는 이 수신자에게 암호화하지 않습니다. 백업이나 git 기록처럼 파일의 사본과 이전 버전은 이 수신자의 키로 계속 읽을 수 있습니다.</string>
 </resources>

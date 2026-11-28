@@ -7,6 +7,7 @@ import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FileRecipient
@@ -103,9 +104,15 @@ class FakeDevice : DeviceInterface {
     override fun unlocked() = unlocked.also { call("unlocked") }
 }
 
+/** The recipient the fake core gives this phone. */
+const val PHONE_KEY = "age1phone"
+
 /**
  * The core's store files over documents whose bytes spell their entries:
- * `name=value` pairs separated by `;`, and HOTP entries as `#name=counter`.
+ * `name=value` pairs separated by `;`, HOTP entries as `#name=counter`,
+ * TOTP entries as `@name=secret` (a secret of `bad` refuses codes, as a
+ * malformed one does), and recipients as `!name=key`; this phone's key is
+ * [PHONE_KEY], and keys starting `age1plugin` cannot be encrypted to.
  * Documents in [refused] are not encrypted to this phone. Edits, saves and
  * commits follow the core's contract: a save of an unchanged document
  * writes, a changed one needs an identity and merges (conflicting on the
@@ -117,6 +124,8 @@ class FakeFileStores : FileStoresInterface {
         var base: String,
         val secrets: MutableMap<String, String>,
         val hotp: MutableMap<String, Int>,
+        val totp: Map<String, String>,
+        val recipients: MutableList<Pair<String, String>>,
     ) {
         var edited = false
         var pending: String? = null
@@ -141,25 +150,72 @@ class FakeFileStores : FileStoresInterface {
     /** Runs when a commit is reported, before the core takes the bytes as its base. */
     var onCommit: () -> Unit = {}
 
-    private fun parse(text: String): Pair<MutableMap<String, String>, MutableMap<String, Int>> {
+    /** The device names of the stores created, in order. */
+    val created = mutableListOf<String>()
+
+    private class Parsed(
+        val secrets: MutableMap<String, String>,
+        val hotp: MutableMap<String, Int>,
+        val totp: Map<String, String>,
+        val recipients: MutableList<Pair<String, String>>,
+    )
+
+    private fun parse(text: String): Parsed {
         val pairs = text.split(';').filter { it.isNotEmpty() }.map { it.substringBefore('=') to it.substringAfter('=') }
-        val secrets = pairs.filterNot { it.first.startsWith("#") }.toMap().toMutableMap()
-        val hotp = pairs.filter { it.first.startsWith("#") }.associate { it.first.removePrefix("#") to it.second.toInt() }.toMutableMap()
-        return secrets to hotp
+        fun marked(mark: Char) = pairs.filter { it.first.startsWith(mark) }.map { it.first.drop(1) to it.second }
+        return Parsed(
+            secrets = pairs.filterNot { it.first.first() in "#@!" }.toMap().toMutableMap(),
+            hotp = marked('#').associate { it.first to it.second.toInt() }.toMutableMap(),
+            totp = marked('@').toMap(),
+            recipients = marked('!').toMutableList(),
+        )
     }
 
-    private fun text(secrets: Map<String, String>, hotp: Map<String, Int>) =
-        (secrets.map { "${it.key}=${it.value};" } + hotp.map { "#${it.key}=${it.value};" }).joinToString("")
+    private fun text(store: Open, secrets: Map<String, String> = store.secrets, hotp: Map<String, Int> = store.hotp) =
+        (store.recipients.map { "!${it.first}=${it.second};" } + secrets.map { "${it.key}=${it.value};" } +
+            hotp.map { "#${it.key}=${it.value};" } + store.totp.map { "@${it.key}=${it.value};" }).joinToString("")
+
+    private fun keep(id: String, label: String, text: String) {
+        val parsed = parse(text)
+        open[id] = Open(label, text, parsed.secrets, parsed.hotp, parsed.totp, parsed.recipients)
+    }
 
     override fun open(id: String, label: String, bytes: ByteArray, identity: KeyAgreement): StoreView {
         opens++
         val text = String(bytes)
         if (text in refused) throw MobileException.NotARecipient()
-        val (secrets, hotp) = parse(text)
-        open[id] = Open(label, text, secrets, hotp)
+        keep(id, label, text)
         return view(id)
     }
-    private fun view(id: String) = open.getValue(id).let { StoreView(id, it.label, it.secrets.keys.toList(), it.hotp.keys.toList()) }
+    override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
+        created += deviceName
+        val text = "!$deviceName=$PHONE_KEY;"
+        keep(id, label, text)
+        return text.toByteArray()
+    }
+    override fun recipients(id: String) = file(id).recipients.map { (name, key) ->
+        FileRecipient(name, key, device = key == PHONE_KEY, supported = !key.startsWith("age1plugin"))
+    }
+    override fun addRecipient(id: String, name: String, publicKey: String) {
+        val key = publicKey.trim()
+        if (!key.startsWith("age1") && !key.startsWith("ssh-")) throw MobileException.Invalid("not a public key")
+        if (key.startsWith("age1plugin")) throw MobileException.Invalid("this device cannot encrypt to that recipient")
+        if (name.isBlank()) throw MobileException.Invalid("a recipient needs a name")
+        if (file(id).recipients.any { it.second == key }) throw MobileException.Invalid("that recipient is already listed")
+        edit(id).recipients += name to key
+    }
+    override fun removeRecipient(id: String, publicKey: String) {
+        if (publicKey == PHONE_KEY) throw MobileException.Invalid("this device's own recipient stays in the store")
+        if (file(id).recipients.none { it.second == publicKey }) throw MobileException.NotFound()
+        edit(id).recipients.removeAll { it.second == publicKey }
+    }
+    override fun isHotp(id: String, name: String): Boolean {
+        val store = file(id)
+        if (name !in store.hotp && name !in store.totp) throw MobileException.NotFound()
+        return name in store.hotp
+    }
+    private fun view(id: String) =
+        open.getValue(id).let { StoreView(id, it.label, it.secrets.keys.toList(), it.hotp.keys.toList() + it.totp.keys) }
     private fun file(id: String): Open {
         if (open.isEmpty()) throw MobileException.Locked()
         return open[id] ?: throw MobileException.NotFound()
@@ -187,8 +243,9 @@ class FakeFileStores : FileStoresInterface {
     override fun reveal(id: String, name: String) = secret(id, name)
     override fun totp(id: String, name: String): TotpCode {
         val store = file(id)
-        if (name in store.hotp) throw MobileException.Invalid("only TOTP codes can be shown on this device")
-        secret(id, name)
+        if (name in store.hotp) throw MobileException.Invalid("not a TOTP entry")
+        val secret = store.totp[name] ?: throw MobileException.NotFound()
+        if (secret == "bad") throw MobileException.Invalid("the secret is not base32")
         return TotpCode("654321", 10u)
     }
     override fun query(request: FillRequest, verifier: DomainVerifier?) =
@@ -232,12 +289,12 @@ class FakeFileStores : FileStoresInterface {
         if (!store.edited) return SaveOutcome.Unchanged
         val text = String(current)
         val target = if (text == store.base) {
-            text(store.secrets, store.hotp)
+            text(store)
         } else {
             if (identity == null) return SaveOutcome.NeedsIdentity
             if (conflicting.isNotEmpty()) return SaveOutcome.Conflicts(conflicting.toList())
-            val (theirs, theirHotp) = parse(text)
-            text(theirs + store.secrets, theirHotp + store.hotp)
+            val theirs = parse(text)
+            text(store, theirs.secrets + store.secrets, theirs.hotp + store.hotp)
         }
         unwritable[id]?.let { return SaveOutcome.Unwritable(it) }
         store.pending = target
@@ -408,6 +465,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     }
     override fun recipient() = "age1phone"
     override val deviceName = "Pixel 9a"
+
+    /** The names the document picker was asked to suggest, in order. */
+    val documentRequests = mutableListOf<String>()
+    override fun createDocument(name: String) {
+        documentRequests += name
+    }
     override fun forgetServer() {
         resetInsideRequest = inRequest
         device = null

@@ -149,4 +149,21 @@
     <string name="delete_file_title">%1$s endgültig löschen?</string>
     <string name="delete_file_message">Die Datei wird dort gelöscht, wo sie gespeichert ist, und ist endgültig weg, auch für deine Computer und anderen Geräte, die sie nutzen. Das lässt sich nicht rückgängig machen.</string>
     <string name="error_delete_refused">Die App, die diese Datei bereitstellt, erlaubt pasejo nicht, sie zu löschen. Der Speicher bleibt in der Liste.</string>
+    <string name="action_create_file">Neue Speicherdatei erstellen</string>
+    <string name="create_file_title">Neue Speicherdatei</string>
+    <string name="create_file_explanation">pasejo erstellt einen leeren Speicher, den nur dieses Telefon lesen kann, und speichert ihn dort, wo du es auswählst, etwa in einem Ordner, den eine Sync-App mit deinem Computer teilt. Füge deine anderen Geräte danach als Empfänger hinzu.</string>
+    <string name="create_file_label">Name des Speichers</string>
+    <string name="action_choose_location">Speicherort auswählen</string>
+    <string name="create_file_creating">Die Speicherdatei wird erstellt…</string>
+    <string name="action_recipients">Empfänger</string>
+    <string name="recipients_title">Empfänger von %1$s</string>
+    <string name="recipients_this_phone">Dieses Telefon</string>
+    <string name="recipients_unsupported">Dieses Telefon kann für diesen Empfänger nicht verschlüsseln</string>
+    <string name="recipients_hint">Um diesen Speicher auf einem Computer zu nutzen, füge hier den öffentlichen Schlüssel des Computers als Empfänger hinzu, kopiere die Datei auf den Computer und führe dort diesen Befehl mit dem Pfad der Datei auf dem Computer aus:</string>
+    <string name="action_add_recipient">Empfänger hinzufügen</string>
+    <string name="add_recipient_title">Neuer Empfänger</string>
+    <string name="add_recipient_key">Öffentlicher Schlüssel</string>
+    <string name="add_recipient_key_hint">Füge einen age-Schlüssel (age1…), einen SSH-Schlüssel (ssh-ed25519, ssh-rsa) oder einen age-plugin-yubikey-Empfänger (age1yubikey1…) ein.</string>
+    <string name="remove_recipient_title">%1$s entfernen?</string>
+    <string name="remove_recipient_message">Was danach in der Speicherdatei gespeichert wird, wird nicht mehr für diesen Empfänger verschlüsselt. Kopien und frühere Versionen der Datei, etwa in Backups oder in der Git-Historie, bleiben mit seinem Schlüssel lesbar.</string>
 </resources>

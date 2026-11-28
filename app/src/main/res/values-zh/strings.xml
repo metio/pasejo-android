@@ -149,4 +149,21 @@
     <string name="delete_file_title">永久删除 %1$s？</string>
     <string name="delete_file_message">文件将从其存储位置删除并永久消失，使用它的电脑和其他设备上也会消失。此操作无法撤销。</string>
     <string name="error_delete_refused">保存此文件的应用不允许 pasejo 删除它。该存储库仍保留在列表中。</string>
+    <string name="action_create_file">新建存储库文件</string>
+    <string name="create_file_title">新存储库文件</string>
+    <string name="create_file_explanation">pasejo 会创建一个只有这部手机能读取的空存储库，并保存到你选择的位置，例如同步应用与电脑共享的文件夹。之后再把你的其他设备添加为接收者。</string>
+    <string name="create_file_label">存储库名称</string>
+    <string name="action_choose_location">选择保存位置</string>
+    <string name="create_file_creating">正在创建存储库文件…</string>
+    <string name="action_recipients">接收者</string>
+    <string name="recipients_title">%1$s 的接收者</string>
+    <string name="recipients_this_phone">这部手机</string>
+    <string name="recipients_unsupported">这部手机无法为此接收者加密</string>
+    <string name="recipients_hint">要在电脑上使用此存储库，请在这里把电脑的公钥添加为接收者，将文件复制到电脑，然后在电脑上用该文件的路径运行此命令：</string>
+    <string name="action_add_recipient">添加接收者</string>
+    <string name="add_recipient_title">新接收者</string>
+    <string name="add_recipient_key">公钥</string>
+    <string name="add_recipient_key_hint">粘贴 age 密钥（age1…）、SSH 密钥（ssh-ed25519、ssh-rsa）或 age-plugin-yubikey 接收者（age1yubikey1…）。</string>
+    <string name="remove_recipient_title">移除 %1$s？</string>
+    <string name="remove_recipient_message">此后保存存储库文件时将不再为此接收者加密。文件的副本和早期版本（例如备份或 git 历史）仍可用其密钥读取。</string>
 </resources>

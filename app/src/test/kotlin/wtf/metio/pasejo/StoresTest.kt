@@ -32,7 +32,7 @@ class StoresTest {
     @Test
     fun readsGoToTheSourceThatListsTheStore() {
         list.add(personal)
-        documents[personal.uri] = "mail=from-file"
+        documents[personal.uri] = "mail=from-file;@mail=JBSWY3DP"
         val vault = vault(FakeDevice())
         vault.open(unusedIdentity)
         assertEquals("from-file", vault.reveal("file-1", "mail"))

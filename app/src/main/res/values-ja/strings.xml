@@ -149,4 +149,21 @@
     <string name="delete_file_title">%1$s を完全に削除しますか?</string>
     <string name="delete_file_message">ファイルは保存場所から削除され、完全に失われます。ファイルを使っているコンピューターや他のデバイスからも消えます。元に戻せません。</string>
     <string name="error_delete_refused">このファイルを保管しているアプリは pasejo による削除を許可していません。ストアは一覧に残ります。</string>
+    <string name="action_create_file">新しいストアファイルを作成</string>
+    <string name="create_file_title">新しいストアファイル</string>
+    <string name="create_file_explanation">pasejo はこのスマートフォンだけが読める空のストアを作成し、選択した場所に保存します。たとえば同期アプリがコンピューターと共有するフォルダーを選べます。その後、ほかのデバイスを受信者として追加してください。</string>
+    <string name="create_file_label">ストアの名前</string>
+    <string name="action_choose_location">保存先を選択</string>
+    <string name="create_file_creating">ストアファイルを作成しています…</string>
+    <string name="action_recipients">受信者</string>
+    <string name="recipients_title">%1$s の受信者</string>
+    <string name="recipients_this_phone">このスマートフォン</string>
+    <string name="recipients_unsupported">このスマートフォンはこの受信者に暗号化できません</string>
+    <string name="recipients_hint">このストアをコンピューターで使うには、ここでコンピューターの公開鍵を受信者として追加し、ファイルをコンピューターにコピーして、コンピューター上のファイルのパスを指定してこのコマンドを実行してください:</string>
+    <string name="action_add_recipient">受信者を追加</string>
+    <string name="add_recipient_title">新しい受信者</string>
+    <string name="add_recipient_key">公開鍵</string>
+    <string name="add_recipient_key_hint">age の鍵 (age1…)、SSH の鍵 (ssh-ed25519、ssh-rsa)、または age-plugin-yubikey の受信者 (age1yubikey1…) を貼り付けてください。</string>
+    <string name="remove_recipient_title">%1$s を削除しますか?</string>
+    <string name="remove_recipient_message">今後のストアファイルの保存はこの受信者向けに暗号化されません。バックアップや git の履歴など、ファイルのコピーや以前のバージョンはこの受信者の鍵で引き続き読めます。</string>
 </resources>

@@ -421,4 +421,135 @@ class ScreensUiTest {
         compose.onNodeWithText(text(R.string.action_delete)).performClick()
         assertEquals(listOf(false, true), removed)
     }
+
+    @Test
+    fun theWelcomeScreenOffersCreatingAStoreFile() {
+        var creating = false
+        compose.setContent { PasejoTheme { WelcomeScreen(onConnect = {}, onOpenFile = {}, onCreateFile = { creating = true }) } }
+        compose.onNodeWithText(text(R.string.action_create_file)).performScrollTo().performClick()
+        assertEquals(true, creating)
+    }
+
+    @Test
+    fun theStoresScreenOffersCreatingAStoreFile() {
+        var creating = false
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    emptyList(), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    onCreateFile = { creating = true },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.action_add_file)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_create_file)).performScrollTo().performClick()
+        assertEquals(true, creating)
+    }
+
+    @Test
+    fun choosingWhereToCreateAStoreNeedsALabel() {
+        var chosen: String? = null
+        compose.setContent { PasejoTheme { CreateFileScreen("", problem = "not created", onChoose = { chosen = it }, onBack = {}) } }
+        compose.onNodeWithText("not created").assertIsDisplayed()
+        val choose = compose.onNodeWithText(text(R.string.action_choose_location))
+        choose.assertIsNotEnabled()
+        compose.onNodeWithTag("create-label").performTextInput(" Personal ")
+        choose.assertIsEnabled().performScrollTo().performClick()
+        assertEquals("Personal", chosen)
+    }
+
+    private val phone = RecipientRow("Pixel 9a", "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyab12cd34", device = true, supported = true, removable = false)
+    private val laptop = RecipientRow("Laptop", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL0ptop", device = false, supported = true, removable = true)
+
+    @Test
+    fun theRecipientsMarkThisPhoneAndConfirmARemoval() {
+        val removed = mutableListOf<String>()
+        val copied = mutableListOf<String>()
+        compose.setContent {
+            PasejoTheme {
+                RecipientsScreen(
+                    "Personal", listOf(phone, laptop), Edits.Allowed, saveProblem = null, hint = null,
+                    onCopy = { copied += it }, onAdd = {}, onRemove = { removed += it.name }, onRetry = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.recipients_this_phone)).assertIsDisplayed()
+        compose.onNodeWithText(shortKey(phone.publicKey)).assertIsDisplayed()
+        compose.onNodeWithTag("remove-Pixel 9a").assertDoesNotExist()
+        compose.onNodeWithTag("copy-Pixel 9a").performClick()
+        assertEquals(listOf(phone.publicKey), copied)
+        compose.onNodeWithTag("remove-Laptop").performClick()
+        assertEquals(emptyList<String>(), removed)
+        compose.onNodeWithText(text(R.string.remove_recipient_message)).assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.action_remove)).onLast().performClick()
+        assertEquals(listOf("Laptop"), removed)
+    }
+
+    @Test
+    fun aCreatedStoreShowsTheCommandForTheComputer() {
+        val copied = mutableListOf<String>()
+        val command = storeAddCommand("Personal.age", "Personal")
+        compose.setContent {
+            PasejoTheme {
+                RecipientsScreen(
+                    "Personal", listOf(phone), Edits.Allowed, saveProblem = null, hint = command,
+                    onCopy = { copied += it }, onAdd = {}, onRemove = {}, onRetry = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("store-add").assertTextEquals(command)
+        compose.onNodeWithTag("copy-store-add").performClick()
+        assertEquals(listOf(command), copied)
+    }
+
+    @Test
+    fun aReadOnlyStoreListsItsRecipientsWithoutChanges() {
+        val fido = RecipientRow("Fido", "age1fido2-hmac1xyz", device = false, supported = false, removable = false)
+        compose.setContent {
+            PasejoTheme {
+                RecipientsScreen(
+                    "Personal", listOf(phone, fido), Edits.ReadOnly("age1fido2-hmac1xyz"), saveProblem = null, hint = null,
+                    onCopy = {}, onAdd = {}, onRemove = {}, onRetry = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.store_read_only, "age1fido2-hmac1xyz")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.recipients_unsupported)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_add_recipient)).assertDoesNotExist()
+        compose.onNodeWithTag("remove-Fido").assertDoesNotExist()
+    }
+
+    @Test
+    fun aRecipientNeedsANameAndAKeyAndShowsWhyTheCoreRefusedIt() {
+        var saved: Pair<String, String>? = null
+        compose.setContent {
+            PasejoTheme {
+                AddRecipientScreen("", "", problem = "not a public key", onSave = { name, key -> saved = name to key }, onBack = {})
+            }
+        }
+        compose.onNodeWithText("not a public key").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.add_recipient_key_hint)).assertIsDisplayed()
+        val save = compose.onNodeWithText(text(R.string.action_save))
+        save.assertIsNotEnabled()
+        compose.onNodeWithTag("recipient-name").performTextInput("Laptop")
+        save.assertIsNotEnabled()
+        compose.onNodeWithTag("recipient-key").performTextInput("age1laptop")
+        save.assertIsEnabled().performScrollTo().performClick()
+        assertEquals("Laptop" to "age1laptop", saved)
+    }
+
+    @Test
+    fun aStoreFileOffersItsRecipientsAndAServersStoreDoesNot() {
+        var opened = 0
+        var edits by mutableStateOf<Edits>(Edits.ReadOnly("age1fido2-hmac1xyz"))
+        compose.setContent {
+            PasejoTheme { EntriesScreen(store, onOpen = {}, onBack = {}, edits = edits, onRecipients = { opened++ }) }
+        }
+        compose.onNodeWithContentDescription(text(R.string.action_recipients)).performClick()
+        assertEquals(1, opened)
+        edits = Edits.None
+        compose.onNodeWithContentDescription(text(R.string.action_recipients)).assertDoesNotExist()
+    }
 }

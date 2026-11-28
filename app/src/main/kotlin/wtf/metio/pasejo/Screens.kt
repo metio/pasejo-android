@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -107,6 +108,30 @@ data class StoreRow(
     val unsaved: Boolean = false,
 )
 
+/**
+ * The command that adds a store file created on this phone to the command
+ * line, once the file named `fileName` is on the computer; the person
+ * replaces the name with the file's path there.
+ */
+fun storeAddCommand(fileName: String, label: String): String =
+    "pasejo store add --path ${shellWord(fileName)} --name ${shellWord(label)}"
+
+/**
+ * One recipient on the recipients screen: whether it is this phone's own,
+ * whether this phone can encrypt to it, and whether the screen offers to
+ * remove it.
+ */
+data class RecipientRow(
+    val name: String,
+    val publicKey: String,
+    val device: Boolean,
+    val supported: Boolean,
+    val removable: Boolean,
+)
+
+/** A public key short enough for one line: its start and its end. */
+fun shortKey(key: String): String = if (key.length <= 24) key else key.take(14) + "…" + key.takeLast(8)
+
 /** The text naming one conflicting entry by its kind: `recipient`, `otp` or `secret`. */
 fun conflictText(kind: String): Int = when (kind) {
     "recipient" -> R.string.conflict_recipient
@@ -175,10 +200,151 @@ private fun SetupInput(
 )
 
 @Composable
-fun WelcomeScreen(onConnect: () -> Unit, onOpenFile: () -> Unit) = Page(title = null) {
+fun WelcomeScreen(onConnect: () -> Unit, onOpenFile: () -> Unit, onCreateFile: () -> Unit = {}) = Page(title = null) {
     Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
     Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
     OutlinedButton(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_open_file)) }
+    OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
+}
+
+/** Naming a new store file before choosing where to save it. */
+@Composable
+fun CreateFileScreen(label: String, problem: String?, onChoose: (String) -> Unit, onBack: () -> Unit) =
+    Page(title = stringResource(R.string.create_file_title), onBack = onBack) {
+        var labelValue by rememberSaveable(label) { mutableStateOf(label) }
+        Text(stringResource(R.string.create_file_explanation), style = MaterialTheme.typography.bodyMedium)
+        if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+        OutlinedTextField(
+            value = labelValue,
+            onValueChange = { labelValue = it },
+            label = { Text(stringResource(R.string.create_file_label)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().testTag("create-label"),
+        )
+        Button(
+            onClick = { onChoose(labelValue.trim()) },
+            enabled = labelValue.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.action_choose_location)) }
+    }
+
+/**
+ * The recipients of a store file, each with its key shortened and a copy
+ * action. This phone's own recipient is marked and never removable; a
+ * removal asks first. A read-only store lists them without changes.
+ */
+@Composable
+fun RecipientsScreen(
+    label: String,
+    recipients: List<RecipientRow>,
+    edits: Edits,
+    saveProblem: String?,
+    hint: String?,
+    onCopy: (String) -> Unit,
+    onAdd: () -> Unit,
+    onRemove: (RecipientRow) -> Unit,
+    onRetry: () -> Unit,
+    onBack: () -> Unit,
+) = Page(title = stringResource(R.string.recipients_title, label), onBack = onBack) {
+    var removing by remember { mutableStateOf<RecipientRow?>(null) }
+    EditNotices(edits, saveProblem, onRetry)
+    if (hint != null) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.recipients_hint), style = MaterialTheme.typography.bodyMedium)
+                Text(hint, Modifier.testTag("store-add"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                OutlinedButton(onClick = { onCopy(hint) }, modifier = Modifier.testTag("copy-store-add")) {
+                    Text(stringResource(R.string.action_copy))
+                }
+            }
+        }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        recipients.forEachIndexed { index, recipient ->
+            if (index > 0) HorizontalDivider()
+            ListItem(
+                headlineContent = { Text(recipient.name) },
+                supportingContent = {
+                    Column {
+                        Text(shortKey(recipient.publicKey), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        if (recipient.device) Text(stringResource(R.string.recipients_this_phone), color = MaterialTheme.colorScheme.primary)
+                        if (!recipient.supported) {
+                            Text(stringResource(R.string.recipients_unsupported), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
+                leadingContent = { Monogram(recipient.name) },
+                trailingContent = {
+                    Row {
+                        TextButton(onClick = { onCopy(recipient.publicKey) }, modifier = Modifier.testTag("copy-${recipient.name}")) {
+                            Text(stringResource(R.string.action_copy))
+                        }
+                        if (recipient.removable) {
+                            IconButton(onClick = { removing = recipient }, modifier = Modifier.testTag("remove-${recipient.name}")) {
+                                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_remove))
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+    if (edits == Edits.Allowed) {
+        Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+            Text(stringResource(R.string.action_add_recipient))
+        }
+    }
+    removing?.let { recipient ->
+        ConfirmDialog(
+            title = stringResource(R.string.remove_recipient_title, recipient.name),
+            text = stringResource(R.string.remove_recipient_message),
+            confirm = stringResource(R.string.action_remove),
+            onConfirm = {
+                removing = null
+                onRemove(recipient)
+            },
+            onDismiss = { removing = null },
+        )
+    }
+}
+
+/** The form that adds a recipient by its pasted public key, naming the kinds of key this phone accepts. */
+@Composable
+fun AddRecipientScreen(
+    name: String,
+    publicKey: String,
+    problem: String?,
+    onSave: (name: String, publicKey: String) -> Unit,
+    onBack: () -> Unit,
+) = Page(title = stringResource(R.string.add_recipient_title), onBack = onBack) {
+    var nameValue by rememberSaveable(name) { mutableStateOf(name) }
+    var keyValue by rememberSaveable(publicKey) { mutableStateOf(publicKey) }
+    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+    OutlinedTextField(
+        value = nameValue,
+        onValueChange = { nameValue = it },
+        label = { Text(stringResource(R.string.edit_name)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().testTag("recipient-name"),
+    )
+    OutlinedTextField(
+        value = keyValue,
+        onValueChange = { keyValue = it },
+        label = { Text(stringResource(R.string.add_recipient_key)) },
+        supportingText = { Text(stringResource(R.string.add_recipient_key_hint)) },
+        minLines = 2,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth().testTag("recipient-key"),
+    )
+    Button(
+        onClick = { onSave(nameValue, keyValue) },
+        enabled = nameValue.isNotBlank() && keyValue.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.action_save)) }
 }
 
 @Composable
@@ -297,6 +463,7 @@ fun StoresScreen(
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
+    onCreateFile: () -> Unit = {},
     onRetry: (StoreView) -> Unit = {},
     onRemove: (row: StoreRow, delete: Boolean) -> Unit = { _, _ -> },
 ) = Page(
@@ -392,6 +559,7 @@ fun StoresScreen(
         )
     }
     OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
+    OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
     if (canConnect) {
         OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
     }
@@ -445,11 +613,17 @@ fun EntriesScreen(
     saveProblem: String? = null,
     onAdd: () -> Unit = {},
     onRetry: () -> Unit = {},
+    onRecipients: () -> Unit = {},
 ) = Page(
     title = store.label,
     onBack = onBack,
     scroll = false,
     actions = {
+        if (edits != Edits.None) {
+            IconButton(onClick = onRecipients) {
+                Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.action_recipients))
+            }
+        }
         if (edits == Edits.Allowed) {
             IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_secret)) }
         }

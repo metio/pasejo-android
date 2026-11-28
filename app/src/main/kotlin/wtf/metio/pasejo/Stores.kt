@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
@@ -127,6 +128,15 @@ interface StoreEditor {
 
     /** Whether the one-time password `name` counts codes (HOTP) instead of time. */
     fun hotpEntry(store: String, name: String): Boolean
+
+    /** The recipients of `store`, in the store's order. */
+    fun recipients(store: String): List<FileRecipient>
+
+    /** Adds a recipient the next save encrypts to; the core refuses keys this phone cannot encrypt to. */
+    fun addRecipient(store: String, name: String, publicKey: String)
+
+    /** Removes a recipient from later saves; the core keeps this phone's own recipient. */
+    fun removeRecipient(store: String, publicKey: String)
     fun setSecret(store: String, name: String, value: String)
     fun removeSecret(store: String, name: String)
     fun renameSecret(store: String, from: String, to: String)
@@ -180,6 +190,38 @@ class FileSource(
         list.add(file)
     }
 
+    /**
+     * Creates an empty store encrypted to this phone alone, named
+     * `deviceName` among its recipients, writes it to the new document of
+     * `file` and lists it. A write that fails closes the store again, so
+     * nothing is listed or open.
+     */
+    fun create(file: StoreFile, deviceName: String, identity: KeyAgreement) {
+        val bytes = core.create(file.id, file.label, deviceName, identity)
+        try {
+            documents.write(file.uri, bytes)
+        } catch (error: Exception) {
+            core.close(file.id)
+            throw error
+        }
+        list.add(file)
+    }
+
+    /**
+     * Gives up a document created for a store that was never listed: it is
+     * deleted where its provider allows, and its access released. The
+     * document holds at most the new, empty store, so nothing is lost.
+     */
+    fun abandon(uri: String) {
+        try {
+            documents.delete(uri)
+        } catch (_: Exception) {
+            // A provider that refuses keeps an empty or partial document,
+            // which no store lists.
+        }
+        documents.release(uri)
+    }
+
     private fun openOne(file: StoreFile, identity: KeyAgreement) {
         core.open(file.id, file.label, documents.read(file.uri), identity)
         synchronized(failures) { failures.remove(file.id) }
@@ -205,16 +247,10 @@ class FileSource(
     override fun unwritable(store: String) = core.unwritable(store)
     override fun edited(store: String) = core.edited(store)
 
-    // The core lists one-time passwords by name only and refuses a TOTP code
-    // for a HOTP entry, so that refusal marks one. An entry refused for
-    // another reason, such as a malformed secret, gets the HOTP action too,
-    // and the core names the problem when the person uses it.
-    override fun hotpEntry(store: String, name: String): Boolean = try {
-        core.totp(store, name)
-        false
-    } catch (_: MobileException.Invalid) {
-        true
-    }
+    override fun hotpEntry(store: String, name: String) = core.isHotp(store, name)
+    override fun recipients(store: String) = core.recipients(store)
+    override fun addRecipient(store: String, name: String, publicKey: String) = core.addRecipient(store, name, publicKey)
+    override fun removeRecipient(store: String, publicKey: String) = core.removeRecipient(store, publicKey)
 
     override fun setSecret(store: String, name: String, value: String) = core.setSecret(store, name, value)
     override fun removeSecret(store: String, name: String) = core.removeSecret(store, name)
