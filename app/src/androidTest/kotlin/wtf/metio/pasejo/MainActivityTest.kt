@@ -4,6 +4,9 @@
 package wtf.metio.pasejo
 
 import android.app.KeyguardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -24,6 +28,17 @@ import org.junit.runner.RunWith
 class MainActivityTest {
     @get:Rule
     val compose = createEmptyComposeRule()
+
+    @Test
+    fun theSignInRedirectOpensThisBuildOnly() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val redirect = Intent(Intent.ACTION_VIEW, Uri.parse(MainActivity.REDIRECT))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val handlers = context.packageManager.queryIntentActivities(redirect, PackageManager.ResolveInfoFlags.of(0))
+            .map { it.activityInfo.packageName to it.activityInfo.name }
+        assertEquals(listOf(context.packageName to MainActivity::class.java.name), handlers)
+        assertEquals(context.packageName, MainActivity.REDIRECT_SCHEME)
+    }
 
     @Test
     fun aFreshInstallationShowsTheSetupAndKeepsScreenshotsOut() {

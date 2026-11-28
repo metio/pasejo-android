@@ -200,7 +200,9 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        const val REDIRECT_SCHEME = "wtf.metio.pasejo"
+        // The application id, so the release and the debug build each
+        // receive only their own sign-ins.
+        const val REDIRECT_SCHEME = BuildConfig.APPLICATION_ID
         const val REDIRECT = "$REDIRECT_SCHEME:/auth"
         private const val CLIP_LABEL = "pasejo"
     }

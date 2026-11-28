@@ -40,7 +40,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="wtf.metio.pasejo" android:path="/auth" />
+                <data android:scheme="${applicationId}" android:path="/auth" />
             </intent-filter>
         </activity>
 

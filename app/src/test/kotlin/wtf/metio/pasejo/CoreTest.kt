@@ -134,7 +134,7 @@ class CoreTest {
     fun aForeignRedirectFinishesNoSignIn() {
         val created = device()
         try {
-            created.finishSignIn("wtf.metio.pasejo:/auth?code=x&state=y")
+            created.finishSignIn("${MainActivity.REDIRECT}?code=x&state=y")
             fail("finished a sign-in that never started")
         } catch (_: MobileException.Invalid) {
         }

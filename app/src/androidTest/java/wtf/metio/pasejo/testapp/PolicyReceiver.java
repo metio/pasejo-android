@@ -20,7 +20,7 @@ public class PolicyReceiver extends BroadcastReceiver {
     public static final String SET = "wtf.metio.pasejo.testapp.SET_RESTRICTIONS";
     public static final String RELEASE = "wtf.metio.pasejo.testapp.RELEASE_DEVICE_OWNER";
     public static final String RESTRICTIONS = "restrictions";
-    public static final String TARGET = "wtf.metio.pasejo";
+    public static final String TARGET = wtf.metio.pasejo.BuildConfig.APPLICATION_ID;
     public static final int DONE = 1;
     public static final int FAILED = 2;
 
