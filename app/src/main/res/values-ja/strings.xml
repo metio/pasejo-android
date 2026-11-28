@@ -178,4 +178,5 @@
     <string name="refusal_not_last_save">書き込まれたファイルは前回の保存ではありません。</string>
     <string name="refusal_not_a_store_file">このファイルにはストアが含まれていません。</string>
     <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
+    <string name="stores_add_heading">ストアを追加</string>
 </resources>

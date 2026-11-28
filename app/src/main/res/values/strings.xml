@@ -180,4 +180,5 @@
     <string name="refusal_not_last_save">The written file is not the last save.</string>
     <string name="refusal_not_a_store_file">The file holds no store.</string>
     <string name="refusal_encryption_failed">The store could not be encrypted.</string>
+    <string name="stores_add_heading">Add a store</string>
 </resources>

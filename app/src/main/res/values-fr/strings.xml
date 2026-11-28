@@ -178,4 +178,5 @@
     <string name="refusal_not_last_save">Le fichier écrit n’est pas la dernière sauvegarde.</string>
     <string name="refusal_not_a_store_file">Le fichier ne contient aucun coffre.</string>
     <string name="refusal_encryption_failed">Le coffre n’a pas pu être chiffré.</string>
+    <string name="stores_add_heading">Ajouter un coffre</string>
 </resources>

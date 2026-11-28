@@ -3,6 +3,9 @@
 
 package wtf.metio.pasejo
 
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -130,6 +133,24 @@ class ScreensUiTest {
         compose.onNodeWithText("gone").assertIsDisplayed()
         compose.onNodeWithText("Personal").performClick()
         assertEquals(false, opened)
+    }
+
+    @Test
+    fun theButtonsToAddAStoreSitUnderTheirOwnHeading() {
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow("Personal", null, file = true)), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                )
+            }
+        }
+        compose.onNode(isHeading() and hasText(text(R.string.stores_add_heading))).assertIsDisplayed()
+        val heading = compose.onNodeWithText(text(R.string.stores_add_heading)).fetchSemanticsNode().boundsInRoot
+        val store = compose.onNodeWithText("Personal").fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithText(text(R.string.action_add_file)).fetchSemanticsNode().boundsInRoot
+        assertTrue(store.bottom <= heading.top && heading.bottom <= add.top)
     }
 
     @Test
