@@ -21,7 +21,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -33,6 +36,7 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.StoreView
 
@@ -291,4 +295,130 @@ class ScreensUiTest {
         assertEquals(PasejoDark.primary, dark)
     }
 
+
+    @Test
+    fun aNewSecretNeedsANameAndHandsOnWhatWasTyped() {
+        var saved: Pair<String, String>? = null
+        compose.setContent {
+            PasejoTheme { EditSecretScreen("", "", new = true, saveProblem = null, onSave = { name, value -> saved = name to value }, onBack = {}) }
+        }
+        val save = compose.onNodeWithText(text(R.string.action_save))
+        save.assertIsNotEnabled()
+        compose.onNodeWithTag("edit-name").performTextInput("bank")
+        compose.onNodeWithTag("edit-value").performTextInput("hunter2")
+        save.assertIsEnabled().performScrollTo().performClick()
+        assertEquals("bank" to "hunter2", saved)
+    }
+
+    @Test
+    fun anExistingSecretKeepsItsNameAndShowsWhyTheSaveFailed() {
+        compose.setContent {
+            PasejoTheme { EditSecretScreen("mail", "old", new = false, saveProblem = "not saved", onSave = { _, _ -> }, onBack = {}) }
+        }
+        compose.onNodeWithTag("edit-name").assertDoesNotExist()
+        compose.onNodeWithText("not saved").assertIsDisplayed()
+        compose.onNodeWithTag("edit-value").assertTextContains("old")
+    }
+
+    @Test
+    fun anEditableEntryOffersEditsAndConfirmsRemoval() {
+        var removed = false
+        compose.setContent {
+            PasejoTheme {
+                EntryScreen(
+                    "mail", secret = true, otp = false, allowCopy = false, value = Shown.Hidden, code = Shown.Hidden,
+                    onReveal = {}, onCopyPassword = {}, onShowCode = {}, onCopyCode = {}, onBack = {},
+                    edits = Edits.Allowed, onRemove = { removed = true },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.action_edit)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_rename)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_remove)).performClick()
+        assertEquals(false, removed)
+        compose.onNodeWithText(text(R.string.remove_secret_message)).assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.action_remove)).onLast().performClick()
+        assertEquals(true, removed)
+    }
+
+    @Test
+    fun aReadOnlyEntryNamesTheRecipientAndOffersNoEdits() {
+        compose.setContent {
+            PasejoTheme {
+                EntryScreen(
+                    "bank", secret = true, otp = true, allowCopy = false, value = Shown.Hidden, code = Shown.Hidden,
+                    onReveal = {}, onCopyPassword = {}, onShowCode = {}, onCopyCode = {}, onBack = {},
+                    edits = Edits.ReadOnly("age1fido2-hmac1xyz"),
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.store_read_only, "age1fido2-hmac1xyz")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_edit)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.action_next_code)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aHotpEntryOffersTheNextCodeInsteadOfTheTimedOne() {
+        var next = false
+        compose.setContent {
+            PasejoTheme {
+                EntryScreen(
+                    "bank", secret = false, otp = true, allowCopy = true, value = Shown.Hidden, code = Shown.Hidden,
+                    onReveal = {}, onCopyPassword = {}, onShowCode = {}, onCopyCode = {}, onBack = {},
+                    edits = Edits.Allowed, hotp = true, onNextCode = { next = true },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.action_show_code)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.action_next_code)).performClick()
+        assertEquals(true, next)
+    }
+
+    @Test
+    fun conflictsNameEachEntryByKindAndOfferDiscarding() {
+        var discarded = false
+        compose.setContent {
+            PasejoTheme {
+                ConflictsScreen(
+                    "Personal",
+                    listOf(FileConflict("secret", "mail"), FileConflict("otp", "bank"), FileConflict("recipient", "age1laptop")),
+                    problem = null,
+                    onRetry = {},
+                    onDiscard = { discarded = true },
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.conflict_secret, "mail")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.conflict_otp, "bank")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.conflict_recipient, "age1laptop")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_discard)).performScrollTo().performClick()
+        assertEquals(true, discarded)
+    }
+
+    @Test
+    fun removingAStoreFileOffersForgettingOrDeletingWithASecondConfirmation() {
+        val removed = mutableListOf<Boolean>()
+        val row = StoreRow("Personal", store.copy(id = "file-1", label = "Personal"), file = true, fileId = "file-1", unsaved = true)
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(row), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    onRemove = { _, delete -> removed += delete },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.stores_unsaved)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_retry)).assertIsDisplayed()
+        compose.onNodeWithTag("remove-Personal").performClick()
+        compose.onNodeWithText(text(R.string.action_remove_from_app)).performClick()
+        compose.onNodeWithTag("remove-Personal").performClick()
+        compose.onNodeWithText(text(R.string.action_delete_file)).performClick()
+        assertEquals(listOf(false), removed)
+        compose.onNodeWithText(text(R.string.delete_file_message)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_delete)).performClick()
+        assertEquals(listOf(false, true), removed)
+    }
 }

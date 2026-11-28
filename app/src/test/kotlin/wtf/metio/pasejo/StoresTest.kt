@@ -18,10 +18,11 @@ import wtf.metio.pasejo.core.QueryResult
 class StoresTest {
     private val personal = StoreFile("file-1", "content://personal", "Personal")
     private val work = StoreFile("file-2", "content://work", "Work")
-    private val documents = mutableMapOf<String, String>()
+    private val docs = FakeDocuments()
+    private val documents = docs.texts
     private val core = FakeFileStores()
     private val list = FakeStoreFileList()
-    private val files = FileSource(core, list) { uri -> documents[uri]?.toByteArray() ?: throw FileNotFoundException(uri) }
+    private val files = FileSource(core, list, docs)
 
     private fun vault(device: FakeDevice? = null) = Vault({ device }, files)
 
@@ -141,5 +142,48 @@ class StoresTest {
         files.open(unusedIdentity)
         files.open(unusedIdentity)
         assertEquals(1, core.opens)
+    }
+
+    @Test
+    fun onlyStoreFilesHaveAnEditor() {
+        list.add(personal)
+        documents[personal.uri] = "mail=pw"
+        val vault = vault(FakeDevice())
+        vault.open(unusedIdentity)
+        assertEquals(files, vault.editor("file-1"))
+        assertEquals(null, vault.editor("s1"))
+        assertEquals(null, vault.editor("unknown"))
+    }
+
+    @Test
+    fun aSaveOfAnUnchangedStoreWritesNothing() {
+        list.add(personal)
+        documents[personal.uri] = "mail=pw"
+        files.open(unusedIdentity)
+        assertEquals(SaveResult.Saved, files.save("file-1", null))
+        assertEquals(emptyList<String>(), docs.writes)
+    }
+
+    @Test
+    fun aRefusedDeleteLeavesTheStoreOpenAndListed() {
+        list.add(personal)
+        documents[personal.uri] = "mail=pw"
+        files.open(unusedIdentity)
+        docs.deleteRefused = true
+        assertThrows(DocumentNotDeletedException::class.java) { files.remove("file-1", delete = true) }
+        assertEquals(listOf(personal), list.all())
+        assertEquals(listOf("file-1"), files.stores().map { it.id })
+        assertEquals(emptyList<String>(), docs.released)
+    }
+
+    @Test
+    fun removingAFailedFileForgetsItsFailure() {
+        list.add(personal)
+        files.open(unusedIdentity)
+        assertEquals(1, files.failed().size)
+        files.remove("file-1")
+        assertEquals(emptyList<FailedFile>(), files.failed())
+        assertEquals(emptyList<StoreFile>(), list.all())
+        assertEquals(listOf(personal.uri), docs.released)
     }
 }

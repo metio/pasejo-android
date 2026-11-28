@@ -73,9 +73,7 @@ class PasejoApp : Application() {
         super.onCreate()
         keys = DeviceKeys(File(noBackupFilesDir, "keys"), DeviceKeys.APP_ALIAS_PREFIX)
         states = StateStore(File(noBackupFilesDir, "device.state"))
-        val files = FileSource(FileStores(), JsonStoreFileList(File(noBackupFilesDir, "files.json"))) { uri ->
-            Documents.read(contentResolver, uri)
-        }
+        val files = FileSource(FileStores(), JsonStoreFileList(File(noBackupFilesDir, "files.json")), ResolverDocuments(contentResolver))
         vault = Vault({ device }, files)
         registerReceiver(
             object : BroadcastReceiver() {

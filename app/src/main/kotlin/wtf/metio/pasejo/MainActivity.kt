@@ -120,8 +120,35 @@ class MainActivity : ComponentActivity() {
                 canConnect = current.canConnect,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
+                problem = current.problem,
+                onRetry = model::retrySave,
+                onRemove = model::removeFile,
             )
-            is Route.Entries -> EntriesScreen(current.store, onOpen = model::openEntry, onBack = model::back)
+            is Route.Entries -> EntriesScreen(
+                current.store,
+                onOpen = model::openEntry,
+                onBack = model::back,
+                edits = current.edits,
+                saveProblem = current.saveProblem,
+                onAdd = model::addSecret,
+                onRetry = { model.retrySave(current.store) },
+            )
+            is Route.EditSecret -> EditSecretScreen(
+                current.name,
+                current.value,
+                current.new,
+                current.saveProblem,
+                onSave = model::saveSecret,
+                onBack = model::back,
+            )
+            is Route.Conflicts -> ConflictsScreen(
+                current.store.label,
+                current.conflicts,
+                current.problem,
+                onRetry = { model.retrySave(current.store) },
+                onDiscard = { model.discardEdits(current.store) },
+                onBack = model::back,
+            )
             is Route.Entry -> {
                 val live = ui.liveCode
                 EntryScreen(
@@ -140,6 +167,14 @@ class MainActivity : ComponentActivity() {
                     onShowCode = { model.showCode(current.store, current.name) },
                     onCopyCode = { model.copyCode(current.store, current.name) },
                     onBack = model::back,
+                    edits = current.edits,
+                    hotp = current.hotp,
+                    saveProblem = current.saveProblem,
+                    onNextCode = { model.nextHotp(current.store, current.name) },
+                    onEdit = { model.editSecret(current.store, current.name) },
+                    onRename = { model.renameSecret(current.store, current.name, it) },
+                    onRemove = { model.removeSecret(current.store, current.name) },
+                    onRetry = { model.retrySave(current.store) },
                 )
             }
         }

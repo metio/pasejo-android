@@ -53,19 +53,29 @@ fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) = authe
 }
 
 /** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
-private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) = authenticate { authenticated ->
+private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) =
+    withIdentity({ identity ->
+        open(identity)
+        save()
+    }) { result ->
+        result.onSuccess { opened() }
+        done(result)
+    }
+
+/**
+ * Authenticates and runs `work` with the age identity as one request. A
+ * lock while the request ran wins: the stores close again, since `work`
+ * may have opened one, and the result is `Locked`.
+ */
+fun <T> Platform.withIdentity(work: (KeyAgreement) -> T, done: (Result<T>) -> Unit) = authenticate { authenticated ->
     authenticated.fold(
         { identity ->
             val before = locks
-            background({
-                open(identity())
-                save()
-            }) { result ->
+            background({ work(identity()) }) { result ->
                 if (result.isSuccess && locks != before) {
                     lock()
                     return@background done(Result.failure(MobileException.Locked()))
                 }
-                result.onSuccess { opened() }
                 done(result)
             }
         },

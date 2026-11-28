@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
@@ -25,6 +26,9 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
 
     @Synchronized
     override fun add(file: StoreFile) = write(all().filter { it.id != file.id } + file)
+
+    @Synchronized
+    override fun remove(id: String) = write(all().filter { it.id != id })
 
     @Synchronized
     override fun clear() {
@@ -51,6 +55,9 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
     }
 }
 
+/** The provider of a document does not support deleting it, or refused the delete. */
+class DocumentNotDeletedException(cause: Throwable? = null) : Exception(cause)
+
 /** Reading and keeping the documents the person chose through the system's file picker. */
 object Documents {
     /**
@@ -74,4 +81,48 @@ object Documents {
 
     fun read(resolver: ContentResolver, uri: String): ByteArray =
         resolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() } ?: throw FileNotFoundException(uri)
+
+    /**
+     * Replaces the document's content in one stream opened with "wt", which
+     * truncates it. Providers offer no atomic replace, so a sync app may see
+     * a partial file while it is written.
+     */
+    fun write(resolver: ContentResolver, uri: String, bytes: ByteArray) =
+        resolver.openOutputStream(Uri.parse(uri), "wt")?.use { it.write(bytes) } ?: throw FileNotFoundException(uri)
+
+    /**
+     * Deletes the document when its provider says it supports deleting it
+     * and the delete succeeds; otherwise fails with
+     * [DocumentNotDeletedException].
+     */
+    fun delete(resolver: ContentResolver, uri: String) {
+        val document = Uri.parse(uri)
+        val flags = resolver.query(document, arrayOf(DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
+        } ?: 0
+        if (flags and DocumentsContract.Document.FLAG_SUPPORTS_DELETE == 0) throw DocumentNotDeletedException()
+        val deleted = try {
+            DocumentsContract.deleteDocument(resolver, document)
+        } catch (error: Exception) {
+            throw DocumentNotDeletedException(error)
+        }
+        if (!deleted) throw DocumentNotDeletedException()
+    }
+
+    /** Gives up the access [keep] took; a document whose access is gone already needs nothing. */
+    fun release(resolver: ContentResolver, uri: String) {
+        val held = resolver.persistedUriPermissions.firstOrNull { it.uri.toString() == uri } ?: return
+        var flags = 0
+        if (held.isReadPermission) flags = flags or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if (held.isWritePermission) flags = flags or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        resolver.releasePersistableUriPermission(held.uri, flags)
+    }
+}
+
+/** The store files' documents through the system's content resolver. */
+class ResolverDocuments(private val resolver: ContentResolver) : StoreDocuments {
+    override fun read(uri: String) = Documents.read(resolver, uri)
+    override fun write(uri: String, bytes: ByteArray) = Documents.write(resolver, uri, bytes)
+    override fun release(uri: String) = Documents.release(resolver, uri)
+    override fun delete(uri: String) = Documents.delete(resolver, uri)
 }

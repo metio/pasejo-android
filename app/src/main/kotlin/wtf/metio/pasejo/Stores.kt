@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
+import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
@@ -12,6 +13,7 @@ import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.QueryResult
+import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 
@@ -78,22 +80,81 @@ data class StoreFile(val id: String, val uri: String, val label: String)
 interface StoreFileList {
     fun all(): List<StoreFile>
     fun add(file: StoreFile)
+    fun remove(id: String)
     fun clear()
+}
+
+/** The documents that hold the store files, addressed by URI. */
+interface StoreDocuments {
+    fun read(uri: String): ByteArray
+
+    /** Replaces the document's content with `bytes`. */
+    fun write(uri: String, bytes: ByteArray)
+
+    /** Gives up the lasting access to the document; the document stays. */
+    fun release(uri: String)
+
+    /** Deletes the document for good; fails when its provider refuses. */
+    fun delete(uri: String)
+}
+
+/** What saving one store's edits to its document came to. */
+sealed interface SaveResult {
+    /** The document holds every edit, or there was none. */
+    data object Saved : SaveResult
+
+    /** The document changed since the store was read; saving again needs the device's key to merge. */
+    data object NeedsIdentity : SaveResult
+
+    /** The document and this phone changed these entries differently; nothing was written. */
+    data class Conflicts(val conflicts: List<FileConflict>) : SaveResult
+
+    /** The store lists a recipient this phone cannot encrypt to; nothing was written. */
+    data class Unwritable(val recipient: String) : SaveResult
+}
+
+/**
+ * Editing the stores of a source that can write them. Edits change the
+ * store in memory and [save] writes them. While the bytes of a save are
+ * not written, the core refuses further edits of that store.
+ */
+interface StoreEditor {
+    /** The first recipient of `store` this phone cannot encrypt to, or `null` when the store is writable. */
+    fun unwritable(store: String): String?
+
+    /** Whether `store` holds edits that are not written yet. */
+    fun edited(store: String): Boolean
+
+    /** Whether the one-time password `name` counts codes (HOTP) instead of time. */
+    fun hotpEntry(store: String, name: String): Boolean
+    fun setSecret(store: String, name: String, value: String)
+    fun removeSecret(store: String, name: String)
+    fun renameSecret(store: String, from: String, to: String)
+
+    /** The HOTP code at the entry's counter; the advanced counter is an edit to save before the code is shown. */
+    fun hotp(store: String, name: String): String
+
+    /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
+    fun save(store: String, identity: KeyAgreement?): SaveResult
+
+    /** Opens `store` again from its document's current bytes, dropping the edits that were not written. */
+    fun reopen(store: String, identity: KeyAgreement)
 }
 
 /** A store file that did not open during the last unlock. */
 data class FailedFile(val file: StoreFile, val error: Throwable)
 
 /**
- * The store files: the listed documents, read through `read` and opened in
- * the core. A file that fails to open is remembered with its error until
- * the next lock and does not keep the others closed.
+ * The store files: the listed documents, read and written through
+ * `documents` and opened in the core. A file that fails to open is
+ * remembered with its error until the next lock and does not keep the
+ * others closed.
  */
 class FileSource(
     private val core: FileStoresInterface,
     private val list: StoreFileList,
-    private val read: (uri: String) -> ByteArray,
-) : StoreSource {
+    private val documents: StoreDocuments,
+) : StoreSource, StoreEditor {
     private val failures = LinkedHashMap<String, FailedFile>()
 
     fun listed(): List<StoreFile> = list.all()
@@ -120,9 +181,68 @@ class FileSource(
     }
 
     private fun openOne(file: StoreFile, identity: KeyAgreement) {
-        core.open(file.id, file.label, read(file.uri), identity)
+        core.open(file.id, file.label, documents.read(file.uri), identity)
         synchronized(failures) { failures.remove(file.id) }
     }
+
+    private fun file(store: String): StoreFile = list.all().firstOrNull { it.id == store } ?: throw MobileException.NotFound()
+
+    /**
+     * Closes `store`, drops it from the list and gives up the access to its
+     * document. The document stays where it is, unless `delete` asks to
+     * delete it too; then it is deleted first, and a refused delete leaves
+     * the store open and listed. Edits that were not written are lost.
+     */
+    fun remove(store: String, delete: Boolean = false) {
+        val file = file(store)
+        if (delete) documents.delete(file.uri)
+        core.close(store)
+        synchronized(failures) { failures.remove(store) }
+        list.remove(store)
+        documents.release(file.uri)
+    }
+
+    override fun unwritable(store: String) = core.unwritable(store)
+    override fun edited(store: String) = core.edited(store)
+
+    // The core lists one-time passwords by name only and refuses a TOTP code
+    // for a HOTP entry, so that refusal marks one. An entry refused for
+    // another reason, such as a malformed secret, gets the HOTP action too,
+    // and the core names the problem when the person uses it.
+    override fun hotpEntry(store: String, name: String): Boolean = try {
+        core.totp(store, name)
+        false
+    } catch (_: MobileException.Invalid) {
+        true
+    }
+
+    override fun setSecret(store: String, name: String, value: String) = core.setSecret(store, name, value)
+    override fun removeSecret(store: String, name: String) = core.removeSecret(store, name)
+    override fun renameSecret(store: String, from: String, to: String) = core.renameSecret(store, from, to)
+    override fun hotp(store: String, name: String) = core.hotp(store, name)
+
+    /**
+     * Reads the document, lets the core encrypt or merge the edits, and
+     * writes what it returns. The core takes the written bytes as its new
+     * base only once [FileStoresInterface.committed] reports them, so a
+     * write that fails leaves the edits pending for the next save.
+     */
+    override fun save(store: String, identity: KeyAgreement?): SaveResult {
+        val uri = file(store).uri
+        return when (val outcome = core.save(store, documents.read(uri), identity)) {
+            SaveOutcome.Unchanged -> SaveResult.Saved
+            is SaveOutcome.Write -> {
+                documents.write(uri, outcome.bytes)
+                core.committed(store, outcome.bytes)
+                SaveResult.Saved
+            }
+            SaveOutcome.NeedsIdentity -> SaveResult.NeedsIdentity
+            is SaveOutcome.Conflicts -> SaveResult.Conflicts(outcome.conflicts)
+            is SaveOutcome.Unwritable -> SaveResult.Unwritable(outcome.recipient)
+        }
+    }
+
+    override fun reopen(store: String, identity: KeyAgreement) = openOne(file(store), identity)
 
     fun lock() {
         core.lock()
@@ -143,8 +263,19 @@ class FileSource(
     override fun fill(request: FillRequest, store: String, name: String) = core.fill(request, store, name)
 }
 
-/** One row of the stores screen: an open store, or a file that did not open and why. */
-data class ListedStore(val label: String, val view: StoreView?, val file: Boolean, val problem: Throwable? = null)
+/**
+ * One row of the stores screen: an open store, or a file that did not open
+ * and why. A store file carries its [fileId] and whether it holds edits
+ * that are not written yet.
+ */
+data class ListedStore(
+    val label: String,
+    val view: StoreView?,
+    val file: Boolean,
+    val problem: Throwable? = null,
+    val fileId: String? = null,
+    val unsaved: Boolean = false,
+)
 
 /**
  * Every store of this phone, from the server device and the store files,
@@ -157,6 +288,9 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     @Volatile
     var deviceError: Throwable? = null
         private set
+
+    /** The editor of `store`, or `null` for a store no editable source lists, such as a server's. */
+    fun editor(store: String): StoreEditor? = files.takeIf { source -> source.stores().any { it.id == store } }
 
     /** Whether the server device's stores are open from its offline copy. */
     fun offline(): Boolean = device()?.let { it.unlocked() && it.offline() } == true
@@ -185,8 +319,8 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     /** The rows of the stores screen: the device's stores, the open files, then the files that failed. */
     fun listed(): List<ListedStore> {
         val remote = device()?.takeIf { it.unlocked() }?.stores().orEmpty().map { ListedStore(it.label, it, file = false) }
-        val open = files.stores().map { ListedStore(it.label, it, file = true) }
-        val failed = files.failed().map { ListedStore(it.file.label, null, file = true, problem = it.error) }
+        val open = files.stores().map { ListedStore(it.label, it, file = true, fileId = it.id, unsaved = files.edited(it.id)) }
+        val failed = files.failed().map { ListedStore(it.file.label, null, file = true, problem = it.error, fileId = it.file.id) }
         return remote + open + failed
     }
 
