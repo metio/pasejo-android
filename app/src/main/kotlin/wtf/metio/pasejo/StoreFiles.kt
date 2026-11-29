@@ -63,9 +63,7 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
             file.git?.let { entry.put("git", json(it)) }
             array.put(entry)
         }
-        val temporary = File(file.parentFile, "${file.name}.tmp")
-        temporary.writeText(array.toString())
-        check(temporary.renameTo(file)) { "cannot replace ${file.name}" }
+        atomicWrite(file, array.toString().toByteArray())
         cached = files
     }
 
@@ -128,9 +126,7 @@ class JsonPendingRepositories(private val file: File) : PendingRepositories {
             .put("publicKey", pending.publicKey)
         pending.hostKey?.let { entry.put("hostKey", it) }
         pending.hostKeyConfirmed?.let { entry.put("hostKeyConfirmed", it) }
-        val temporary = File(file.parentFile, "${file.name}.tmp")
-        temporary.writeText(entry.toString())
-        check(temporary.renameTo(file)) { "cannot replace ${file.name}" }
+        atomicWrite(file, entry.toString().toByteArray())
     }
 
     @Synchronized
