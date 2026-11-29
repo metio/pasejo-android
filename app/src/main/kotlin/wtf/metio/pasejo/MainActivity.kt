@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import wtf.metio.pasejo.core.DeviceInterface
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.PasswordOptions
 
 /**
@@ -285,17 +284,13 @@ class MainActivity : ComponentActivity() {
         Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:$packageName")),
     )
 
-    private inner class Environment : MainEnvironment {
+    private inner class Environment : AppPlatform(this@MainActivity), MainEnvironment {
         private val preferences get() = getSharedPreferences("setup", MODE_PRIVATE)
 
-        override val requests: InFlight get() = app.requests
-        override val device: DeviceInterface? get() = app.device
-        override val vault: Vault get() = app.vault
         override val deviceName: String get() = Build.MODEL
         override fun createDocument(name: String) = createFile.launch(name)
         override fun ensureKeys() = app.ensureKeys()
         override fun recipient() = app.ageRecipient()
-        override val locks: Int get() = app.locks
         override val restoreError: String? get() = app.restoreError
         override fun restore() = app.restore()
         override val managed: ManagedConfig get() = app.managed
@@ -324,28 +319,16 @@ class MainActivity : ComponentActivity() {
                     .apply()
             }
 
-        override fun unlocked() = app.unlocked()
         override fun unlockSeconds() = app.unlockSeconds()
-        override fun lock() = app.lock()
         override fun reset() = app.reset()
         override fun forgetServer() = app.forgetServer()
         override fun create(server: String): DeviceInterface = app.create(server)
-        override fun save() = app.save()
-        override fun opened() = app.opened(app.unlockSeconds())
         override fun copy(value: String) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value)
-        override fun text(id: Int, vararg args: Any) = getString(id, *args)
-        override fun describe(error: Throwable) = this@MainActivity.describe(error)
 
         override fun autofillMissing(): Boolean {
             val autofill = getSystemService(AutofillManager::class.java)
             return autofill != null && autofill.isAutofillSupported && !autofill.hasEnabledAutofillServices()
         }
-
-        override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) = Unlocker.identity(this@MainActivity, done)
-
-        // Results reach the model even after the activity is gone, so an
-        // unlock that finishes after a rotation still starts its period.
-        override fun <T> background(work: () -> T, done: (Result<T>) -> Unit) = app.background(work, done)
 
         // A Custom Tab, or the browser where none supports it; the server
         // redirects to REDIRECT, which the browser hands back to this activity.

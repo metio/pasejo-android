@@ -19,9 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FillRequest
-import wtf.metio.pasejo.core.KeyAgreement
 
 /**
  * Fills one login form: reads the form again from the structure the
@@ -82,23 +80,10 @@ class FillActivity : ComponentActivity() {
         }
     }
 
-    private inner class Environment(private val caller: Caller) : FillEnvironment<AutofillId> {
-        override val requests: InFlight get() = app.requests
-        override val device: DeviceInterface? get() = app.device
-        override val vault: Vault get() = app.vault
-        override val locks: Int get() = app.locks
-        override fun lock() = app.lock()
+    private inner class Environment(private val caller: Caller) : AppPlatform(this@FillActivity), FillEnvironment<AutofillId> {
         override val browser = Browsers.trusted(caller.packageName, caller.certificates)
         override fun verified(domain: String) = app.links.verified(domain, caller.packageName, caller.certificates)
-        override fun unlocked() = app.unlocked()
-        override fun save() = app.save()
-        override fun opened() = app.opened(app.unlockSeconds())
-        override fun text(id: Int, vararg args: Any) = getString(id, *args)
-        override fun describe(error: Throwable) = this@FillActivity.describe(error)
-        override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) = Unlocker.identity(this@FillActivity, done)
         override fun close() = finish()
-
-        override fun <T> background(work: () -> T, done: (Result<T>) -> Unit) = app.background(work, done)
 
         override fun deliver(values: List<Pair<AutofillId, String>>) {
             val dataset = Dataset.Builder().apply {
