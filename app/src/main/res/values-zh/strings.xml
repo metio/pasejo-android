@@ -278,7 +278,7 @@
     <string name="invalid_only_totp">此手机只能显示基于时间的代码。</string>
     <string name="invalid_store_no_keys">此存储库还没有密钥。</string>
     <string name="invalid_store_not_shared">此存储库的密钥尚未与此设备共享。</string>
-    <string name="error_nothing_opened">还没有可打开的存储库。请添加存储库文件，或完成服务器设置。</string>
+    <string name="error_nothing_opened">还没有可打开的存储库。请通过“添加存储库”添加，或完成服务器设置。</string>
     <string name="action_add_store">添加存储库</string>
     <string name="add_store_title">存储库在哪里？</string>
     <string name="add_store_server">在你所在组织的服务器上</string>

@@ -280,7 +280,7 @@
     <string name="invalid_only_totp">Only time-based codes can be shown on this phone.</string>
     <string name="invalid_store_no_keys">This store has no keys yet.</string>
     <string name="invalid_store_not_shared">This store’s keys have not been shared with this device yet.</string>
-    <string name="error_nothing_opened">There is no store to open yet. Add a store file, or finish setting up the server.</string>
+    <string name="error_nothing_opened">There is no store to open yet. Add one with “Add store”, or finish setting up the server.</string>
     <string name="action_add_store">Add store</string>
     <string name="add_store_title">Where does the store live?</string>
     <string name="add_store_server">On your organization\'s server</string>

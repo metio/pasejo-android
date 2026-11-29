@@ -278,7 +278,7 @@
     <string name="invalid_only_totp">このスマートフォンでは時間ベースのコードのみ表示できます。</string>
     <string name="invalid_store_no_keys">このストアにはまだ鍵がありません。</string>
     <string name="invalid_store_not_shared">このストアの鍵はまだこのデバイスと共有されていません。</string>
-    <string name="error_nothing_opened">開けるストアがまだありません。ストアファイルを追加するか、サーバーの設定を完了してください。</string>
+    <string name="error_nothing_opened">開けるストアがまだありません。「ストアを追加」で追加するか、サーバーの設定を完了してください。</string>
     <string name="action_add_store">ストアを追加</string>
     <string name="add_store_title">ストアの保存場所は？</string>
     <string name="add_store_server">組織のサーバー</string>
