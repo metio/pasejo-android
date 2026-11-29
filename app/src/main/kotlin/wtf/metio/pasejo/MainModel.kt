@@ -366,6 +366,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private data class Draft(val original: String?, val name: String, val value: String, val generateProblem: String? = null)
 
     private var draft: Draft? = null
+
+    /** Whether the last render dropped a loaded draft because the managed policy forbids copying. */
+    private var editRefused = false
     private var conflicts: List<FileConflict>? = null
     private var saveProblem: String? = null
 
@@ -399,7 +402,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             !env.unlocked() -> return locked(device)
             else -> openRoute(device)
         }
-        ui = MainUi(route = route)
+        val refused = editRefused
+        editRefused = false
+        ui = MainUi(route = route, value = if (refused) Shown.Message(env.text(R.string.edit_copy_forbidden)) else Shown.Hidden)
     }
 
     private fun joined(device: DeviceInterface) = !unenrolled && device.organization() != null
@@ -458,6 +463,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         conflicts?.let { return Route.Conflicts(open, it, saveProblem) }
         recipientDraft?.let { return Route.AddRecipient(open, it.name, it.publicKey, it.problem) }
+        // The edit field lets its value be copied, so a stored secret leaves
+        // it as soon as a policy forbidding copying arrives, whether the
+        // form is open or its value is still being read.
+        if (draft?.original != null && !env.managed.allowCopy) {
+            draft = null
+            saveProblem = null
+            editRefused = true
+        }
         draft?.let {
             return Route.EditSecret(open, it.name, it.value, new = it.original == null, env.passwordDefaults(), saveProblem, it.generateProblem)
         }
