@@ -62,4 +62,10 @@ class FieldsTest {
         assertNull(Fields.classify(FieldInfo(inputType = plainText, idEntry = "search", hint = "Coupon code")))
         assertNull(Fields.classify(FieldInfo(hints = listOf("postalCode"))))
     }
+
+    /** androidx.autofill HintConstants.AUTOFILL_HINT_NEW_PASSWORD, which native sign-up and change-password screens declare. */
+    @Test
+    fun aNativeNewPasswordFieldIsNeverFilledAsTheBrowsersOneIsNot() {
+        assertNull(Fields.classify(FieldInfo(hints = listOf("newPassword"), inputType = textPassword)))
+    }
 }
