@@ -165,6 +165,18 @@ class StoresTest {
     }
 
     @Test
+    fun aDocumentChangedDuringASaveWithoutTheKeyIsNotWrittenOver() {
+        list.add(personal)
+        documents[personal.uri] = "mail=pw"
+        files.open(unusedIdentity)
+        core.setSecret("file-1", "bank", "1234")
+        docs.afterRead = { documents[personal.uri] = "mail=pw\nshop=other device" }
+        assertEquals(SaveResult.NeedsIdentity, files.save("file-1", null))
+        assertEquals(emptyList<String>(), docs.writes)
+        assertEquals("mail=pw\nshop=other device", documents[personal.uri])
+    }
+
+    @Test
     fun aRefusedDeleteLeavesTheStoreOpenAndListed() {
         list.add(personal)
         documents[personal.uri] = "mail=pw"

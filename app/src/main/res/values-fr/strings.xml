@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">Sur ce téléphone ou dans un stockage en ligne</string>
     <string name="action_open_existing">Ouvrir un existant</string>
     <string name="action_new_file">Nouveau</string>
+    <string name="action_forget_server">Oublier le serveur</string>
+    <string name="forget_server_title">Oublier ce serveur ?</string>
+    <string name="forget_server_explanation">L’application se déconnecte du serveur et oublie son appareil. Les clés et les fichiers de coffre sont conservés, et vous pouvez configurer à nouveau un serveur avec « Ajouter un coffre ».</string>
 </resources>

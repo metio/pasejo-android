@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
@@ -210,6 +211,25 @@ class MainModelTest {
         assertEquals(emptyList<String>(), env.fake.outsideCalls)
         env.finishAll()
         assertTrue(recreated.ui.route is Route.Stores)
+    }
+
+    @Test
+    fun onlyADeviceTheServerHasNotMadeActiveShowsHowToApproveIt() {
+        val (model, env) = model()
+        env.periodOpen = false
+        model.render()
+        assertEquals("the check has not answered yet", null, model.ui.lockStatus)
+        env.finishAll()
+        assertEquals(false, model.ui.lockStatus?.approval)
+        env.fake.orgActive = false
+        env.fake.enrollment = Enrollment(pending = true, active = false)
+        model.render()
+        env.finishAll()
+        assertEquals(true, model.ui.lockStatus?.approval)
+        env.fake.refreshError = MobileException.Network("unreachable")
+        model.render()
+        env.finishAll()
+        assertEquals("without the server the approval may still be needed", true, model.ui.lockStatus?.approval)
     }
 
     @Test
@@ -697,6 +717,35 @@ class MainModelTest {
         env.finishAll()
         assertEquals(2, device.joins)
         assertTrue("the open files lock, so one unlock opens them and the device: ${model.ui.route}", model.ui.route is Route.Locked)
+    }
+
+    @Test
+    fun aDeviceThatCannotJoinCanBeForgottenWhileTheStoreFilesStay() {
+        val refusal = MobileException.Refused("unknown organization")
+        val device = FakeDevice().apply {
+            organization = null
+            unlocked = false
+            joinError = refusal
+        }
+        val (model, env) = model(device, personal)
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        env.finishAll()
+        model.unlock()
+        env.finishAll()
+        val failed = model.ui.route as Route.Stores
+        assertTrue(failed.join)
+        assertFalse("a device that failed to join blocks a new server: $failed", failed.canConnect)
+        model.forgetServer()
+        env.finishAll()
+        assertTrue("the device is forgotten inside the request", env.resetInsideRequest == true)
+        val stores = model.ui.route as? Route.Stores ?: throw AssertionError("the store files are gone after forgetting the server: ${model.ui.route}")
+        assertEquals(listOf("Personal"), stores.stores.map { it.label })
+        assertNull("the forgotten device's problem stays on screen", stores.deviceProblem)
+        assertFalse(stores.join)
+        assertTrue("a new server cannot be set up after forgetting the old one", stores.canConnect)
+        assertEquals("forgetting does not join again", 1, device.joins)
     }
 
     @Test

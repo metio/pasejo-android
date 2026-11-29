@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">Su questo telefono o in un cloud</string>
     <string name="action_open_existing">Apri esistente</string>
     <string name="action_new_file">Nuovo</string>
+    <string name="action_forget_server">Dimentica server</string>
+    <string name="forget_server_title">Dimenticare questo server?</string>
+    <string name="forget_server_explanation">L’app esce dal server e dimentica il suo dispositivo. Le chiavi e i file degli archivi restano, e puoi configurare di nuovo un server con «Aggiungi archivio».</string>
 </resources>

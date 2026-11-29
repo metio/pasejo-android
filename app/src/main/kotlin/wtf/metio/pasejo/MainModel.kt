@@ -130,6 +130,8 @@ sealed interface Route {
         val defaults: PasswordOptions,
         val saveProblem: String? = null,
         val generateProblem: String? = null,
+        /** Whether the value may be copied out of the form; a policy forbidding copying turns it off. */
+        val allowCopy: Boolean = true,
     ) : Route
 
     /** The recipients of a store file and the [command] that adds the store to the command line on a computer. */
@@ -472,7 +474,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             editRefused = true
         }
         draft?.let {
-            return Route.EditSecret(open, it.name, it.value, new = it.original == null, env.passwordDefaults(), saveProblem, it.generateProblem)
+            return Route.EditSecret(open, it.name, it.value, new = it.original == null, env.passwordDefaults(), saveProblem, it.generateProblem, env.managed.allowCopy)
         }
         if (recipientsOpen && editor != null) return recipientsRoute(open, editor, edits)
         val name = entry?.takeIf { it in open.secrets || it in open.otp }
@@ -1390,6 +1392,18 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
+    /**
+     * Forgets a server device whose join or restore failed, keeping the
+     * keys and the store files, so a new set-up can replace it.
+     */
+    fun forgetServer() = work({ env.forgetServer() }) { result ->
+        result.onFailure(::failed)
+        joinProblem = null
+        unenrolled = false
+        connecting = false
+        render()
+    }
+
     /** Runs the join of the device again, after one that failed while store files were listed. */
     fun retryJoin() {
         if (working) return
@@ -1590,15 +1604,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 { (enrollment, org) ->
                     when {
                         org.active -> LockStatus(env.text(R.string.locked_active, org.name), canUnlock = true)
-                        enrollment.pending -> LockStatus(env.text(R.string.locked_pending, org.name), canUnlock = false)
-                        else -> LockStatus(env.text(R.string.locked_inactive, org.name), canUnlock = false, Tone.WARNING)
+                        enrollment.pending -> LockStatus(env.text(R.string.locked_pending, org.name), canUnlock = false, approval = true)
+                        else -> LockStatus(env.text(R.string.locked_inactive, org.name), canUnlock = false, Tone.WARNING, approval = true)
                     }
                 },
                 // Without the server, unlocking opens the offline copy where
-                // the organization allows one; the core decides.
+                // the organization allows one; the core decides. Whether the
+                // device still needs an approval is unknown, so the screen
+                // keeps showing how to give one.
                 { error ->
                     val offline = error is MobileException.Network
-                    LockStatus(env.describe(error), canUnlock = offline, if (offline) Tone.WARNING else Tone.ERROR)
+                    LockStatus(env.describe(error), canUnlock = offline, if (offline) Tone.WARNING else Tone.ERROR, approval = true)
                 },
             )
             ui = ui.copy(lockStatus = if (files) status.copy(canUnlock = true) else status)

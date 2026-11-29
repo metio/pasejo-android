@@ -412,12 +412,15 @@ class FileEditingTest {
     }
 
     @Test
-    fun aPolicyForbiddingCopyKeepsANewSecretsForm() {
+    fun aPolicyForbiddingCopyKeepsANewSecretsFormButLocksItsValue() {
         val (model, env) = unlocked("mail=hunter2")
         model.openStore(model.fileView())
         model.addSecret()
+        assertTrue((model.ui.route as Route.EditSecret).allowCopy)
         env.managed = ManagedConfig(allowCopy = false)
         model.render()
-        assertTrue("a new secret holds only what was typed: ${model.ui.route}", model.ui.route is Route.EditSecret)
+        val route = model.ui.route
+        assertTrue("a new secret holds only what was typed: $route", route is Route.EditSecret)
+        assertFalse("a generated password could be copied out of the form: $route", (route as Route.EditSecret).allowCopy)
     }
 }

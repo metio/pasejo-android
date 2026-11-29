@@ -656,25 +656,36 @@ class FileSource(
     override fun save(store: String, identity: KeyAgreement?): SaveResult {
         val file = file(store)
         if (file.git != null) return saveRepository(store, identity)
-        return saveDocument(store, file.uri, documents.read(file.uri), identity)
+        val current = documents.read(file.uri)
+        return saveDocument(store, file.uri, current, identity) { changed(file.uri, current) }
     }
 
     /**
      * A store in a repository syncs with the branch [reread] fetched. A
      * store file is read once more after the merge, outside the window, and
-     * a document that changed meanwhile is not written over; one that cannot
-     * be read again is written, and the write says whether it is still there.
+     * a document that changed meanwhile is not written over.
      */
     override fun save(store: String, identity: KeyAgreement, read: Reread): SaveResult {
         val file = file(store)
         if (file.git != null) return sync(store, identity, read.bytes)
-        return saveDocument(store, file.uri, read.bytes, identity) {
-            runCatching { documents.read(file.uri) }.getOrNull()?.contentEquals(read.bytes) == false
-        }
+        return saveDocument(store, file.uri, read.bytes, identity) { changed(file.uri, read.bytes) }
     }
 
-    /** Lets the core encrypt or merge the edits of `store` over `current`, and writes what it returns unless the document `moved`. */
-    private fun saveDocument(store: String, uri: String, current: ByteArray, identity: KeyAgreement?, moved: () -> Boolean = { false }): SaveResult {
+    /**
+     * Whether the document at `uri` no longer holds `read`. One that cannot
+     * be read again counts as unchanged, and the write says whether it is
+     * still there. Documents offer no write that fails when they changed,
+     * so a change between this read and the write is still written over.
+     */
+    private fun changed(uri: String, read: ByteArray) =
+        runCatching { documents.read(uri) }.getOrNull()?.contentEquals(read) == false
+
+    /**
+     * Lets the core encrypt or merge the edits of `store` over `current`, and
+     * writes what it returns unless the document `moved` meanwhile; a moved
+     * document needs a merge, which needs the key.
+     */
+    private fun saveDocument(store: String, uri: String, current: ByteArray, identity: KeyAgreement?, moved: () -> Boolean): SaveResult {
         val outcome = core.save(store, current, identity)
         outcome.unwritten()?.let { return it }
         if (moved()) return SaveResult.NeedsIdentity
