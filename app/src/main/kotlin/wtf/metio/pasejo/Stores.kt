@@ -365,12 +365,18 @@ class FileSource(
 
     /**
      * Opens the repository of `file`, a store in a repository, and fetches
-     * its branch with the store's deploy key, trusting `hostKey`.
+     * its branch with the store's deploy key, trusting `hostKey`. The git
+     * library copies the seed before the call returns, so the seed is
+     * overwritten right after it.
      */
     private fun openRepository(file: StoreFile, hostKey: String): GitHead {
         val settings = requireNotNull(file.git)
-        val keys = SshKeys((deployKeys ?: throw DeployKeyMissingException()).seed(file.id), hostKey)
-        return connected(file.id) { git().open(file.id, settings.remote(), keys) }
+        val seed = (deployKeys ?: throw DeployKeyMissingException()).seed(file.id)
+        return try {
+            connected(file.id) { git().open(file.id, settings.remote(), SshKeys(seed, hostKey)) }
+        } finally {
+            seed.fill(0)
+        }
     }
 
     private fun git(): GitStoresInterface = requireNotNull(git) { "no git repositories" }

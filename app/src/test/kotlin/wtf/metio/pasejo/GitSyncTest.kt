@@ -258,4 +258,30 @@ class GitSyncTest {
         platform.vault.files.open(unusedIdentity)
         assertTrue(platform.vault.files.failed().single().error is GitException.AuthenticationFailed)
     }
+
+    /** Every seed handed to the git library is overwritten once used, as [DeployKeys.seed] asks of its caller. */
+    @Test
+    fun seedsHandedToTheGitLibraryAreOverwritten() {
+        val url = "git@example.org:me/team.git"
+        val handed = mutableListOf<ByteArray>()
+        val seeds = FakeDeployKeys()
+        val recording = object : DeployKeys by seeds {
+            override fun seed(store: String) = seeds.seed(store).also { handed += it }
+        }
+        val git = FakeGitStores()
+        val host = FakeGitHost("mail=pw")
+        git.hosts[url] = host
+        host.authorize(seeds.create("git-1"))
+        val list = FakeStoreFileList(
+            StoreFile("git-1", "", "Team", "team.age", GitSettings(url, "main", "team.age", "ssh-ed25519 AAAAdeploy", HOST_KEY, 500L)),
+        )
+        val files = FileSource(FakeFileStores(), list, FakeDocuments(), git, recording)
+        files.open(unusedIdentity)
+        assertEquals(listOf("git-1"), files.stores().map { it.id })
+        files.reopen("git-1", unusedIdentity)
+        files.lock()
+        files.syncInBackground()
+        assertEquals("unlock, reopen and background push", 3, handed.size)
+        assertTrue("a seed stays in memory", handed.all { seed -> seed.all { it == 0.toByte() } })
+    }
 }
