@@ -130,4 +130,24 @@ class WindowOrderTest {
         assertTrue(platform.vault.files.failed().single().error is NotFetchedException)
         assertEquals("text ${R.string.error_not_fetched} []", platform.describe(platform.vault.files.failed().single().error))
     }
+
+    /**
+     * A save whose branch moved on asks for the key and saves again: the
+     * branch is fetched before the authentication and pushed after the
+     * merge.
+     */
+    @Test
+    fun aSaveThatNeedsTheKeyForItsMergeFetchesBeforeTheAuthentication() {
+        val (model, env, host) = unlocked("mail=pw")
+        host.bytes = "mail=pw;bank=laptop;"
+        val view = env.vault.stores().single()
+        model.openStore(view)
+        model.openEntry("mail")
+        model.removeSecret(view, "mail")
+        env.finishAll()
+        assertNoGitCallWhileDecrypting(env.events)
+        assertEquals(listOf("git.pull:git-1", "authenticate", "push:git-1"), env.events.network())
+        assertFalse(env.vault.files.edited("git-1"))
+        assertTrue(model.ui.route is Route.Entries)
+    }
 }
