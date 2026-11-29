@@ -280,4 +280,5 @@
     <string name="invalid_only_totp">Su questo telefono si possono mostrare solo codici basati sul tempo.</string>
     <string name="invalid_store_no_keys">Questo archivio non ha ancora chiavi.</string>
     <string name="invalid_store_not_shared">Le chiavi di questo archivio non sono ancora state condivise con questo dispositivo.</string>
+    <string name="error_nothing_opened">Non c’è ancora nessun archivio da aprire. Aggiungi un file di archivio o completa la configurazione del server.</string>
 </resources>

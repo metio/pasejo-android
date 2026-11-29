@@ -280,4 +280,5 @@
     <string name="invalid_only_totp">Seuls les codes basés sur le temps peuvent être affichés sur ce téléphone.</string>
     <string name="invalid_store_no_keys">Ce coffre n’a pas encore de clés.</string>
     <string name="invalid_store_not_shared">Les clés de ce coffre n’ont pas encore été partagées avec cet appareil.</string>
+    <string name="error_nothing_opened">Il n’y a encore aucun coffre à ouvrir. Ajoutez un fichier de coffre ou terminez la configuration du serveur.</string>
 </resources>

@@ -19,6 +19,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.NotSignedIn -> R.string.error_not_signed_in to emptyList()
     is MobileException.Locked -> R.string.error_locked to emptyList()
     is NotFetchedException -> R.string.error_not_fetched to emptyList()
+    is NothingOpenedException -> R.string.error_nothing_opened to emptyList()
     is MobileException.NotFound -> R.string.error_not_found to emptyList()
     is MobileException.NotARecipient -> R.string.error_not_a_recipient to emptyList()
     is MobileException.Key -> R.string.error_key to listOf(error.reason)
