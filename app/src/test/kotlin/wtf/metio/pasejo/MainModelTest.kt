@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.MobileException
 
 class MainModelTest {
@@ -696,6 +697,77 @@ class MainModelTest {
         env.finishAll()
         assertEquals(2, device.joins)
         assertTrue("the open files lock, so one unlock opens them and the device: ${model.ui.route}", model.ui.route is Route.Locked)
+    }
+
+    @Test
+    fun aJoinThatFailsWithoutNetworkWhileStoreFilesAreListedOffersTheJoinAgain() {
+        val device = FakeDevice().apply {
+            organization = null
+            enrollment = null
+            unlocked = false
+            joinError = MobileException.Network("unreachable")
+        }
+        val (model, env) = model(device, personal)
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        env.finishAll()
+        assertEquals(1, device.joins)
+        val route = model.ui.route
+        assertTrue("a failed join is named beside the store files with a way to join again: $route", route is Route.FilesLocked && route.join)
+    }
+
+    @Test
+    fun retryingAJoinThatFailedWithoutStoreFilesJoinsAgain() {
+        val device = FakeDevice().apply {
+            organization = null
+            enrollment = null
+            unlocked = false
+            joinError = MobileException.Network("unreachable")
+        }
+        val (model, env) = model(device)
+        model.render()
+        env.finishAll()
+        assertTrue(model.ui.route is Route.Failed)
+        device.joinError = null
+        // The Failed screen's Retry is render.
+        model.render()
+        env.finishAll()
+        assertEquals("Retry runs the join again, so the device enrolls: ${model.ui.route}", 2, device.joins)
+    }
+
+    @Test
+    fun aDeviceTheServerKnowsNoEnrollmentOfJoinsAgainInPlaceOfAwaitingApproval() {
+        val device = FakeDevice().apply {
+            enrollment = null
+            unlocked = false
+        }
+        val (model, env) = model(device)
+        model.render()
+        env.finishAll()
+        assertEquals("no admin can approve a device the server does not know, so it joins: ${model.ui.route}", 1, device.joins)
+        assertEquals(Enrollment(pending = true, active = false), device.enrollment)
+        assertTrue("the enrolled device awaits its approval: ${model.ui.route}", model.ui.route is Route.Locked)
+    }
+
+    @Test
+    fun aDeviceTheServerKnowsNoEnrollmentOfOffersTheJoinBesideTheStoreFilesWhenItFails() {
+        val device = FakeDevice().apply {
+            enrollment = null
+            unlocked = false
+            joinError = MobileException.Network("unreachable")
+        }
+        val (model, env) = model(device, personal)
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        env.finishAll()
+        val route = model.ui.route
+        assertTrue("the approval screen of a device the server does not know stays: $route", route is Route.FilesLocked && route.join)
+        model.render()
+        env.finishAll()
+        assertTrue("a redraw keeps the approval screen away: ${model.ui.route}", model.ui.route is Route.FilesLocked)
+        assertEquals("a redraw does not join again", 1, device.joins)
     }
 
     @Test
