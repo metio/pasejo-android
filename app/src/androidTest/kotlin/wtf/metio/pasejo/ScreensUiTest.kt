@@ -3,12 +3,8 @@
 
 package wtf.metio.pasejo
 
-import org.junit.Assert.assertTrue
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.isHeading
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -17,30 +13,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -145,7 +147,7 @@ class ScreensUiTest {
     /** Opens the add-store sheet once per place and picks it; each choice closes the sheet. */
     private fun chooseEachPlace() {
         for (place in listOf("add-store-server", "add-store-repository", "add-store-open-file", "add-store-create-file")) {
-            compose.onNodeWithText(text(R.string.action_add_store)).performClick()
+            compose.onNode(hasTestTag("add-store") and (hasText(text(R.string.action_add_store)) or hasContentDescription(text(R.string.action_add_store)))).performClick()
             compose.onNode(isHeading() and hasText(text(R.string.add_store_title))).assertIsDisplayed()
             compose.onNodeWithTag(place).performClick()
             compose.onNodeWithText(text(R.string.add_store_title)).assertDoesNotExist()
@@ -177,7 +179,7 @@ class ScreensUiTest {
                 )
             }
         }
-        compose.onNodeWithText(text(R.string.action_add_store)).performClick()
+        compose.onNode(hasTestTag("add-store") and (hasText(text(R.string.action_add_store)) or hasContentDescription(text(R.string.action_add_store)))).performClick()
         compose.onNodeWithTag("add-store-repository").assertIsDisplayed()
         compose.onNodeWithTag("add-store-server").assertDoesNotExist()
         compose.onNodeWithText(text(R.string.add_store_server)).assertDoesNotExist()
