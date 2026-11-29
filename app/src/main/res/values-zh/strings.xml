@@ -267,4 +267,17 @@
     <string name="error_not_fetched">此存储库是在打开存储库期间添加的。锁定后再解锁即可打开。</string>
     <string name="error_deploy_key_missing">此存储库的部署密钥已不在这部手机上。请移除该存储库后重新添加。</string>
     <string name="error_unexpected">发生了意外错误。请重试。</string>
+    <string name="invalid_server_url">服务器地址不是 URL。</string>
+    <string name="invalid_server_https">服务器地址必须以 https:// 开头。</string>
+    <string name="invalid_server_path">服务器地址只能指定服务器，不能包含路径或查询。</string>
+    <string name="invalid_organization">组织不是有效的标识符。请检查是否有拼写错误。</string>
+    <string name="invalid_genesis">组织指纹无效。请检查是否有拼写错误。</string>
+    <string name="invalid_other_organization">此设备已属于另一个组织。</string>
+    <string name="invalid_not_joined">此设备尚未加入任何组织。</string>
+    <string name="invalid_not_approved">组织尚未批准此设备。</string>
+    <string name="invalid_no_sign_in">没有正在进行的登录。请重新开始登录。</string>
+    <string name="invalid_device_state">无法读取已保存的设备。</string>
+    <string name="invalid_only_totp">此手机只能显示基于时间的代码。</string>
+    <string name="invalid_store_no_keys">此存储库还没有密钥。</string>
+    <string name="invalid_store_not_shared">此存储库的密钥尚未与此设备共享。</string>
 </resources>

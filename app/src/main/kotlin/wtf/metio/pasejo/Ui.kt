@@ -13,7 +13,6 @@ import android.os.PersistableBundle
 import android.util.Log
 import android.view.View
 import android.view.WindowManager
-import wtf.metio.pasejo.core.MobileException
 
 /**
  * Keeps secrets off screenshots, recents and screen sharing, and keeps
@@ -25,32 +24,11 @@ fun Activity.secure() {
     setRecentsScreenshotEnabled(false)
 }
 
-/** A message for an error, without the internals of unexpected ones. */
-fun Activity.describe(error: Throwable): String = when (error) {
-    is MobileException.Network -> getString(R.string.error_network, error.reason)
-    is MobileException.Refused -> getString(R.string.error_refused, error.reason)
-    is MobileException.Verification -> getString(R.string.error_verification, error.reason)
-    is MobileException.NotSignedIn -> getString(R.string.error_not_signed_in)
-    is MobileException.Locked -> getString(R.string.error_locked)
-    is NotFetchedException -> getString(R.string.error_not_fetched)
-    is MobileException.NotFound -> getString(R.string.error_not_found)
-    is MobileException.NotARecipient -> getString(R.string.error_not_a_recipient)
-    is MobileException.Key -> getString(R.string.error_key, error.reason)
-    is MobileException.File -> getString(refusalText(error.refusal))
-    is MobileException.Password -> getString(passwordRefusalText(error.refusal))
-    is MobileException.Invalid -> error.reason
-    is InsecureKeyStoreException -> getString(R.string.error_insecure_key_store)
-    is NoScreenLockException -> getString(R.string.error_no_screen_lock)
-    is DocumentNotDeletedException -> getString(R.string.error_delete_refused)
-    is DeployKeyMissingException -> getString(R.string.error_deploy_key_missing)
-    is wtf.metio.pasejo.git.GitException -> gitErrorText(error).let { (text, args) -> getString(text, *args.toTypedArray()) }
-    is android.content.ActivityNotFoundException -> getString(R.string.error_no_browser)
-    else -> {
-        // An exception's own text is English, may name file paths, and
-        // means nothing to the person, so it goes to the log only.
-        Log.w("pasejo", "unexpected error", error)
-        getString(R.string.error_unexpected)
-    }
+/** A message for an error, without the internals of unexpected ones; see [errorText]. */
+fun Activity.describe(error: Throwable): String {
+    val (text, args) = errorText(error)
+    if (text == R.string.error_unexpected) Log.w("pasejo", "unexpected error", error)
+    return getString(text, *args.toTypedArray())
 }
 
 /**

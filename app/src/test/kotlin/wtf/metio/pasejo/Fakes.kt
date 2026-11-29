@@ -622,16 +622,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         saves++
     }
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
-    override fun describe(error: Throwable) = when (error) {
-        // Mirrors Activity.describe, which words the core's refusals through refusalText and passwordRefusalText.
-        is MobileException.File -> text(refusalText(error.refusal))
-        is MobileException.Password -> text(passwordRefusalText(error.refusal))
-        // Mirrors Activity.describe, which words git errors through gitErrorText.
-        is GitException -> gitErrorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
-        is NotFetchedException -> text(R.string.error_not_fetched)
-        is DeployKeyMissingException -> text(R.string.error_deploy_key_missing)
-        else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
-    }
+    override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
         events += "authenticate"
         authentications++

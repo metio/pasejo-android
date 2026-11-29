@@ -267,4 +267,17 @@
     <string name="error_not_fetched">このストアはストアを開いている間に追加されました。ロックしてからロックを解除すると開きます。</string>
     <string name="error_deploy_key_missing">このストアのデプロイキーがこのスマートフォンにありません。ストアを削除してから、もう一度追加してください。</string>
     <string name="error_unexpected">予期しないエラーが発生しました。もう一度お試しください。</string>
+    <string name="invalid_server_url">サーバーのアドレスが URL ではありません。</string>
+    <string name="invalid_server_https">サーバーのアドレスは https:// で始まる必要があります。</string>
+    <string name="invalid_server_path">サーバーのアドレスにはパスやクエリを含めず、サーバーだけを指定してください。</string>
+    <string name="invalid_organization">組織が有効な識別子ではありません。入力ミスがないか確認してください。</string>
+    <string name="invalid_genesis">組織のフィンガープリントが無効です。入力ミスがないか確認してください。</string>
+    <string name="invalid_other_organization">このデバイスはすでに別の組織に属しています。</string>
+    <string name="invalid_not_joined">このデバイスはまだ組織に参加していません。</string>
+    <string name="invalid_not_approved">組織はまだこのデバイスを承認していません。</string>
+    <string name="invalid_no_sign_in">進行中のサインインはありません。もう一度サインインを開始してください。</string>
+    <string name="invalid_device_state">保存されたデバイスを読み込めません。</string>
+    <string name="invalid_only_totp">このスマートフォンでは時間ベースのコードのみ表示できます。</string>
+    <string name="invalid_store_no_keys">このストアにはまだ鍵がありません。</string>
+    <string name="invalid_store_not_shared">このストアの鍵はまだこのデバイスと共有されていません。</string>
 </resources>

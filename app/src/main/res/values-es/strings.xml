@@ -267,4 +267,17 @@
     <string name="error_not_fetched">Este almacén se añadió mientras se abrían los almacenes. Bloquea y desbloquea para abrirlo.</string>
     <string name="error_deploy_key_missing">La clave de despliegue de este almacén ya no está en este teléfono. Quita el almacén y vuelve a añadirlo.</string>
     <string name="error_unexpected">Algo inesperado ha fallado. Inténtalo de nuevo.</string>
+    <string name="invalid_server_url">La dirección del servidor no es una URL.</string>
+    <string name="invalid_server_https">La dirección del servidor debe empezar por https://.</string>
+    <string name="invalid_server_path">La dirección del servidor solo debe indicar el servidor, sin ruta ni consulta.</string>
+    <string name="invalid_organization">La organización no es un identificador válido. Comprueba si tiene erratas.</string>
+    <string name="invalid_genesis">La huella de la organización no es válida. Comprueba si tiene erratas.</string>
+    <string name="invalid_other_organization">Este dispositivo ya pertenece a otra organización.</string>
+    <string name="invalid_not_joined">Este dispositivo aún no se ha unido a ninguna organización.</string>
+    <string name="invalid_not_approved">La organización aún no ha aprobado este dispositivo.</string>
+    <string name="invalid_no_sign_in">No hay ningún inicio de sesión en curso. Vuelve a iniciar sesión.</string>
+    <string name="invalid_device_state">No se puede leer el dispositivo guardado.</string>
+    <string name="invalid_only_totp">En este teléfono solo se pueden mostrar códigos basados en el tiempo.</string>
+    <string name="invalid_store_no_keys">Este almacén aún no tiene claves.</string>
+    <string name="invalid_store_not_shared">Las claves de este almacén aún no se han compartido con este dispositivo.</string>
 </resources>

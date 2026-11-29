@@ -127,7 +127,7 @@ class RecipientsTest {
         model.addRecipient()
         model.saveRecipient("Laptop", "age1laptop")
         env.finishAll()
-        assertEquals("text ${R.string.save_failed} [error revoked]", model.route().saveProblem)
+        assertEquals("text ${R.string.save_failed} [text ${R.string.error_unexpected} []]", model.route().saveProblem)
         assertEquals(phone, env.documents[personal.uri])
         assertTrue(env.core.edited("file-1"))
         env.docs.writeError = null

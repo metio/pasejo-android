@@ -46,7 +46,7 @@ class FileEditingTest {
         return view
     }
 
-    private fun failedText(error: String) = "text ${R.string.save_failed} [error $error]"
+    private val failedText = "text ${R.string.save_failed} [text ${R.string.error_unexpected} []]"
 
     @Test
     fun anEditedValueIsWrittenAndCommitted() {
@@ -206,7 +206,7 @@ class FileEditingTest {
         model.saveSecret("mail", "new")
         env.finishAll()
         val form = model.ui.route as Route.EditSecret
-        assertEquals(failedText("revoked"), form.saveProblem)
+        assertEquals(failedText, form.saveProblem)
         assertEquals("new", form.value)
         assertEquals("mail=old", env.documents[personal.uri])
         model.back()
@@ -264,7 +264,7 @@ class FileEditingTest {
         val view = model.openFileEntry("bank")
         model.nextHotp(view, "bank")
         env.finishAll()
-        assertEquals(failedText("gone"), model.entry().saveProblem)
+        assertEquals(failedText, model.entry().saveProblem)
         env.docs.writeError = null
         model.retrySave(view)
         env.finishAll()
@@ -320,7 +320,7 @@ class FileEditingTest {
         model.removeFile(model.fileRow(), delete = true)
         env.finishAll()
         val route = model.ui.route as Route.Stores
-        assertEquals("error DocumentNotDeletedException", route.problem)
+        assertEquals("text ${R.string.error_delete_refused} []", route.problem)
         assertEquals(listOf("Personal"), route.stores.map { it.label })
         assertEquals(listOf(personal), env.fileList.files)
         assertEquals(emptyList<String>(), env.docs.released)
