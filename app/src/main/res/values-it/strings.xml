@@ -267,4 +267,17 @@
     <string name="error_not_fetched">Questo archivio è stato aggiunto mentre gli archivi si aprivano. Blocca e sblocca per aprirlo.</string>
     <string name="error_deploy_key_missing">La chiave di deploy di questo archivio non è più su questo telefono. Rimuovi l’archivio e aggiungilo di nuovo.</string>
     <string name="error_unexpected">Si è verificato un errore imprevisto. Riprova.</string>
+    <string name="invalid_server_url">L’indirizzo del server non è un URL.</string>
+    <string name="invalid_server_https">L’indirizzo del server deve iniziare con https://.</string>
+    <string name="invalid_server_path">L’indirizzo del server deve indicare solo il server, senza percorso né query.</string>
+    <string name="invalid_organization">L’organizzazione non è un identificatore valido. Controlla che non ci siano errori di battitura.</string>
+    <string name="invalid_genesis">L’impronta dell’organizzazione non è valida. Controlla che non ci siano errori di battitura.</string>
+    <string name="invalid_other_organization">Questo dispositivo appartiene già a un’altra organizzazione.</string>
+    <string name="invalid_not_joined">Questo dispositivo non è ancora entrato in un’organizzazione.</string>
+    <string name="invalid_not_approved">L’organizzazione non ha ancora approvato questo dispositivo.</string>
+    <string name="invalid_no_sign_in">Nessun accesso in corso. Avvia di nuovo l’accesso.</string>
+    <string name="invalid_device_state">Il dispositivo salvato non può essere letto.</string>
+    <string name="invalid_only_totp">Su questo telefono si possono mostrare solo codici basati sul tempo.</string>
+    <string name="invalid_store_no_keys">Questo archivio non ha ancora chiavi.</string>
+    <string name="invalid_store_not_shared">Le chiavi di questo archivio non sono ancora state condivise con questo dispositivo.</string>
 </resources>

@@ -267,4 +267,17 @@
     <string name="error_not_fetched">Dieser Speicher wurde hinzugefügt, während die Speicher geöffnet wurden. Sperre und entsperre, um ihn zu öffnen.</string>
     <string name="error_deploy_key_missing">Der Deploy-Key dieses Speichers fehlt auf diesem Telefon. Entferne den Speicher und füge ihn erneut hinzu.</string>
     <string name="error_unexpected">Etwas Unerwartetes ist schiefgegangen. Versuche es erneut.</string>
+    <string name="invalid_server_url">Die Serveradresse ist keine URL.</string>
+    <string name="invalid_server_https">Die Serveradresse muss mit https:// beginnen.</string>
+    <string name="invalid_server_path">Die Serveradresse darf nur den Server nennen, ohne Pfad oder Abfrage.</string>
+    <string name="invalid_organization">Die Organisation ist keine gültige Kennung. Prüfe sie auf Tippfehler.</string>
+    <string name="invalid_genesis">Der Fingerabdruck der Organisation ist ungültig. Prüfe ihn auf Tippfehler.</string>
+    <string name="invalid_other_organization">Dieses Gerät gehört bereits zu einer anderen Organisation.</string>
+    <string name="invalid_not_joined">Dieses Gerät ist noch keiner Organisation beigetreten.</string>
+    <string name="invalid_not_approved">Die Organisation hat dieses Gerät noch nicht freigegeben.</string>
+    <string name="invalid_no_sign_in">Es läuft keine Anmeldung. Starte die Anmeldung erneut.</string>
+    <string name="invalid_device_state">Das gespeicherte Gerät kann nicht gelesen werden.</string>
+    <string name="invalid_only_totp">Auf diesem Telefon können nur zeitbasierte Codes angezeigt werden.</string>
+    <string name="invalid_store_no_keys">Dieser Speicher hat noch keine Schlüssel.</string>
+    <string name="invalid_store_not_shared">Die Schlüssel dieses Speichers wurden noch nicht mit diesem Gerät geteilt.</string>
 </resources>

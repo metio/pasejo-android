@@ -84,7 +84,7 @@ class FillModelTest {
         env.authentication = Result.failure(SecurityException("cancelled"))
         model.start()
         env.finishAll()
-        assertEquals("error cancelled", model.ui.text)
+        assertEquals("text ${R.string.error_unexpected} []", model.ui.text)
         assertEquals(emptyList<Any>(), env.fake.queries)
     }
 
@@ -133,7 +133,7 @@ class FillModelTest {
         env.periodOpen = false
         model.choose(match("mail"))
         env.finishAll()
-        assertEquals("error Locked", model.ui.text)
+        assertEquals("text ${R.string.error_locked} []", model.ui.text)
         assertEquals(emptyList<String>(), env.fake.fills)
     }
 

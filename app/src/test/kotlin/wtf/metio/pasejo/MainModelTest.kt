@@ -150,7 +150,7 @@ class MainModelTest {
         env.finishAll()
         model.unlock()
         env.finishAll()
-        assertEquals(Route.Failed("error cancelled"), model.ui.route)
+        assertEquals(Route.Failed("text ${R.string.error_unexpected} []"), model.ui.route)
     }
 
     @Test
@@ -192,7 +192,7 @@ class MainModelTest {
         model.create(SetupValues("https://pasejo.example", "acme", "genesis", ""))
         env.finishAll()
         assertEquals(null, env.device)
-        assertEquals(Route.Failed("error offline"), model.ui.route)
+        assertEquals(Route.Failed("text ${R.string.error_unexpected} []"), model.ui.route)
     }
 
     @Test
@@ -296,7 +296,7 @@ class MainModelTest {
         model.render()
         model.signIn()
         env.finishAll()
-        assertEquals(Route.Failed("error no browser"), model.ui.route)
+        assertEquals(Route.Failed("text ${R.string.error_unexpected} []"), model.ui.route)
     }
 
     @Test
@@ -435,7 +435,7 @@ class MainModelTest {
         assertEquals(listOf("Work", "Personal"), rows.map { it.label })
         assertEquals(null, rows[0].problem)
         assertEquals(null, rows[1].view)
-        assertEquals("error content://personal", rows[1].problem)
+        assertEquals("text ${R.string.error_unexpected} []", rows[1].problem)
     }
 
     @Test
@@ -450,7 +450,7 @@ class MainModelTest {
         model.unlock()
         env.finishAll()
         val route = model.ui.route as Route.Stores
-        assertEquals("error reason=removed", route.deviceProblem)
+        assertEquals("text ${R.string.error_refused} [removed]", route.deviceProblem)
         assertEquals(listOf("Personal"), route.stores.map { it.label })
     }
 

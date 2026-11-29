@@ -87,7 +87,7 @@ class StoreCreationTest {
         assertEquals(emptyList<StoreFile>(), env.fileList.files)
         assertEquals(listOf(created), env.docs.deleted)
         assertEquals(listOf(created), env.docs.released)
-        assertEquals(Route.CreateFile("Personal", "error revoked"), model.ui.route)
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.error_unexpected} []"), model.ui.route)
         model.back()
         assertEquals(Route.Welcome, model.ui.route)
     }
@@ -130,7 +130,7 @@ class StoreCreationTest {
         assertEquals(emptyList<String>(), env.docs.writes)
         assertEquals(listOf(created), env.docs.deleted)
         assertFalse(env.periodOpen)
-        assertEquals(Route.CreateFile("Personal", "error cancelled"), model.ui.route)
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.error_unexpected} []"), model.ui.route)
     }
 
     @Test
@@ -150,7 +150,7 @@ class StoreCreationTest {
         val (model, env) = model()
         env.keysError = NoScreenLockException()
         model.named(env)
-        assertEquals(Route.CreateFile("Personal", "error the phone has no secure lock screen"), model.ui.route)
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.error_no_screen_lock} []"), model.ui.route)
         assertEquals(emptyList<String>(), env.documentRequests)
     }
 

@@ -267,4 +267,17 @@
     <string name="error_not_fetched">저장소를 여는 동안 이 저장소가 추가되었습니다. 잠갔다가 잠금 해제하면 열립니다.</string>
     <string name="error_deploy_key_missing">이 저장소의 배포 키가 이 휴대전화에 없습니다. 저장소를 제거한 후 다시 추가하세요.</string>
     <string name="error_unexpected">예기치 않은 오류가 발생했습니다. 다시 시도하세요.</string>
+    <string name="invalid_server_url">서버 주소가 URL이 아닙니다.</string>
+    <string name="invalid_server_https">서버 주소는 https://로 시작해야 합니다.</string>
+    <string name="invalid_server_path">서버 주소에는 경로나 쿼리 없이 서버만 지정해야 합니다.</string>
+    <string name="invalid_organization">조직이 올바른 식별자가 아닙니다. 오타가 있는지 확인하세요.</string>
+    <string name="invalid_genesis">조직 지문이 올바르지 않습니다. 오타가 있는지 확인하세요.</string>
+    <string name="invalid_other_organization">이 기기는 이미 다른 조직에 속해 있습니다.</string>
+    <string name="invalid_not_joined">이 기기는 아직 조직에 가입하지 않았습니다.</string>
+    <string name="invalid_not_approved">조직에서 아직 이 기기를 승인하지 않았습니다.</string>
+    <string name="invalid_no_sign_in">진행 중인 로그인이 없습니다. 로그인을 다시 시작하세요.</string>
+    <string name="invalid_device_state">저장된 기기를 읽을 수 없습니다.</string>
+    <string name="invalid_only_totp">이 휴대전화에서는 시간 기반 코드만 표시할 수 있습니다.</string>
+    <string name="invalid_store_no_keys">이 저장소에는 아직 키가 없습니다.</string>
+    <string name="invalid_store_not_shared">이 저장소의 키가 아직 이 기기와 공유되지 않았습니다.</string>
 </resources>
