@@ -10,6 +10,7 @@ import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.MobileException
 
 class FillModelTest {
     private class FakeFillEnvironment(device: DeviceInterface?, override val browser: Boolean, vararg files: StoreFile) :
@@ -270,5 +271,22 @@ class FillModelTest {
         env.finishAll()
         assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
         assertEquals("text ${R.string.stores_device_problem} [text ${R.string.error_unexpected} []]", model.ui.notice)
+    }
+
+    @Test
+    fun theFillScreenNamesAServerThatFailedToOpenBesideTheFilesMatches() {
+        val error = MobileException.Verification("the index rolled back")
+        val device = FakeDevice().apply {
+            unlocked = false
+            unlockError = error
+        }
+        val (model, env) = model(device, files = arrayOf(personal))
+        env.periodOpen = false
+        env.documents[personal.uri] = "bank=s3cret"
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
+        assertEquals(env.text(R.string.stores_device_problem, env.describe(error)), model.ui.notice)
     }
 }

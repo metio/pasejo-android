@@ -536,7 +536,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = (if (signIn) MobileException.NotSignedIn() else restoreError ?: vault.deviceError)?.let(env::describe),
+            deviceProblem = env.deviceProblem(),
             offerAutofill = env.autofillMissing(),
             unlockChoices = env.managed.unlockChoices(),
             unlockSeconds = env.unlockSeconds(),

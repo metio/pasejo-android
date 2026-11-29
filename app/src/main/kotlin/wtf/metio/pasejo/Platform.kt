@@ -127,6 +127,18 @@ fun <T> Platform.persisting(work: () -> T): T {
 }
 
 /**
+ * Why the server's stores are missing from the open ones, in words: a
+ * session that ended, a saved device that could not be restored, or a
+ * device whose unlock failed while store files opened. Reads the device,
+ * so it runs inside a request or while none runs.
+ */
+fun Platform.deviceProblem(): String? {
+    val device = device
+    val error = if (device != null && !device.signedIn()) MobileException.NotSignedIn() else restoreError ?: vault.deviceError
+    return error?.let(::describe)
+}
+
+/**
  * Runs `fetch` as one request, which reaches git hosts with keys that need
  * no authentication, then authenticates and runs `work` with what it read
  * as another, so a slow host never spends a hardware key's short window.
