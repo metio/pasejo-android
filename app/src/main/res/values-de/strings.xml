@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">Dieser Code erscheint, sobald der weitergezählte Zähler gespeichert ist. Die Speicherung wartet noch; frage erneut, wenn sie geschrieben ist.</string>
     <string name="refusal_hotp_not_advanced">Ein anderes Gerät hat diesen Zähler weiter gezählt, daher wird dieser Code nicht angezeigt. Fordere den nächsten Code an.</string>
     <string name="stores_add_heading">Speicher hinzufügen</string>
+    <string name="action_generate">Erzeugen</string>
+    <string name="generate_title">Passwort erzeugen</string>
+    <string name="generate_explanation">Das Erzeugen ersetzt die erste Zeile, das Passwort, und behält alle anderen Zeilen.</string>
+    <string name="generate_length">Länge: %1$d</string>
+    <string name="generate_numbers">Ziffern</string>
+    <string name="generate_lowercase">Kleinbuchstaben</string>
+    <string name="generate_uppercase">Großbuchstaben</string>
+    <string name="generate_symbols">Sonderzeichen</string>
+    <string name="generate_spaces">Leerzeichen</string>
+    <string name="generate_exclude_similar">Verwechselbare Zeichen wie l, 1, O und 0 weglassen</string>
+    <string name="password_length_zero">Das Passwort braucht mindestens ein Zeichen.</string>
+    <string name="password_length_too_short">Das Passwort ist zu kurz, um jede gewählte Zeichenart zu enthalten.</string>
+    <string name="password_no_character_kinds">Wähle mindestens eine Zeichenart.</string>
+    <string name="password_refused">Mit dieser Auswahl lässt sich kein Passwort erzeugen.</string>
+    <string name="this_phone_title">Dieses Telefon</string>
+    <string name="this_phone_explanation">Eine Speicherdatei öffnet sich auf diesem Telefon, sobald sie an den Empfänger dieses Telefons verschlüsselt ist. Die pasejo-Kommandozeile fügt das Telefon auf deinem Computer zu einem Speicher hinzu.</string>
+    <string name="this_phone_name">Name unter den Empfängern eines Speichers</string>
+    <string name="this_phone_no_keys">Dieses Telefon hat noch keine Schlüssel. pasejo erzeugt sie, wenn du eine Speicherdatei hinzufügst oder erstellst oder dich mit einem Server verbindest.</string>
+    <string name="this_phone_reading">Die Schlüssel dieses Telefons werden gelesen…</string>
+    <string name="recipients_computer">Auf einem Computer</string>
 </resources>

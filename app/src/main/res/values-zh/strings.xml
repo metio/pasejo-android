@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">计数器前进后的值保存后才会显示此验证码。保存正在等待；写入后请再次请求。</string>
     <string name="refusal_hotp_not_advanced">另一台设备已将此计数器推进得更远，因此不显示此验证码。请请求下一个验证码。</string>
     <string name="stores_add_heading">添加存储库</string>
+    <string name="action_generate">生成</string>
+    <string name="generate_title">生成密码</string>
+    <string name="generate_explanation">生成会替换第一行（即密码），其余各行保持不变。</string>
+    <string name="generate_length">长度：%1$d</string>
+    <string name="generate_numbers">数字</string>
+    <string name="generate_lowercase">小写字母</string>
+    <string name="generate_uppercase">大写字母</string>
+    <string name="generate_symbols">符号</string>
+    <string name="generate_spaces">空格</string>
+    <string name="generate_exclude_similar">排除容易混淆的字符，例如 l、1、O 和 0</string>
+    <string name="password_length_zero">密码至少需要一个字符。</string>
+    <string name="password_length_too_short">密码太短，无法包含所选的每种字符。</string>
+    <string name="password_no_character_kinds">请至少选择一种字符。</string>
+    <string name="password_refused">按这些选项无法生成密码。</string>
+    <string name="this_phone_title">这部手机</string>
+    <string name="this_phone_explanation">存储库文件为这部手机的接收者加密后，即可在这部手机上打开。在电脑上，pasejo 命令行会把这部手机添加到存储库。</string>
+    <string name="this_phone_name">在存储库接收者中的名称</string>
+    <string name="this_phone_no_keys">这部手机还没有密钥。添加或新建存储库文件或连接到服务器时，pasejo 会创建密钥。</string>
+    <string name="this_phone_reading">正在读取这部手机的密钥…</string>
+    <string name="recipients_computer">在电脑上</string>
 </resources>

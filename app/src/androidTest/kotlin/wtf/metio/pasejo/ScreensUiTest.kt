@@ -21,6 +21,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -41,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.StoreView
 
 @RunWith(AndroidJUnit4::class)
@@ -52,6 +55,17 @@ class ScreensUiTest {
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
 
     private val store = StoreView(id = "s", label = "Team", secrets = listOf("mail", "bank"), otp = listOf("bank", "github"))
+
+    private val defaults = PasswordOptions(
+        length = 25u,
+        numbers = true,
+        lowercaseLetters = true,
+        uppercaseLetters = true,
+        symbols = false,
+        spaces = false,
+        excludeSimilarCharacters = true,
+        strict = true,
+    )
 
     @Test
     fun continuingNeedsTheServerTheOrganizationAndItsFingerprint() {
@@ -321,7 +335,7 @@ class ScreensUiTest {
     fun aNewSecretNeedsANameAndHandsOnWhatWasTyped() {
         var saved: Pair<String, String>? = null
         compose.setContent {
-            PasejoTheme { EditSecretScreen("", "", new = true, saveProblem = null, onSave = { name, value -> saved = name to value }, onBack = {}) }
+            PasejoTheme { EditSecretScreen("", "", new = true, defaults, saveProblem = null, onSave = { name, value -> saved = name to value }, onBack = {}) }
         }
         val save = compose.onNodeWithText(text(R.string.action_save))
         save.assertIsNotEnabled()
@@ -334,7 +348,7 @@ class ScreensUiTest {
     @Test
     fun anExistingSecretKeepsItsNameAndShowsWhyTheSaveFailed() {
         compose.setContent {
-            PasejoTheme { EditSecretScreen("mail", "old", new = false, saveProblem = "not saved", onSave = { _, _ -> }, onBack = {}) }
+            PasejoTheme { EditSecretScreen("mail", "old", new = false, defaults, saveProblem = "not saved", onSave = { _, _ -> }, onBack = {}) }
         }
         compose.onNodeWithTag("edit-name").assertDoesNotExist()
         compose.onNodeWithText("not saved").assertIsDisplayed()
@@ -491,7 +505,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 RecipientsScreen(
-                    "Personal", listOf(phone, laptop), Edits.Allowed, saveProblem = null, hint = null,
+                    "Personal", listOf(phone, laptop), Edits.Allowed, saveProblem = null, command = storeAddCommand("Personal.age", "Personal"),
                     onCopy = { copied += it }, onAdd = {}, onRemove = { removed += it.name }, onRetry = {}, onBack = {},
                 )
             }
@@ -509,19 +523,20 @@ class ScreensUiTest {
     }
 
     @Test
-    fun aCreatedStoreShowsTheCommandForTheComputer() {
+    fun aStoreFileShowsTheCommandForTheComputer() {
         val copied = mutableListOf<String>()
         val command = storeAddCommand("Personal.age", "Personal")
         compose.setContent {
             PasejoTheme {
                 RecipientsScreen(
-                    "Personal", listOf(phone), Edits.Allowed, saveProblem = null, hint = command,
+                    "Personal", listOf(phone), Edits.Allowed, saveProblem = null, command = command,
                     onCopy = { copied += it }, onAdd = {}, onRemove = {}, onRetry = {}, onBack = {},
                 )
             }
         }
+        compose.onNodeWithText(text(R.string.recipients_computer)).assertIsDisplayed()
         compose.onNodeWithTag("store-add").assertTextEquals(command)
-        compose.onNodeWithTag("copy-store-add").performClick()
+        compose.onNodeWithTag("copy-store-add").performScrollTo().performClick()
         assertEquals(listOf(command), copied)
     }
 
@@ -531,7 +546,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 RecipientsScreen(
-                    "Personal", listOf(phone, fido), Edits.ReadOnly("age1fido2-hmac1xyz"), saveProblem = null, hint = null,
+                    "Personal", listOf(phone, fido), Edits.ReadOnly("age1fido2-hmac1xyz"), saveProblem = null, command = "pasejo store add --path Personal.age --name Personal",
                     onCopy = {}, onAdd = {}, onRemove = {}, onRetry = {}, onBack = {},
                 )
             }
@@ -540,6 +555,91 @@ class ScreensUiTest {
         compose.onNodeWithText(text(R.string.recipients_unsupported)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_add_recipient)).assertDoesNotExist()
         compose.onNodeWithTag("remove-Fido").assertDoesNotExist()
+        compose.onNodeWithTag("store-add").assertTextEquals("pasejo store add --path Personal.age --name Personal")
+    }
+
+    @Test
+    fun theGeneratorStartsFromTheDefaultsAndHandsOnTheChosenOptions() {
+        var asked: Triple<String, String, PasswordOptions>? = null
+        compose.setContent {
+            PasejoTheme {
+                EditSecretScreen(
+                    "mail", "old\nusername: me", new = false, defaults, saveProblem = null, onSave = { _, _ -> }, onBack = {},
+                    onGenerate = { name, value, options -> asked = Triple(name, value, options) },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.generate_length, 25)).assertIsDisplayed()
+        compose.onNodeWithTag("generate-numbers").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("generate-lowercase").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("generate-uppercase").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("generate-exclude-similar").performScrollTo().assertIsOn()
+        compose.onNodeWithTag("generate-spaces").performScrollTo().assertIsOff()
+        compose.onNodeWithTag("generate-symbols").performScrollTo().assertIsOff().performClick().assertIsOn()
+        compose.onNodeWithTag("generate-numbers").performScrollTo().performClick().assertIsOff()
+        compose.onNodeWithTag("generate").performScrollTo().performClick()
+        assertEquals(Triple("mail", "old\nusername: me", defaults.copy(symbols = true, numbers = false)), asked)
+    }
+
+    @Test
+    fun aGeneratedPasswordShowsInTheValueAndARefusalSaysWhy() {
+        var value by mutableStateOf("old\nusername: me")
+        var problem by mutableStateOf<String?>(null)
+        compose.setContent {
+            PasejoTheme {
+                EditSecretScreen(
+                    "mail", value, new = false, defaults, saveProblem = null, onSave = { _, _ -> }, onBack = {},
+                    generateProblem = problem,
+                )
+            }
+        }
+        value = "generated\nusername: me"
+        compose.onNodeWithTag("edit-value").assertTextContains("generated", substring = true)
+        problem = text(R.string.password_no_character_kinds)
+        compose.onNodeWithText(text(R.string.password_no_character_kinds)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun thisPhoneShowsItsRecipientAndTheCommandToCopy() {
+        val copied = mutableListOf<String>()
+        val command = recipientCommand("age1phone", "Pixel 9a")
+        compose.setContent {
+            PasejoTheme { ThisPhoneScreen("age1phone", "Pixel 9a", command, onCopy = { copied += it }, onBack = {}) }
+        }
+        compose.onNodeWithTag("device-name").assertTextEquals("Pixel 9a")
+        compose.onNodeWithTag("recipient").assertTextEquals("age1phone")
+        compose.onNodeWithTag("command").assertTextEquals(command)
+        compose.onNodeWithTag("copy-recipient").performScrollTo().performClick()
+        compose.onNodeWithTag("copy-command").performScrollTo().performClick()
+        assertEquals(listOf("age1phone", command), copied)
+        compose.onNodeWithText(text(R.string.this_phone_no_keys)).assertDoesNotExist()
+    }
+
+    @Test
+    fun thisPhoneWithoutKeysSaysSoAndOffersNothingToCopy() {
+        compose.setContent {
+            PasejoTheme { ThisPhoneScreen(null, "Pixel 9a", null, onCopy = {}, onBack = {}) }
+        }
+        compose.onNodeWithText(text(R.string.this_phone_no_keys)).assertIsDisplayed()
+        compose.onNodeWithTag("device-name").assertTextEquals("Pixel 9a")
+        compose.onNodeWithTag("copy-recipient").assertDoesNotExist()
+        compose.onNodeWithTag("copy-command").assertDoesNotExist()
+    }
+
+    @Test
+    fun theStoresScreenLeadsToThisPhone() {
+        var opened = 0
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {}, onThisPhone = { opened++ },
+                )
+            }
+        }
+        compose.onNodeWithContentDescription(text(R.string.this_phone_title)).performClick()
+        assertEquals(1, opened)
     }
 
     @Test

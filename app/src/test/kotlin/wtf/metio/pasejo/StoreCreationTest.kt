@@ -35,7 +35,7 @@ class StoreCreationTest {
     }
 
     @Test
-    fun aCreatedStoreIsWrittenListedAndOpensOnItsRecipients() {
+    fun aCreatedStoreIsWrittenListedAndOpensOnItsEntries() {
         val (model, env) = model()
         assertEquals(Route.Welcome, model.ui.route)
         model.newFile()
@@ -57,15 +57,18 @@ class StoreCreationTest {
         val file = env.fileList.files.single()
         assertEquals(created, file.uri)
         assertEquals("Personal", file.label)
+        assertEquals("Personal.age", file.name)
         assertTrue(env.periodOpen)
-        val route = model.ui.route as Route.Recipients
+        val route = model.ui.route as Route.Entries
         assertEquals("Personal", route.store.label)
         assertEquals(Edits.Allowed, route.edits)
-        assertEquals(listOf(RecipientRow("Pixel 9a", PHONE_KEY, device = true, supported = true, removable = false)), route.recipients)
-        assertEquals("pasejo store add --path Personal.age --name Personal", route.hint)
+
+        model.openRecipients()
+        val recipients = model.ui.route as Route.Recipients
+        assertEquals(listOf(RecipientRow("Pixel 9a", PHONE_KEY, device = true, supported = true, removable = false)), recipients.recipients)
+        assertEquals("pasejo store add --path Personal.age --name Personal", recipients.command)
 
         model.back()
-        assertEquals("Personal", (model.ui.route as Route.Entries).store.label)
         model.back()
         val row = (model.ui.route as Route.Stores).stores.single()
         assertTrue(row.file)
@@ -137,8 +140,7 @@ class StoreCreationTest {
         model.documentCreated(created, "Work.age")
         env.finishAll()
         assertEquals(2, env.authentications)
-        assertEquals("Work", (model.ui.route as Route.Recipients).store.label)
-        model.back()
+        assertEquals("Work", (model.ui.route as Route.Entries).store.label)
         model.back()
         assertEquals(listOf("Personal", "Work"), (model.ui.route as Route.Stores).stores.map { it.label })
     }
@@ -158,7 +160,18 @@ class StoreCreationTest {
         model.documentCreated(created, "Banking.age")
         env.finishAll()
         assertEquals("Banking", env.fileList.files.single().label)
-        assertEquals("pasejo store add --path Banking.age --name Banking", (model.ui.route as Route.Recipients).hint)
+        model.openRecipients()
+        assertEquals("pasejo store add --path Banking.age --name Banking", (model.ui.route as Route.Recipients).command)
+    }
+
+    @Test
+    fun theCommandNamesTheDocumentThePickerCreated() {
+        val (model, env) = model()
+        model.named(env, "Bank")
+        model.documentCreated(created, "Bank (1).age")
+        env.finishAll()
+        model.openRecipients()
+        assertEquals("pasejo store add --path 'Bank (1).age' --name Bank", (model.ui.route as Route.Recipients).command)
     }
 
     @Test

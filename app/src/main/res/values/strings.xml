@@ -183,4 +183,24 @@
     <string name="refusal_hotp_not_written">This code shows once its advanced counter is saved. The save is waiting; ask again once it is written.</string>
     <string name="refusal_hotp_not_advanced">Another device advanced this counter further, so this code is not shown. Ask for the next code.</string>
     <string name="stores_add_heading">Add a store</string>
+    <string name="action_generate">Generate</string>
+    <string name="generate_title">Generate a password</string>
+    <string name="generate_explanation">Generating replaces the first line, the password, and keeps every other line.</string>
+    <string name="generate_length">Length: %1$d</string>
+    <string name="generate_numbers">Numbers</string>
+    <string name="generate_lowercase">Lowercase letters</string>
+    <string name="generate_uppercase">Uppercase letters</string>
+    <string name="generate_symbols">Symbols</string>
+    <string name="generate_spaces">Spaces</string>
+    <string name="generate_exclude_similar">Leave out look-alike characters such as l, 1, O and 0</string>
+    <string name="password_length_zero">The password needs at least one character.</string>
+    <string name="password_length_too_short">The password is too short to hold every chosen kind of character.</string>
+    <string name="password_no_character_kinds">Choose at least one kind of character.</string>
+    <string name="password_refused">No password can be generated with these choices.</string>
+    <string name="this_phone_title">This phone</string>
+    <string name="this_phone_explanation">A store file opens on this phone once it is encrypted to this phone\'s recipient. The pasejo command line adds the phone to a store on your computer.</string>
+    <string name="this_phone_name">Name among a store\'s recipients</string>
+    <string name="this_phone_no_keys">This phone has no keys yet. pasejo creates them when you add or create a store file or connect to a server.</string>
+    <string name="this_phone_reading">Reading this phone\'s keys…</string>
+    <string name="recipients_computer">On a computer</string>
 </resources>

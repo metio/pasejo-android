@@ -30,12 +30,18 @@ class StoreFileListTest {
     @Test
     fun addedFilesSurviveARestart() {
         val first = StoreFile("file-1", "content://docs/one", "Personal \"home\"")
-        val second = StoreFile("file-2", "content://docs/two", "Work")
+        val second = StoreFile("file-2", "content://docs/two", "Work", "work store.age")
         JsonStoreFileList(file).apply {
             add(first)
             add(second)
         }
         assertEquals(listOf(first, second), JsonStoreFileList(file).all())
+    }
+
+    @Test
+    fun aFileListedWithoutItsDocumentNameIsNamedAfterItsLabel() {
+        file.writeText("""[{"id":"file-1","uri":"content://docs/one","label":"Personal.age"}]""")
+        assertEquals(listOf(StoreFile("file-1", "content://docs/one", "Personal.age", "Personal.age")), JsonStoreFileList(file).all())
     }
 
     @Test

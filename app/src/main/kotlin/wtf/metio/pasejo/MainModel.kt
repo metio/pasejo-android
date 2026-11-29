@@ -7,6 +7,7 @@ import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 
@@ -72,20 +73,36 @@ sealed interface Route {
         val saveProblem: String? = null,
     ) : Route
 
-    /** Adding a secret ([new]) or changing the value of secret [name]. */
-    data class EditSecret(val store: StoreView, val name: String, val value: String, val new: Boolean, val saveProblem: String? = null) : Route
-
     /**
-     * The recipients of a store file. [hint] is the command that adds a
-     * store created on this phone to the command line.
+     * Adding a secret ([new]) or changing the value of secret [name]. The
+     * password generator starts from [defaults]; [generateProblem] says why
+     * the last options generated nothing.
      */
+    data class EditSecret(
+        val store: StoreView,
+        val name: String,
+        val value: String,
+        val new: Boolean,
+        val defaults: PasswordOptions,
+        val saveProblem: String? = null,
+        val generateProblem: String? = null,
+    ) : Route
+
+    /** The recipients of a store file and the [command] that adds the store to the command line on a computer. */
     data class Recipients(
         val store: StoreView,
         val recipients: List<RecipientRow>,
         val edits: Edits,
+        val command: String,
         val saveProblem: String? = null,
-        val hint: String? = null,
     ) : Route
+
+    /**
+     * This phone as a recipient: its age [recipient], its [deviceName]
+     * among a store's recipients and the [command] that adds it to a store
+     * on a computer. Without keys there is no recipient and no command.
+     */
+    data class ThisPhone(val recipient: String?, val deviceName: String, val command: String?) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
     data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
@@ -107,6 +124,7 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
+            route is Route.ThisPhone ||
             (route as? Route.Setup)?.cancellable == true
 }
 
@@ -148,6 +166,12 @@ interface MainEnvironment : Platform {
 
     /** Opens `url` in a browser tab; fails when the phone has no browser. */
     fun browse(url: String)
+
+    /** The defaults of the password generator, which the command line's `secret generate` shares. */
+    fun passwordDefaults(): PasswordOptions
+
+    /** One password following `options`; options the core refuses throw [MobileException.Password]. */
+    fun generatePassword(options: PasswordOptions): String
 }
 
 /**
@@ -173,17 +197,19 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var createLabel = ""
     private var createProblem: String? = null
     private var recipientsOpen = false
+    private var phoneOpen = false
 
     /** The recipient being added to the open store: what was typed and why the core refused it. */
     private data class RecipientDraft(val name: String, val publicKey: String, val problem: String?)
 
     private var recipientDraft: RecipientDraft? = null
 
-    /** The command that adds each store created on this phone to the command line, by store id. */
-    private val createdHints = mutableMapOf<String, String>()
-
-    /** The secret being added or changed in the open store: its original name (`null` for a new one), name and value. */
-    private data class Draft(val original: String?, val name: String, val value: String)
+    /**
+     * The secret being added or changed in the open store: its original
+     * name (`null` for a new one), name and value, and why the last
+     * generated password failed.
+     */
+    private data class Draft(val original: String?, val name: String, val value: String, val generateProblem: String? = null)
 
     private var draft: Draft? = null
     private var conflicts: List<FileConflict>? = null
@@ -224,6 +250,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun openRoute(device: DeviceInterface?): Route {
+        if (phoneOpen) return phoneRoute()
         val chosen = store ?: return storesRoute(device)
         // The store as it is now, since edits change its names; a store that
         // closed meanwhile, such as a removed file, leads back to the list.
@@ -243,7 +270,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         conflicts?.let { return Route.Conflicts(open, it, saveProblem) }
         recipientDraft?.let { return Route.AddRecipient(open, it.name, it.publicKey, it.problem) }
-        draft?.let { return Route.EditSecret(open, it.name, it.value, new = it.original == null, saveProblem) }
+        draft?.let {
+            return Route.EditSecret(open, it.name, it.value, new = it.original == null, env.passwordDefaults(), saveProblem, it.generateProblem)
+        }
         if (recipientsOpen && editor != null) return recipientsRoute(open, editor, edits)
         val name = entry?.takeIf { it in open.secrets || it in open.otp }
         entry = name
@@ -252,16 +281,44 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem)
     }
 
-    /** The recipients of `open`; only other recipients of a writable store can be removed. */
-    private fun recipientsRoute(open: StoreView, editor: StoreEditor, edits: Edits) = Route.Recipients(
-        store = open,
-        recipients = editor.recipients(open.id).map {
-            RecipientRow(it.name, it.publicKey, it.device, it.supported, removable = !it.device && edits == Edits.Allowed)
-        },
-        edits = edits,
-        saveProblem = saveProblem,
-        hint = createdHints[open.id],
-    )
+    /**
+     * The recipients of `open`; only other recipients of a writable store
+     * can be removed. The command names the store's document, which is
+     * the file the person copies to the computer.
+     */
+    private fun recipientsRoute(open: StoreView, editor: StoreEditor, edits: Edits): Route.Recipients {
+        val file = env.vault.files.listed().firstOrNull { it.id == open.id }
+        return Route.Recipients(
+            store = open,
+            recipients = editor.recipients(open.id).map {
+                RecipientRow(it.name, it.publicKey, it.device, it.supported, removable = !it.device && edits == Edits.Allowed)
+            },
+            edits = edits,
+            command = storeAddCommand(file?.name ?: open.label, file?.label ?: open.label),
+            saveProblem = saveProblem,
+        )
+    }
+
+    /** This phone's screen; reading the recipient from the key store is a request of its own. */
+    private fun phoneRoute(): Route {
+        val name = env.deviceName
+        if (env.keyTier == null) return Route.ThisPhone(null, name, null)
+        val known = recipient
+        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name))
+        work({ env.recipient() }) { result ->
+            result.fold(
+                {
+                    recipient = it
+                    render()
+                },
+                {
+                    phoneOpen = false
+                    failed(it)
+                },
+            )
+        }
+        return Route.Busy(env.text(R.string.this_phone_reading))
+    }
 
     private fun storesRoute(device: DeviceInterface?): Route.Stores {
         val vault = env.vault
@@ -326,6 +383,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 createProblem = null
             }
             connecting -> connecting = false
+            phoneOpen -> phoneOpen = false
             conflicts != null -> conflicts = null
             recipientDraft != null -> recipientDraft = null
             draft != null -> draft = null
@@ -340,6 +398,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Leaves the welcome or the stores screen for the set-up of a server device. */
     fun connect() {
         connecting = true
+        render()
+    }
+
+    /** Opens the screen that shows this phone as a recipient. */
+    fun openPhone() {
+        phoneOpen = true
         render()
     }
 
@@ -402,25 +466,24 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Creates the store in the document the picker created, named
      * `fileName`, and lists it, after an authentication: the store's only
-     * recipient is this phone. The new store opens at once on its recipients
-     * screen with the command for the computer. A store that was not
-     * created or not written lists nothing and gives up the new document.
+     * recipient is this phone. The new store opens at once on its entries.
+     * A store that was not created or not written lists nothing and gives
+     * up the new document.
      */
     fun documentCreated(uri: String, fileName: String) {
         // A recreated screen has lost the label; the file name stands in.
         val label = createLabel.ifEmpty { fileName.removeSuffix(".age") }
-        val file = StoreFile("file-${UUID.randomUUID()}", uri, label)
+        val file = StoreFile("file-${UUID.randomUUID()}", uri, label, fileName)
         busy(R.string.create_file_creating)
         env.createStoreFile(file, env.deviceName) { result ->
             result.onSuccess {
                 creating = false
                 createLabel = ""
                 createProblem = null
-                createdHints[file.id] = storeAddCommand(fileName, label)
                 store = env.vault.stores().firstOrNull { it.id == file.id }
                 entry = null
                 forgetEdits()
-                recipientsOpen = store != null
+                recipientsOpen = false
                 render()
             }
             result.onFailure { error -> createFailed(file, label, error) }
@@ -524,13 +587,28 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val current = draft ?: return
         if (working) return
         val target = current.original ?: name.trim()
-        draft = current.copy(name = target, value = value)
+        draft = current.copy(name = target, value = value, generateProblem = null)
         if (current.original == null && taken(open, target)) return
         change(open, { it.setSecret(open.id, target, value) }) {
             draft = null
             entry = target
             render()
         }
+    }
+
+    /**
+     * Replaces the first line of `value`, the password, with a password
+     * following `options` and keeps every other line and the typed `name`.
+     * Options the core refuses keep what was typed and say why.
+     */
+    fun generatePassword(name: String, value: String, options: PasswordOptions) {
+        val current = draft ?: return
+        draft = try {
+            current.copy(name = name, value = withPassword(value, env.generatePassword(options)), generateProblem = null)
+        } catch (error: MobileException) {
+            current.copy(name = name, value = value, generateProblem = env.describe(error))
+        }
+        render()
     }
 
     fun renameSecret(store: StoreView, from: String, to: String) {
@@ -699,7 +777,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         creating = false
         createProblem = null
         recipientsOpen = false
-        createdHints.clear()
+        phoneOpen = false
         recipient = null
         connecting = false
         store = null

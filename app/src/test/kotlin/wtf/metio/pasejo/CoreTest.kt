@@ -13,8 +13,11 @@ import org.junit.Test
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasswordRefusal
+import wtf.metio.pasejo.core.generatePassword
 import wtf.metio.pasejo.core.generateSecret
 import wtf.metio.pasejo.core.packageDomains
+import wtf.metio.pasejo.core.passwordDefaults
 import wtf.metio.pasejo.core.recipient
 import wtf.metio.pasejo.core.softwareAgreement
 import wtf.metio.pasejo.core.softwareSigner
@@ -43,6 +46,34 @@ class CoreTest {
     @Test
     fun recipientsAreAgeRecipients() {
         assertTrue(recipient(softwareAgreement(generateSecret()).publicKey()).startsWith("age1"))
+    }
+
+    @Test
+    fun passwordsFollowTheSharedDefaults() {
+        val defaults = passwordDefaults()
+        assertEquals(25u, defaults.length)
+        assertTrue(defaults.strict)
+        val password = generatePassword(defaults)
+        assertEquals(25, password.length)
+        assertFalse(password.any { it in "iI1loO0\"'`|" })
+        assertTrue(generatePassword(defaults.copy(length = 9u, symbols = true)).length == 9)
+    }
+
+    @Test
+    fun refusedPasswordOptionsNameTheirRule() {
+        val none = passwordDefaults().copy(numbers = false, lowercaseLetters = false, uppercaseLetters = false)
+        try {
+            generatePassword(none)
+            fail("generated a password without a kind of character")
+        } catch (error: MobileException.Password) {
+            assertEquals(PasswordRefusal.NO_CHARACTER_KINDS, error.refusal)
+        }
+        try {
+            generatePassword(passwordDefaults().copy(length = 2u))
+            fail("generated a strict password shorter than its kinds")
+        } catch (error: MobileException.Password) {
+            assertEquals(PasswordRefusal.LENGTH_TOO_SHORT, error.refusal)
+        }
     }
 
     @Test(expected = MobileException.Key::class)

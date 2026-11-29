@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">이 코드는 증가한 카운터가 저장되면 표시됩니다. 저장이 대기 중이니, 기록된 뒤 다시 요청하세요.</string>
     <string name="refusal_hotp_not_advanced">다른 기기가 이 카운터를 더 증가시켜 이 코드는 표시되지 않습니다. 다음 코드를 요청하세요.</string>
     <string name="stores_add_heading">저장소 추가</string>
+    <string name="action_generate">생성</string>
+    <string name="generate_title">비밀번호 생성</string>
+    <string name="generate_explanation">생성하면 첫 줄인 비밀번호만 바뀌고 다른 줄은 모두 그대로 남습니다.</string>
+    <string name="generate_length">길이: %1$d</string>
+    <string name="generate_numbers">숫자</string>
+    <string name="generate_lowercase">소문자</string>
+    <string name="generate_uppercase">대문자</string>
+    <string name="generate_symbols">기호</string>
+    <string name="generate_spaces">공백</string>
+    <string name="generate_exclude_similar">l, 1, O, 0처럼 헷갈리는 문자 제외</string>
+    <string name="password_length_zero">비밀번호에는 문자가 하나 이상 있어야 합니다.</string>
+    <string name="password_length_too_short">선택한 모든 문자 종류를 담기에는 비밀번호가 너무 짧습니다.</string>
+    <string name="password_no_character_kinds">문자 종류를 하나 이상 선택하세요.</string>
+    <string name="password_refused">이 선택으로는 비밀번호를 생성할 수 없습니다.</string>
+    <string name="this_phone_title">이 휴대전화</string>
+    <string name="this_phone_explanation">저장소 파일이 이 휴대전화의 수신자에게 암호화되면 이 휴대전화에서 열립니다. 컴퓨터에서는 pasejo 명령줄이 이 휴대전화를 저장소에 추가합니다.</string>
+    <string name="this_phone_name">저장소 수신자 목록에 표시되는 이름</string>
+    <string name="this_phone_no_keys">이 휴대전화에는 아직 키가 없습니다. 저장소 파일을 추가하거나 만들거나 서버에 연결하면 pasejo가 키를 만듭니다.</string>
+    <string name="this_phone_reading">이 휴대전화의 키를 읽는 중…</string>
+    <string name="recipients_computer">컴퓨터에서</string>
 </resources>

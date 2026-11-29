@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">Ce code s’affiche une fois le compteur avancé enregistré. L’enregistrement est en attente ; redemandez-le une fois qu’il est écrit.</string>
     <string name="refusal_hotp_not_advanced">Un autre appareil a avancé ce compteur plus loin, ce code n’est donc pas affiché. Demandez le code suivant.</string>
     <string name="stores_add_heading">Ajouter un coffre</string>
+    <string name="action_generate">Générer</string>
+    <string name="generate_title">Générer un mot de passe</string>
+    <string name="generate_explanation">La génération remplace la première ligne, le mot de passe, et conserve toutes les autres lignes.</string>
+    <string name="generate_length">Longueur : %1$d</string>
+    <string name="generate_numbers">Chiffres</string>
+    <string name="generate_lowercase">Minuscules</string>
+    <string name="generate_uppercase">Majuscules</string>
+    <string name="generate_symbols">Symboles</string>
+    <string name="generate_spaces">Espaces</string>
+    <string name="generate_exclude_similar">Exclure les caractères qui se ressemblent, comme l, 1, O et 0</string>
+    <string name="password_length_zero">Le mot de passe doit contenir au moins un caractère.</string>
+    <string name="password_length_too_short">Le mot de passe est trop court pour contenir chaque type de caractère choisi.</string>
+    <string name="password_no_character_kinds">Choisissez au moins un type de caractère.</string>
+    <string name="password_refused">Aucun mot de passe ne peut être généré avec ces choix.</string>
+    <string name="this_phone_title">Ce téléphone</string>
+    <string name="this_phone_explanation">Un fichier de coffre s’ouvre sur ce téléphone dès qu’il est chiffré pour le destinataire de ce téléphone. La ligne de commande pasejo ajoute le téléphone à un coffre sur votre ordinateur.</string>
+    <string name="this_phone_name">Nom parmi les destinataires d’un coffre</string>
+    <string name="this_phone_no_keys">Ce téléphone n’a pas encore de clés. pasejo les crée lorsque vous ajoutez ou créez un fichier de coffre ou vous connectez à un serveur.</string>
+    <string name="this_phone_reading">Lecture des clés de ce téléphone…</string>
+    <string name="recipients_computer">Sur un ordinateur</string>
 </resources>

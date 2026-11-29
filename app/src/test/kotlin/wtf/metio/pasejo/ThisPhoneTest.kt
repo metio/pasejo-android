@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThisPhoneTest {
+    private val personal = StoreFile("file-1", "content://personal", "Personal")
+
+    /** A model on the stores screen with one open store file. */
+    private fun stores(): Pair<MainModel, FakeEnvironment> {
+        val env = FakeEnvironment(null, personal)
+        val model = MainModel(env)
+        env.redraw = model::render
+        env.documents[personal.uri] = "mail=pw"
+        env.periodOpen = false
+        model.render()
+        model.unlock()
+        env.finishAll()
+        assertTrue(model.ui.route is Route.Stores)
+        return model to env
+    }
+
+    @Test
+    fun thisPhoneShowsItsRecipientNameAndCommand() {
+        val (model, env) = stores()
+        model.openPhone()
+        assertTrue(model.ui.route is Route.Busy)
+        env.finishAll()
+        assertEquals(
+            Route.ThisPhone("age1phone", "Pixel 9a", "pasejo recipient add --public-key age1phone --name 'Pixel 9a'"),
+            model.ui.route,
+        )
+        assertTrue(model.ui.navigable)
+        model.back()
+        assertTrue(model.ui.route is Route.Stores)
+    }
+
+    @Test
+    fun theRecipientIsReadOnce() {
+        val (model, env) = stores()
+        model.openPhone()
+        env.finishAll()
+        model.back()
+        model.openPhone()
+        assertEquals("age1phone", (model.ui.route as Route.ThisPhone).recipient)
+        assertTrue(env.queue.isEmpty())
+    }
+
+    @Test
+    fun withoutKeysThisPhoneOffersNothingToCopy() {
+        val (model, env) = stores()
+        env.keyTier = null
+        model.openPhone()
+        assertEquals(Route.ThisPhone(null, "Pixel 9a", null), model.ui.route)
+        assertTrue(env.queue.isEmpty())
+        assertEquals(0, env.keysEnsured)
+    }
+
+    @Test
+    fun aLockLeadsToTheLockedScreen() {
+        val (model, env) = stores()
+        model.openPhone()
+        env.finishAll()
+        model.lock()
+        assertEquals(Route.FilesLocked(Tier.HARDWARE), model.ui.route)
+    }
+}

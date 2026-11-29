@@ -74,8 +74,11 @@ fun mergeResults(request: FillRequest, results: List<QueryResult>): QueryResult 
     return QueryResult(matches, lookalikes, request.copy(domains = domains))
 }
 
-/** A store file the person added: the document it lives in and what to call it. */
-data class StoreFile(val id: String, val uri: String, val label: String)
+/**
+ * A store file the person added: the document it lives in, what to call
+ * it, and the document's [name] as its provider reported it.
+ */
+data class StoreFile(val id: String, val uri: String, val label: String, val name: String = label)
 
 /** The store files the person added, kept across restarts. */
 interface StoreFileList {

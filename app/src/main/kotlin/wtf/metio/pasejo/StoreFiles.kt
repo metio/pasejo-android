@@ -15,7 +15,7 @@ import org.json.JSONObject
 
 /**
  * The list of store files as a JSON array in a file of the app's private
- * storage. It holds no secrets: document URIs and labels. The main thread
+ * storage. It holds no secrets: document URIs, labels and names. The main thread
  * and the worker both read it, so every access holds the instance's lock.
  */
 class JsonStoreFileList(private val file: File) : StoreFileList {
@@ -41,13 +41,14 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
         val array = JSONArray(file.readText())
         return (0 until array.length()).map { index ->
             val entry = array.getJSONObject(index)
-            StoreFile(entry.getString("id"), entry.getString("uri"), entry.getString("label"))
+            val label = entry.getString("label")
+            StoreFile(entry.getString("id"), entry.getString("uri"), label, entry.optString("name", label))
         }
     }
 
     private fun write(files: List<StoreFile>) {
         val array = JSONArray()
-        files.forEach { array.put(JSONObject().put("id", it.id).put("uri", it.uri).put("label", it.label)) }
+        files.forEach { array.put(JSONObject().put("id", it.id).put("uri", it.uri).put("label", it.label).put("name", it.name)) }
         val temporary = File(file.parentFile, "${file.name}.tmp")
         temporary.writeText(array.toString())
         check(temporary.renameTo(file)) { "cannot replace ${file.name}" }

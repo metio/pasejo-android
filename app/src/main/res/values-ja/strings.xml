@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">このコードは、進めたカウンターが保存されると表示されます。保存は待機中です。書き込まれたらもう一度要求してください。</string>
     <string name="refusal_hotp_not_advanced">別のデバイスがこのカウンターをさらに進めたため、このコードは表示されません。次のコードを要求してください。</string>
     <string name="stores_add_heading">ストアを追加</string>
+    <string name="action_generate">生成</string>
+    <string name="generate_title">パスワードを生成</string>
+    <string name="generate_explanation">生成すると 1 行目のパスワードだけが置き換わり、ほかの行はそのまま残ります。</string>
+    <string name="generate_length">長さ: %1$d</string>
+    <string name="generate_numbers">数字</string>
+    <string name="generate_lowercase">小文字</string>
+    <string name="generate_uppercase">大文字</string>
+    <string name="generate_symbols">記号</string>
+    <string name="generate_spaces">スペース</string>
+    <string name="generate_exclude_similar">l、1、O、0 など紛らわしい文字を除く</string>
+    <string name="password_length_zero">パスワードには 1 文字以上必要です。</string>
+    <string name="password_length_too_short">選んだ文字の種類をすべて含めるにはパスワードが短すぎます。</string>
+    <string name="password_no_character_kinds">文字の種類を 1 つ以上選んでください。</string>
+    <string name="password_refused">この選択ではパスワードを生成できません。</string>
+    <string name="this_phone_title">このスマートフォン</string>
+    <string name="this_phone_explanation">ストアファイルは、このスマートフォンの受信者に向けて暗号化されるとこのスマートフォンで開けます。コンピューターでは pasejo のコマンドラインがこのスマートフォンをストアに追加します。</string>
+    <string name="this_phone_name">ストアの受信者一覧での名前</string>
+    <string name="this_phone_no_keys">このスマートフォンにはまだ鍵がありません。ストアファイルを追加または作成するか、サーバーに接続すると pasejo が鍵を作成します。</string>
+    <string name="this_phone_reading">このスマートフォンの鍵を読み込んでいます…</string>
+    <string name="recipients_computer">コンピューターで</string>
 </resources>
