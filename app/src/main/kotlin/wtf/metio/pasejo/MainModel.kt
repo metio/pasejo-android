@@ -753,11 +753,19 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    /** Gives up the set-up and deletes its deploy key, which the repository then no longer needs. */
+    /**
+     * Gives up the set-up and deletes its deploy key, which the repository
+     * then no longer needs, unless its store got listed, as when a lock
+     * while the store opened is what failed the set-up; that store keeps
+     * the key.
+     */
     fun cancelRepository() {
         if (working) return
+        val files = env.vault.files
         work({
-            env.pendingRepositories.load()?.let { env.deployKeys.delete(it.id) }
+            env.pendingRepositories.load()?.let { pending ->
+                if (files.listed().none { it.id == pending.id }) env.deployKeys.delete(pending.id)
+            }
             env.pendingRepositories.clear()
         }) {
             closeRepositorySetUp()
@@ -797,12 +805,20 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 forgetEdits()
             }
             result.onFailure { error ->
-                val problem = repositoryProblem(error)
-                repositoryProblem = problem
-                when {
-                    error is GitException.HostKeyMismatch ->
-                        env.pendingRepositories.save(pending.copy(hostKey = error.presented, hostKeyConfirmed = null))
-                    problem.concern in FORM_CONCERNS -> repositoryEditing = true
+                if (env.vault.files.listed().any { it.id == file.id }) {
+                    // A lock while the store opened fails the request after
+                    // the store got listed; the set-up is done then, and the
+                    // store opens with the next unlock.
+                    env.pendingRepositories.clear()
+                    closeRepositorySetUp()
+                } else {
+                    val problem = repositoryProblem(error)
+                    repositoryProblem = problem
+                    when {
+                        error is GitException.HostKeyMismatch ->
+                            env.pendingRepositories.save(pending.copy(hostKey = error.presented, hostKeyConfirmed = null))
+                        problem.concern in FORM_CONCERNS -> repositoryEditing = true
+                    }
                 }
             }
             render()
