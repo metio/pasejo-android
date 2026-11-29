@@ -9,6 +9,7 @@ import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.git.GitException
@@ -98,6 +99,8 @@ sealed interface Route {
         val restoreFailed: Boolean = false,
         /** Whether the server device's join failed, so the screen offers to try it again. */
         val join: Boolean = false,
+        /** The oldest release the organization allows, while this release is older. */
+        val outdated: String? = null,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -254,6 +257,9 @@ interface MainEnvironment : Platform {
     /** Tries the saved device again, setting or clearing [restoreError]. */
     fun restore()
     val managed: ManagedConfig
+
+    /** The policy in force on the server device as the last request left it; `null` without a device. */
+    val policy: PolicyView?
     val keyTier: Tier?
     val supportedTier: Tier
     var chosenUnlockSeconds: Int
@@ -281,7 +287,9 @@ interface MainEnvironment : Platform {
      */
     fun createDocument(name: String)
     fun autofillMissing(): Boolean
-    fun copy(value: String)
+
+    /** Copies `value` to the clipboard and clears it after `seconds`. */
+    fun copy(value: String, seconds: Int)
 
     /** Opens `url` in a browser tab; fails when the phone has no browser. */
     fun browse(url: String)
@@ -484,7 +492,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val waiting = repository?.waiting == true
         if (name == null) return Route.Entries(open, edits, saveProblem, repository = repository != null, waiting = waiting)
         val hotp = editor != null && edits == Edits.Allowed && name in open.otp && editor.hotpEntry(open.id, name)
-        return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem, waiting)
+        // The organization's clipboard policy governs the server's stores;
+        // a store file, which has an editor, follows the managed configuration alone.
+        val allowCopy = env.managed.allowCopy && (editor != null || env.policy?.clipboardAllowed != false)
+        return Route.Entry(open, name, allowCopy, edits, hotp, saveProblem, waiting)
     }
 
     /** The Sync section of store `id`, or `null` once the store is no longer listed. */
@@ -595,7 +606,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             offline = vault.offline(),
             deviceProblem = joinProblem?.let(env::describe) ?: env.deviceProblem(),
             offerAutofill = env.autofillMissing(),
-            unlockChoices = env.managed.unlockChoices(),
+            unlockChoices = env.managed.unlockChoices(env.policy?.unlockMaxSeconds?.toInt()),
             unlockSeconds = env.unlockSeconds(),
             // A new device would replace the saved one that failed to restore.
             canConnect = device == null && restoreError == null,
@@ -603,6 +614,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             signIn = signIn,
             restoreFailed = restoreError != null,
             join = joinProblem != null,
+            outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
         )
     }
 
@@ -1502,8 +1514,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         ui = ui.copy(value = result.fold({ Shown.Value(it) }, { Shown.Message(env.describe(it)) }))
     }
 
-    fun copyPassword(store: StoreView, name: String) = read({ it.reveal(store.id, name).lineSequence().first() }) { result ->
-        result.onSuccess(env::copy)
+    fun copyPassword(store: StoreView, name: String) = read({ copying(it, store) { it.reveal(store.id, name).lineSequence().first() } }) { result ->
+        result.onSuccess { env.copy(it.value, it.seconds) }
         ui = ui.copy(value = copied(result))
     }
 
@@ -1525,13 +1537,26 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         showCode(current.store, current.name)
     }
 
-    fun copyCode(store: StoreView, name: String) = read({ it.totp(store.id, name).code }) { result ->
-        result.onSuccess(env::copy)
+    fun copyCode(store: StoreView, name: String) = read({ copying(it, store) { it.totp(store.id, name).code } }) { result ->
+        result.onSuccess { env.copy(it.value, it.seconds) }
         ui = ui.copy(liveCode = null, code = copied(result))
     }
 
-    private fun copied(result: Result<String>): Shown = result.fold(
-        { Shown.Message(env.text(R.string.entry_copied, Clipboard.CLEAR_SECONDS)) },
+    /** A value to copy and the seconds after which the clipboard is cleared. */
+    private class Copy(val value: String, val seconds: Int)
+
+    /**
+     * Asks the source of `store` whether copying is allowed before reading
+     * the value with `read`, so a refused copy reads nothing; the clear
+     * delay is the managed configuration's, capped by the source's policy.
+     */
+    private fun copying(source: StoreSource, store: StoreView, read: () -> String): Copy {
+        val seconds = source.copying(store.id, env.managed.clipboardSeconds())
+        return Copy(read(), seconds)
+    }
+
+    private fun copied(result: Result<Copy>): Shown = result.fold(
+        { Shown.Message(env.text(R.string.entry_copied, it.seconds)) },
         { Shown.Message(env.describe(it)) },
     )
 

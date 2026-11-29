@@ -8,6 +8,9 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PolicyDenial
+import wtf.metio.pasejo.core.PolicyReason
+import wtf.metio.pasejo.core.PolicySource
 
 class ErrorsTest {
     @Test
@@ -29,4 +32,67 @@ class ErrorsTest {
     fun anExceptionWithoutATextOfItsOwnIsUnexpected() {
         assertEquals(R.string.error_unexpected to emptyList<Any>(), errorText(java.io.FileNotFoundException("/data/user/0/secret")))
     }
+
+    private fun refused(key: String, reason: PolicyReason, source: PolicySource?) =
+        errorText(MobileException.Policy(PolicyDenial(key, reason, source)))
+
+    @Test
+    fun anOutdatedReleaseNamesTheOldestAllowedOneAndWhoSetIt() {
+        assertEquals(
+            R.string.policy_denied to listOf(
+                Phrase(R.string.policy_outdated, listOf("2026.12.7")),
+                Phrase(R.string.policy_source_organization),
+            ),
+            refused("min_client_version", PolicyReason.Outdated("2026.12.7"), PolicySource.ORGANIZATION),
+        )
+    }
+
+    @Test
+    fun aRefusalNamesThePolicyAndTheLayerThatSetIt() {
+        assertEquals(
+            R.string.policy_denied to listOf(Phrase(R.string.policy_forbidden, listOf("clipboard_allowed")), Phrase(R.string.policy_source_device)),
+            refused("clipboard_allowed", PolicyReason.Forbidden, PolicySource.DEVICE),
+        )
+        assertEquals(
+            R.string.policy_denied to listOf(Phrase(R.string.policy_limit, listOf("unlock_max_seconds", 60)), Phrase(R.string.policy_source_operator)),
+            refused("unlock_max_seconds", PolicyReason.Limit(60u), PolicySource.OPERATOR),
+        )
+    }
+
+    @Test
+    fun aKeyProtectionRefusalWordsTheRequiredLevel() {
+        assertEquals(
+            R.string.policy_denied to listOf(
+                Phrase(R.string.policy_protection, listOf("key_protection", Phrase(R.string.protection_hardware))),
+                Phrase(R.string.policy_source_organization),
+            ),
+            refused("key_protection", PolicyReason.Protection("hardware"), PolicySource.ORGANIZATION),
+        )
+    }
+
+    @Test
+    fun aServerRefusalNamesNoLayer() {
+        assertEquals(R.string.policy_server to listOf<Any>("export_allowed"), refused("export_allowed", PolicyReason.Server, null))
+        assertEquals(R.string.policy_server_unnamed to emptyList<Any>(), refused("", PolicyReason.Server, null))
+    }
+
+    @Test
+    fun everyPolicyReasonHasATextOfItsOwn() {
+        val reasons = listOf(
+            PolicyReason.Forbidden,
+            PolicyReason.Limit(1u),
+            PolicyReason.Unsupported,
+            PolicyReason.Outdated("2026.12.7"),
+            PolicyReason.Protection("verified"),
+            PolicyReason.NotCompared,
+            PolicyReason.Server,
+        )
+        for (reason in reasons) {
+            assertNotEquals(reason.toString(), R.string.error_unexpected, refused("key", reason, null).first)
+        }
+    }
+
+    @Test
+    fun aNewerOrganizationAsksForAnUpdate() =
+        assertEquals(R.string.error_outdated to emptyList<Any>(), errorText(MobileException.Outdated()))
 }

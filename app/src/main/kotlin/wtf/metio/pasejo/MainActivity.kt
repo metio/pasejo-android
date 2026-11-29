@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.PolicyView
 
 /**
  * The app's one activity: the way in (a server device or a store file),
@@ -161,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 onAutofill = ::offerAutofill,
                 onLock = model::lock,
                 deviceProblem = current.deviceProblem,
+                outdated = current.outdated,
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
@@ -305,6 +307,7 @@ class MainActivity : ComponentActivity() {
         override fun recipient() = app.ageRecipient()
         override fun restore() = app.restore()
         override val managed: ManagedConfig get() = app.managed
+        override val policy: PolicyView? get() = app.policy
         override val keyTier: Tier? get() = app.keys.tier
         override val supportedTier: Tier get() = app.supportedTier()
         override var chosenUnlockSeconds: Int
@@ -334,7 +337,7 @@ class MainActivity : ComponentActivity() {
         override fun reset() = app.reset()
         override fun forgetServer() = app.forgetServer()
         override fun create(server: String): DeviceInterface = app.create(server)
-        override fun copy(value: String) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value)
+        override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
 
         override fun autofillMissing(): Boolean {
             val autofill = getSystemService(AutofillManager::class.java)

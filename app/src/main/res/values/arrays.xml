@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: The pasejo Authors -->
+<!-- SPDX-License-Identifier: 0BSD -->
+<resources>
+    <string-array name="key_protection_entries">
+        <item>@string/key_protection_any</item>
+        <item>@string/key_protection_verified</item>
+        <item>@string/key_protection_hardware</item>
+    </string-array>
+    <!-- The values of the organization's key_protection policy. -->
+    <string-array name="key_protection_values" translatable="false">
+        <item>any</item>
+        <item>verified</item>
+        <item>hardware</item>
+    </string-array>
+</resources>

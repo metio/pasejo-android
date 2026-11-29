@@ -423,4 +423,16 @@ class FileEditingTest {
         assertTrue("a new secret holds only what was typed: $route", route is Route.EditSecret)
         assertFalse("a generated password could be copied out of the form: $route", (route as Route.EditSecret).allowCopy)
     }
+
+    @Test
+    fun theOrganizationsClipboardPolicyLeavesStoreFilesAlone() {
+        val (model, env) = unlocked("mail=hunter2")
+        env.policy = FakeDevice().policy.copy(clipboardAllowed = false, clipboardClearSeconds = 10u)
+        val view = model.openFileEntry("mail")
+        assertTrue(model.entry().allowCopy)
+        model.copyPassword(view, "mail")
+        env.finishAll()
+        assertEquals(listOf("hunter2"), env.copied)
+        assertEquals(listOf(ManagedConfig.DEFAULT_CLIPBOARD_SECONDS), env.clearSeconds)
+    }
 }

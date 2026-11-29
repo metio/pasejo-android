@@ -34,6 +34,13 @@ interface StoreSource {
     fun totp(store: String, name: String): TotpCode
     fun query(request: FillRequest, verifier: DomainVerifier?): QueryResult
     fun fill(request: FillRequest, store: String, name: String): FillCredential
+
+    /**
+     * Refuses copying a value of `store` to the clipboard where its
+     * source's policy forbids it, and returns the seconds after which the
+     * copied value is cleared: `wanted`, capped by that policy.
+     */
+    fun copying(store: String, wanted: Int): Int
 }
 
 /** The stores of the server device. */
@@ -44,6 +51,10 @@ class DeviceSource(private val device: DeviceInterface) : StoreSource {
     override fun totp(store: String, name: String) = device.totp(store, name)
     override fun query(request: FillRequest, verifier: DomainVerifier?) = device.query(request, verifier)
     override fun fill(request: FillRequest, store: String, name: String) = device.fill(request, store, name)
+    override fun copying(store: String, wanted: Int): Int {
+        device.allowCopy()
+        return device.clipboardSeconds(wanted.toUInt()).toInt()
+    }
 }
 
 /**
@@ -61,6 +72,7 @@ class Stores(private val sources: () -> List<StoreSource>) : StoreSource {
     override fun reveal(store: String, name: String) = owner(store).reveal(store, name)
     override fun totp(store: String, name: String) = owner(store).totp(store, name)
     override fun fill(request: FillRequest, store: String, name: String) = owner(store).fill(request, store, name)
+    override fun copying(store: String, wanted: Int) = owner(store).copying(store, wanted)
     override fun query(request: FillRequest, verifier: DomainVerifier?) =
         mergeResults(request, open().map { it.query(request, verifier) })
 }
@@ -787,6 +799,10 @@ class FileSource(
     override fun totp(store: String, name: String) = core.totp(store, name)
     override fun query(request: FillRequest, verifier: DomainVerifier?) = core.query(request, verifier)
     override fun fill(request: FillRequest, store: String, name: String) = core.fill(request, store, name)
+
+    // No organization governs a store file; the managed configuration's
+    // own limits are applied by the screens.
+    override fun copying(store: String, wanted: Int) = wanted
 }
 
 /**

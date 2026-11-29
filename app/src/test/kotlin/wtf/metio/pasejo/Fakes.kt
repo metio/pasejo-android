@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.FileConflict
@@ -19,6 +20,8 @@ import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgInfo
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PasswordRefusal
+import wtf.metio.pasejo.core.PolicyEntry
+import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
@@ -74,6 +77,12 @@ class FakeDevice : DeviceInterface {
     var credential = FillCredential("me", "hunter2", "123456")
     val fills = mutableListOf<String>()
     val queries = mutableListOf<FillRequest>()
+
+    /** What [policy] returns; [allowCopy] refuses with [copyRefusal] while it is set. */
+    var policy = PolicyView(null, true, null, true, false, "any", null, false, emptyList())
+    var copyRefusal: Throwable? = null
+    var tier: DeviceTier? = null
+    var policyLayer = emptyList<PolicyEntry>()
 
     private fun call(name: String) {
         if (held && !insideRequest) outsideCalls += name
@@ -145,6 +154,23 @@ class FakeDevice : DeviceInterface {
         return stores()
     }
     override fun unlocked() = unlocked.also { call("unlocked") }
+    override fun declareTier(tier: DeviceTier) {
+        call("declareTier")
+        this.tier = tier
+    }
+    override fun setDevicePolicy(entries: List<PolicyEntry>) {
+        call("setDevicePolicy")
+        policyLayer = entries
+    }
+    override fun policy() = policy.also { call("policy") }
+    override fun allowCopy() {
+        call("allowCopy")
+        copyRefusal?.let { throw it }
+    }
+    override fun clipboardSeconds(wanted: UInt): UInt {
+        call("clipboardSeconds")
+        return policy.clipboardClearSeconds?.let { minOf(it, wanted) } ?: wanted
+    }
 }
 
 /** The recipient the fake core gives this phone. */
@@ -666,7 +692,8 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         saved = device?.state()
     }
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
-    override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
+    override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.map(::worded).toTypedArray()) }
+    private fun worded(arg: Any): Any = if (arg is Phrase) text(arg.text, *arg.args.map(::worded).toTypedArray()) else arg
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
         events += "authenticate"
         authentications++
@@ -722,12 +749,13 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         if (!restoreFails) restored?.let { device = it }
     }
     override var managed = ManagedConfig()
+    override var policy: PolicyView? = null
     override var keyTier: Tier? = Tier.HARDWARE
     override val supportedTier = Tier.HARDWARE
     override var chosenUnlockSeconds = 300
     override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")
 
-    override fun unlockSeconds() = managed.unlockSeconds(chosenUnlockSeconds)
+    override fun unlockSeconds() = managed.unlockSeconds(chosenUnlockSeconds, policy?.unlockMaxSeconds?.toInt())
     var keysDeleted = false
 
     override fun reset() {
@@ -764,8 +792,11 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         device = it
     }
     override fun autofillMissing() = false
-    override fun copy(value: String) {
+    /** The clear delay of each copy, in the order of [copied]. */
+    val clearSeconds = mutableListOf<Int>()
+    override fun copy(value: String, seconds: Int) {
         copied += value
+        clearSeconds += seconds
     }
 
     override fun passwordDefaults() = PasswordOptions(

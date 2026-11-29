@@ -34,4 +34,34 @@
         android:defaultValue="true"
         android:title="@string/restriction_allow_copy"
         android:description="@string/restriction_allow_copy_description" />
+    <restriction
+        android:key="clipboard_clear_seconds"
+        android:restrictionType="integer"
+        android:title="@string/restriction_clipboard_clear_seconds"
+        android:description="@string/restriction_clipboard_clear_seconds_description" />
+    <restriction
+        android:key="export_allowed"
+        android:restrictionType="bool"
+        android:defaultValue="true"
+        android:title="@string/restriction_export_allowed"
+        android:description="@string/restriction_export_allowed_description" />
+    <restriction
+        android:key="offline_reads"
+        android:restrictionType="bool"
+        android:defaultValue="true"
+        android:title="@string/restriction_offline_reads"
+        android:description="@string/restriction_offline_reads_description" />
+    <restriction
+        android:key="key_protection"
+        android:restrictionType="choice"
+        android:entries="@array/key_protection_entries"
+        android:entryValues="@array/key_protection_values"
+        android:defaultValue="any"
+        android:title="@string/restriction_key_protection"
+        android:description="@string/restriction_key_protection_description" />
+    <restriction
+        android:key="min_client_version"
+        android:restrictionType="string"
+        android:title="@string/restriction_min_client_version"
+        android:description="@string/restriction_min_client_version_description" />
 </restrictions>

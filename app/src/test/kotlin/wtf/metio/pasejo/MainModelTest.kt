@@ -12,6 +12,9 @@ import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PolicyDenial
+import wtf.metio.pasejo.core.PolicyReason
+import wtf.metio.pasejo.core.PolicySource
 
 class MainModelTest {
     private val store = teamStore
@@ -861,5 +864,60 @@ class MainModelTest {
         assertEquals(emptyList<StoreFile>(), env.vault.files.listed())
         assertEquals(listOf("content://other"), env.docs.released)
         assertEquals("text ${R.string.add_file_not_recipient} []", (model.ui.route as Route.AddFile).problem)
+    }
+
+    @Test
+    fun anOrganizationForbiddingCopyingHidesTheCopyButtonsOfItsStores() {
+        val (model, env) = model()
+        env.policy = env.fake.policy.copy(clipboardAllowed = false)
+        model.openEntryOf("mail")
+        assertFalse((model.ui.route as Route.Entry).allowCopy)
+    }
+
+    @Test
+    fun aCopyTheCoreRefusesCopiesNothingAndSaysWhy() {
+        val (model, env) = model()
+        val refusal = MobileException.Policy(PolicyDenial("clipboard_allowed", PolicyReason.Forbidden, PolicySource.ORGANIZATION))
+        env.fake.copyRefusal = refusal
+        model.openEntryOf("mail")
+        model.copyPassword(store, "mail")
+        env.finishAll()
+        assertEquals(emptyList<String>(), env.copied)
+        assertEquals(Shown.Message(env.describe(refusal)), model.ui.value)
+    }
+
+    @Test
+    fun theClipboardIsClearedNoLaterThanEveryLayerAllows() {
+        val (model, env) = model()
+        env.managed = ManagedConfig(clipboardClearSeconds = 30)
+        env.fake.policy = env.fake.policy.copy(clipboardClearSeconds = 20u)
+        model.openEntryOf("mail")
+        model.copyCode(store, "mail")
+        env.finishAll()
+        assertEquals(listOf("123456"), env.copied)
+        assertEquals(listOf(20), env.clearSeconds)
+        assertEquals(Shown.Message(env.text(R.string.entry_copied, 20)), model.ui.code)
+    }
+
+    @Test
+    fun theOrganizationsUnlockCapLimitsTheChoices() {
+        val (model, env) = model()
+        env.policy = env.fake.policy.copy(unlockMaxSeconds = 600u)
+        model.render()
+        env.finishAll()
+        val route = model.ui.route as Route.Stores
+        assertEquals(listOf(60, 300), route.unlockChoices)
+        assertEquals(300, route.unlockSeconds)
+        env.policy = env.fake.policy.copy(unlockMaxSeconds = 120u)
+        assertEquals(120, env.unlockSeconds())
+    }
+
+    @Test
+    fun anOutdatedReleaseNamesTheOldestAllowedOneOnTheStoresScreen() {
+        val (model, env) = model()
+        env.policy = env.fake.policy.copy(minClientVersion = "2026.12.7", outdated = true)
+        model.render()
+        env.finishAll()
+        assertEquals("2026.12.7", (model.ui.route as Route.Stores).outdated)
     }
 }
