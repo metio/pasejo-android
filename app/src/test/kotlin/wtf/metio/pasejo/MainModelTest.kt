@@ -663,4 +663,23 @@ class MainModelTest {
         env.finishAll()
         assertEquals("a restored device is not restored again", 1, env.restores)
     }
+
+    @Test
+    fun aRestoreRetriedWhileFilesAreOpenLocksThemSoOneUnlockOpensTheServersStoresToo() {
+        val (model, env) = model(null, personal)
+        env.restoreError = java.security.KeyStoreException("key store refused")
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        model.unlock()
+        env.finishAll()
+        assertTrue((model.ui.route as Route.Stores).restoreFailed)
+        env.restored = FakeDevice().apply { unlocked = false }
+        model.retryRestore()
+        env.finishAll()
+        assertTrue("the server's stores are offered for unlock: ${model.ui.route}", model.ui.route is Route.Locked)
+        model.unlock()
+        env.finishAll()
+        assertEquals(listOf("Team", "Personal"), (model.ui.route as Route.Stores).stores.map { it.label })
+    }
 }
