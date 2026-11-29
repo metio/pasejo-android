@@ -601,12 +601,16 @@ class FileSource(
         synchronized(failures) { failures.remove(store) }
         synchronized(fetchedRepositories) { fetchedRepositories -= store }
         list.remove(store)
-        // The system keeps one grant per document, so it is released only
-        // once no other listed file reads that document.
-        when {
-            repository -> repositoriesChanged()
-            list.all().none { it.git == null && it.uri == file.uri } -> documents.release(file.uri)
-        }
+        if (repository) repositoriesChanged() else release(file.uri)
+    }
+
+    /**
+     * Gives up the access to the document at `uri`, such as a chosen one
+     * that did not open. The system keeps one grant per document, so it is
+     * released only while no listed file reads that document.
+     */
+    fun release(uri: String) {
+        if (list.all().none { it.git == null && it.uri == uri }) documents.release(uri)
     }
 
     override fun unwritable(store: String) = core.unwritable(store)
