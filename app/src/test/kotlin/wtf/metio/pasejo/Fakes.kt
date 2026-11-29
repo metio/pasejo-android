@@ -176,13 +176,13 @@ class FakeFileStores : FileStoresInterface {
     }
     override fun unlocked() = open.isNotEmpty()
     override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
-        open[id] = label to emptyMap()
+        open[id] = Open(label, "", mutableMapOf(), mutableMapOf())
         return ByteArray(0)
     }
     override fun recipients(id: String) = emptyList<FileRecipient>().also { view(id) }
     override fun addRecipient(id: String, name: String, publicKey: String) = Unit.also { view(id) }
     override fun removeRecipient(id: String, publicKey: String) = Unit.also { view(id) }
-    override fun isHotp(id: String, name: String) = false.also { secret(id, name) }
+    override fun isHotp(id: String, name: String) = name in file(id).hotp
     override fun stores() = open.keys.map(::view)
     override fun reveal(id: String, name: String) = secret(id, name)
     override fun totp(id: String, name: String): TotpCode {
