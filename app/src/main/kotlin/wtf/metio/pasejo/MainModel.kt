@@ -72,8 +72,11 @@ sealed interface Route {
     data class SignIn(val server: String) : Route
     data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
 
-    /** Locked without a server device: only store files to open. */
-    data class FilesLocked(val tier: Tier?) : Route
+    /**
+     * Locked with only store files to open: there is no server device, or
+     * its session ended, which [signIn] says; the files open without it.
+     */
+    data class FilesLocked(val tier: Tier?, val signIn: Boolean = false) : Route
     data class Stores(
         val stores: List<StoreRow>,
         val offline: Boolean,
@@ -86,6 +89,8 @@ sealed interface Route {
         val canConnect: Boolean,
         /** Why the last save or removal from this screen failed. */
         val problem: String? = null,
+        /** Whether the server device's session ended, so the screen offers to sign in again. */
+        val signIn: Boolean = false,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -359,7 +364,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             repositoryOpen -> repositoryRoute()
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
-            !device.signedIn() -> Route.SignIn(device.serverUrl())
+            !device.signedIn() -> signedOut(device)
             device.organization() == null -> return join(device)
             !env.unlocked() -> return locked(device)
             else -> openRoute(device)
@@ -375,6 +380,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             !env.unlocked() -> Route.FilesLocked(env.keyTier).also { forgetEdits() }
             else -> openRoute(null)
         }
+    }
+
+    /**
+     * A device whose session ended, such as 12 hours after the sign-in. The
+     * store files open without the server, so they stay reachable and the
+     * sign-in is offered beside them.
+     */
+    private fun signedOut(device: DeviceInterface): Route = when {
+        env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl())
+        !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
+        else -> openRoute(device)
     }
 
     private fun openRoute(device: DeviceInterface?): Route {
@@ -501,6 +517,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     private fun storesRoute(device: DeviceInterface?): Route.Stores {
         val vault = env.vault
+        val signIn = device != null && !device.signedIn()
         return Route.Stores(
             stores = vault.listed().map {
                 StoreRow(
@@ -516,12 +533,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = vault.deviceError?.let(env::describe),
+            deviceProblem = (if (signIn) MobileException.NotSignedIn() else vault.deviceError)?.let(env::describe),
             offerAutofill = env.autofillMissing(),
             unlockChoices = env.managed.unlockChoices(),
             unlockSeconds = env.unlockSeconds(),
             canConnect = device == null,
             problem = saveProblem,
+            signIn = signIn,
         )
     }
 
@@ -1315,7 +1333,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             env.save()
         }) { result ->
             result.onFailure(::failed)
-            result.onSuccess { render() }
+            result.onSuccess {
+                // Store files open while the session was over lock, so the
+                // next unlock opens them and the server's stores with one
+                // authentication.
+                if (env.unlocked()) env.lock()
+                render()
+            }
         }
     }
 

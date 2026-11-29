@@ -611,7 +611,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     /** What PasejoApp calls as onChange: the redraw of the screen in front. */
     var redraw: () -> Unit = {}
 
-    override fun unlocked() = periodOpen && vault.unlocked()
+    override fun unlocked() = storesOpen(periodOpen, device, vault.files::unlocked)
     override fun lock() {
         periodOpen = false
         locks++

@@ -542,4 +542,28 @@ class MainModelTest {
         val row = (model.ui.route as Route.Stores).stores.single { it.fileId == "git-1" }
         assertEquals(env.text(R.string.error_deploy_key_missing), row.problem)
     }
+
+    @Test
+    fun anEndedServerSessionLeavesTheOpenStoreFilesReachable() {
+        val (model, env) = model(FakeDevice().apply { unlocked = false }, personal)
+        env.documents(personal to "bank=s3cret")
+        env.periodOpen = false
+        // The 12-hour session of the server ended; the store file opens without the server.
+        env.fake.signedIn = false
+        model.unlock()
+        env.finishAll()
+        assertTrue(env.vault.files.unlocked())
+        val route = model.ui.route
+        assertTrue("the open store file is listed, not $route", route is Route.Stores)
+        assertTrue((route as Route.Stores).signIn)
+        assertEquals(listOf("Personal"), route.stores.map { it.label })
+    }
+
+    @Test
+    fun anEndedServerSessionOffersTheStoreFilesWhileLocked() {
+        val (model, env) = model(FakeDevice().apply { signedIn = false }, personal)
+        env.periodOpen = false
+        model.render()
+        assertEquals(Route.FilesLocked(Tier.HARDWARE, signIn = true), model.ui.route)
+    }
 }
