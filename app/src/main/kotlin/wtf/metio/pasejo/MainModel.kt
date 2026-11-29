@@ -1340,7 +1340,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun signIn() {
         if (working) return
         val device = env.device ?: return
-        work({ device.startSignIn(MainActivity.REDIRECT).also { env.save() } }) { result ->
+        work({ env.persisting { device.startSignIn(MainActivity.REDIRECT) } }) { result ->
             result.mapCatching(env::browse).onFailure(::failed)
         }
     }
@@ -1353,10 +1353,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun finishSignIn(redirect: String) {
         val device = env.device ?: return
         busy(R.string.sign_in_finishing)
-        work({
-            device.finishSignIn(redirect)
-            env.save()
-        }) { result ->
+        work({ env.persisting { device.finishSignIn(redirect) } }) { result ->
             result.onFailure { error ->
                 if (error is MobileException.Invalid && error.reason == InvalidReasons.NO_SIGN_IN) render() else failed(error)
             }
@@ -1428,7 +1425,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (!env.unlocked()) return render()
         val route = ui.route
         val stores = env.vault
-        work({ task(stores).also { env.save() } }) { result ->
+        work({ env.persisting { task(stores) } }) { result ->
             if (ui.route == route) shown(result)
         }
     }
@@ -1451,9 +1448,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val org = env.managed.organization ?: env.setup.org
         val genesis = env.managed.genesisHash ?: env.setup.genesis
         busy(R.string.join_running)
-        work({
-            device.join(org, genesis).also { env.save() }
-        }) { result ->
+        work({ env.persisting { device.join(org, genesis) } }) { result ->
             result.onFailure(::failed)
             result.onSuccess { render() }
         }
@@ -1466,7 +1461,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val fingerprint = device.fingerprint()
         val route = Route.Locked(fingerprint, approveCommand(device.deviceId(), fingerprint, device.organization()), env.keyTier)
         ui = MainUi(route = route)
-        work({ (device.enrollment() to device.refresh()).also { env.save() } }) { result ->
+        work({ env.persisting { device.enrollment() to device.refresh() } }) { result ->
             if (ui.route != route) return@work
             val status = result.fold(
                 { (enrollment, org) ->
