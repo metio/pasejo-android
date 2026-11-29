@@ -118,6 +118,7 @@
     <string name="error_not_a_recipient">Die Speicherdatei ist nicht für dieses Telefon verschlüsselt.</string>
     <string name="reset_message_files">Die Geräteschlüssel auf diesem Telefon werden gelöscht, und pasejo vergisst die hinzugefügten Speicherdateien. Die Dateien selbst bleiben, wo sie sind.</string>
     <string name="reset_message_files_kept">pasejo vergisst auch die hinzugefügten Speicherdateien; die Dateien selbst bleiben, wo sie sind.</string>
+    <string name="reset_message_files_unreadable">Danach kann dieses Telefon die Speicherdateien nicht mehr öffnen, und eine Speicherdatei, deren einziger Empfänger dieses Telefon ist, lässt sich gar nicht mehr öffnen.</string>
     <string name="action_add_secret">Geheimnis hinzufügen</string>
     <string name="action_edit">Bearbeiten</string>
     <string name="action_rename">Umbenennen</string>

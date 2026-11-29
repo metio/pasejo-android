@@ -73,10 +73,12 @@ sealed interface Route {
     data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
 
     /**
-     * Locked with only store files to open: there is no server device, or
-     * its session ended, which [signIn] says; the files open without it.
+     * Locked with only store files to open: there is no server device,
+     * its session ended, which [signIn] says, or its join failed, which
+     * [join] says with the reason in [deviceProblem]; the files open
+     * without it.
      */
-    data class FilesLocked(val tier: Tier?, val signIn: Boolean = false) : Route
+    data class FilesLocked(val tier: Tier?, val signIn: Boolean = false, val deviceProblem: String? = null, val join: Boolean = false) : Route
     data class Stores(
         val stores: List<StoreRow>,
         val offline: Boolean,
@@ -93,6 +95,8 @@ sealed interface Route {
         val signIn: Boolean = false,
         /** Whether the saved server device could not be restored, so the screen offers to try again. */
         val restoreFailed: Boolean = false,
+        /** Whether the server device's join failed, so the screen offers to try it again. */
+        val join: Boolean = false,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -213,6 +217,18 @@ data class SyncInfo(
     }
 }
 
+/**
+ * The sentences that warn what removing this device deletes. The store
+ * files stay where they are, but the keys they are encrypted to go, so
+ * listed files are named as unreadable on this phone afterwards.
+ */
+fun resetMessage(device: Boolean, files: Boolean): List<Int> = when {
+    !device && files -> listOf(R.string.reset_message_files, R.string.reset_message_files_unreadable)
+    !device -> listOf(R.string.reset_message_files)
+    files -> listOf(R.string.reset_message, R.string.reset_message_files_kept, R.string.reset_message_files_unreadable)
+    else -> listOf(R.string.reset_message)
+}
+
 /** Everything the main screen shows at one moment. */
 data class MainUi(
     val route: Route = Route.Busy(""),
@@ -314,6 +330,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var recipientsOpen = false
     private var phoneOpen = false
 
+    /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
+    private var joinProblem: Throwable? = null
+
     /** What the repository form holds while no deploy key exists, or while the person edits it. */
     private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
 
@@ -367,7 +386,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
             !device.signedIn() -> signedOut(device)
-            device.organization() == null -> return join(device)
+            device.organization() == null && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
+            device.organization() == null -> notJoined(device)
             !env.unlocked() -> return locked(device)
             else -> openRoute(device)
         }
@@ -392,6 +412,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun signedOut(device: DeviceInterface): Route = when {
         env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl())
         !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
+        else -> openRoute(device)
+    }
+
+    /**
+     * A device whose join failed while store files are listed, as for a
+     * mistyped organization. The store files open without the server, so
+     * they stay reachable and the failure is named beside them, with a
+     * way to try the join again.
+     */
+    private fun notJoined(device: DeviceInterface): Route = when {
+        !env.unlocked() -> Route.FilesLocked(env.keyTier, deviceProblem = joinProblem?.let(env::describe), join = true).also { forgetEdits() }
         else -> openRoute(device)
     }
 
@@ -536,7 +567,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = env.deviceProblem(),
+            deviceProblem = joinProblem?.let(env::describe) ?: env.deviceProblem(),
             offerAutofill = env.autofillMissing(),
             unlockChoices = env.managed.unlockChoices(),
             unlockSeconds = env.unlockSeconds(),
@@ -545,6 +576,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             problem = saveProblem,
             signIn = signIn,
             restoreFailed = restoreError != null,
+            join = joinProblem != null,
         )
     }
 
@@ -1277,6 +1309,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun reset() = work({ env.reset() }) {
+        joinProblem = null
         adding = false
         addProblem = null
         creating = false
@@ -1298,6 +1331,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun retryRestore() = work({ env.restore() }) {
         deviceArrived()
+        render()
+    }
+
+    /** Runs the join of the device again, after one that failed while store files were listed. */
+    fun retryJoin() {
+        if (working) return
+        joinProblem = null
         render()
     }
 
@@ -1337,6 +1377,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onFailure(::failed)
             result.onSuccess {
                 connecting = false
+                joinProblem = null
                 deviceArrived()
                 render()
             }
@@ -1452,13 +1493,26 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         )
     }
 
+    /**
+     * Joins the organization of the set-up. A failure while store files
+     * are listed is kept and named beside them; without files it fills the
+     * screen, whose Retry joins again.
+     */
     private fun join(device: DeviceInterface) {
         val org = env.managed.organization ?: env.setup.org
         val genesis = env.managed.genesisHash ?: env.setup.genesis
         busy(R.string.join_running)
         work({ env.persisting { device.join(org, genesis) } }) { result ->
-            result.onFailure(::failed)
-            result.onSuccess { render() }
+            result.onFailure { error ->
+                if (env.vault.files.listed().isEmpty()) return@work failed(error)
+                joinProblem = error
+                render()
+            }
+            result.onSuccess {
+                joinProblem = null
+                deviceArrived()
+                render()
+            }
         }
     }
 

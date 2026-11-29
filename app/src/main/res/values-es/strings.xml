@@ -118,6 +118,7 @@
     <string name="error_not_a_recipient">El archivo de almacén no está cifrado para este teléfono.</string>
     <string name="reset_message_files">Se eliminan las claves del dispositivo en este teléfono y pasejo olvida los archivos de almacén que añadiste. Los archivos se quedan donde están.</string>
     <string name="reset_message_files_kept">pasejo también olvida los archivos de almacén que añadiste; los archivos se quedan donde están.</string>
+    <string name="reset_message_files_unreadable">Después, este teléfono ya no puede abrir los archivos de almacén, y un archivo de almacén cuyo único destinatario es este teléfono ya no se puede abrir en absoluto.</string>
     <string name="action_add_secret">Añadir secreto</string>
     <string name="action_edit">Editar</string>
     <string name="action_rename">Cambiar nombre</string>

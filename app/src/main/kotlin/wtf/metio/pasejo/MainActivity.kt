@@ -141,6 +141,8 @@ class MainActivity : ComponentActivity() {
                 current.tier,
                 model::unlock,
                 onSignIn = if (current.signIn) model::signIn else null,
+                deviceProblem = current.deviceProblem,
+                onJoin = if (current.join) model::retryJoin else null,
             ) { confirmingReset = true }
             is Route.Setup -> SetupScreen(current.server, current.org, current.genesis, current.checkpoint, current.tier, model::create)
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
@@ -160,6 +162,7 @@ class MainActivity : ComponentActivity() {
                 deviceProblem = current.deviceProblem,
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
+                onRetryJoin = if (current.join) model::retryJoin else null,
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -264,11 +267,9 @@ class MainActivity : ComponentActivity() {
         if (confirmingReset) {
             ConfirmDialog(
                 title = stringResource(R.string.reset_title),
-                text = when {
-                    app.device == null -> stringResource(R.string.reset_message_files)
-                    app.vault.files.listed().isEmpty() -> stringResource(R.string.reset_message)
-                    else -> stringResource(R.string.reset_message) + " " + stringResource(R.string.reset_message_files_kept)
-                },
+                text = resetMessage(device = app.device != null, files = app.vault.files.listed().isNotEmpty())
+                    .map { stringResource(it) }
+                    .joinToString(" "),
                 confirm = stringResource(R.string.action_reset),
                 onConfirm = {
                     confirmingReset = false
