@@ -16,10 +16,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.attestationReport
 import wtf.metio.pasejo.core.generateSecret
 import wtf.metio.pasejo.core.recipient
 import wtf.metio.pasejo.core.softwareAgreement
@@ -50,6 +52,29 @@ class DeviceKeysTest {
 
     private fun secure(level: Int) =
         level == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT || level == KeyProperties.SECURITY_LEVEL_STRONGBOX
+
+    @Test
+    fun hardwareKeysCarryAnAttestationTheCoreVerifies() {
+        keys.create(Tier.HARDWARE)
+        assumeTrue("the key store keeps keys in software", keys.securityLevels().values.all(::secure))
+        val (signing, agreement) = requireNotNull(keys.attestation()) { "the key store attested no chain" }
+        val report = attestationReport(signing, agreement, (System.currentTimeMillis() / 1000).toULong())
+        assertNull(report.problem, report.problem)
+        assertTrue(report.security, report.security in setOf("trusted_environment", "strong_box"))
+        assertNotNull(report.bootState)
+        assertArrayEquals(Spki.raw(certificate(signing[0]).publicKey.encoded), keys.signer().publicKey())
+        assertArrayEquals(Spki.raw(certificate(agreement[0]).publicKey.encoded), keys.agreementPublicKey())
+    }
+
+    @Test
+    fun sealedKeysCarryNoAttestation() {
+        keys.create(Tier.SEALED)
+        assertNull(keys.attestation())
+    }
+
+    private fun certificate(der: ByteArray) =
+        java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(der.inputStream()) as java.security.cert.X509Certificate
 
     @Test
     fun everyKeyIsInSecureHardware() {

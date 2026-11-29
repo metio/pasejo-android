@@ -160,19 +160,46 @@ class DeviceKeys(
     }
 
     private fun createHardware() {
-        generatePair(
+        generateAttested(
             "EC",
             KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
                 .setDigests(KeyProperties.DIGEST_NONE)
                 .unlockedDeviceRequired(),
         )
-        generatePair(
+        generateAttested(
             "XDH",
             KeyGenParameterSpec.Builder(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
                 .authenticated(AUTHENTICATION_WINDOW_SECONDS),
         )
+    }
+
+    /**
+     * Generates a key with an attestation, which an organization may require
+     * at enrollment, and without one on a key store that cannot attest.
+     */
+    private fun generateAttested(algorithm: String, spec: KeyGenParameterSpec.Builder) {
+        try {
+            generatePair(algorithm, spec.setAttestationChallenge(ATTESTATION_CHALLENGE))
+        } catch (error: java.security.ProviderException) {
+            generatePair(algorithm, spec.setAttestationChallenge(null))
+        }
+    }
+
+    /**
+     * The attestation chains of the signing and agreement keys, leaf first,
+     * or `null` when the keys are sealed or the key store did not attest
+     * them.
+     */
+    fun attestation(): Pair<List<ByteArray>, List<ByteArray>>? {
+        if (tier != Tier.HARDWARE) return null
+        val chain = { alias: String ->
+            store.getCertificateChain(alias)?.takeIf { it.size > 1 }?.map { it.encoded }
+        }
+        val signing = chain(signingAlias) ?: return null
+        val agreement = chain(agreementAlias) ?: return null
+        return signing to agreement
     }
 
     private fun createSealed() {
@@ -270,6 +297,13 @@ class DeviceKeys(
 
         /** How long one authentication opens the hardware tier's age identity. */
         const val AUTHENTICATION_WINDOW_SECONDS = 15
+
+        /**
+         * The challenge attested keys carry. The server checks that an
+         * attestation names the device's own keys, so a fixed challenge
+         * suffices.
+         */
+        private val ATTESTATION_CHALLENGE = "pasejo device keys".toByteArray()
 
         private const val RSA_OAEP = "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"
         private val OAEP = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)

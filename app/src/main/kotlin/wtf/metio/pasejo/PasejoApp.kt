@@ -161,13 +161,15 @@ class PasejoApp : Application() {
     }
 
     /**
-     * Declares the keys' tier, which a join carries into the enrollment,
-     * and hands the managed configuration to `device` as its policy layer.
-     * The core keeps neither in the device state, so every created or
-     * restored device gets both.
+     * Declares the keys' tier and attaches their attestation, which a join
+     * carries into the enrollment, and hands the managed configuration to
+     * `device` as its policy layer. The core keeps neither the tier nor the
+     * policy layer in the device state, so every created or restored device
+     * gets all three.
      */
     private fun configure(device: Device) {
         keys.tier?.let { device.declareTier(if (it == Tier.HARDWARE) DeviceTier.HARDWARE else DeviceTier.SEALED) }
+        keys.attestation()?.let { (signing, agreement) -> device.attest(signing, agreement) }
         device.setDevicePolicy(managed.policyEntries())
     }
 
