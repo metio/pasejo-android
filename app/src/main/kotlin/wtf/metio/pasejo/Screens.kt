@@ -218,8 +218,9 @@ fun SetupScreen(
     genesis: SetupField,
     checkpoint: SetupField,
     tier: Tier,
+    onBack: (() -> Unit)? = null,
     onContinue: (SetupValues) -> Unit,
-) = Page(title = null) {
+) = Page(title = null, onBack = onBack) {
     var serverValue by rememberSaveable { mutableStateOf(server.value) }
     var orgValue by rememberSaveable { mutableStateOf(org.value) }
     var genesisValue by rememberSaveable { mutableStateOf(genesis.value) }

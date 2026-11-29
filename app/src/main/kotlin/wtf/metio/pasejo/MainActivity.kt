@@ -146,7 +146,15 @@ class MainActivity : ComponentActivity() {
                 onJoin = if (current.join) model::retryJoin else null,
                 onForget = if (current.join) model::forgetServer else null,
             ) { confirmingReset = true }
-            is Route.Setup -> SetupScreen(current.server, current.org, current.genesis, current.checkpoint, current.tier, model::create)
+            is Route.Setup -> SetupScreen(
+                current.server,
+                current.org,
+                current.genesis,
+                current.checkpoint,
+                current.tier,
+                onBack = if (current.cancellable) model::back else null,
+                onContinue = model::create,
+            )
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
             is Route.Locked -> LockedScreen(current.fingerprint, current.command, current.tier, ui.lockStatus, model::unlock) {
                 confirmingReset = true
