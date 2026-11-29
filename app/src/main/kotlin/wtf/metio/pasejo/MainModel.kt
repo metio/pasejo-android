@@ -186,6 +186,8 @@ data class SyncInfo(
     val hostFingerprint: String,
     val hostKeyConfirmed: Long,
     val presentedFingerprint: String? = null,
+    /** The key whose fingerprint is [presentedFingerprint], which trusting pins. */
+    val presentedKey: String? = null,
 ) {
     companion object {
         fun of(settings: GitSettings) = SyncInfo(
@@ -199,6 +201,7 @@ data class SyncInfo(
             hostFingerprint = KeyFingerprints.ssh(settings.hostKey),
             hostKeyConfirmed = settings.hostKeyConfirmed,
             presentedFingerprint = settings.presented?.let(KeyFingerprints::ssh),
+            presentedKey = settings.presented,
         )
     }
 }
@@ -857,15 +860,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Takes the key the host presented instead of the pinned one, which the
-     * person compared with the host's published key and confirmed, and
-     * connects with it.
+     * Takes `shown`, the key the host presented instead of the pinned one,
+     * which the person compared with the host's published key and
+     * confirmed, and connects with it. A host that presents yet another key
+     * by now pins nothing, and the section shows that key's fingerprint.
      */
-    fun trustHostKey() {
+    fun trustHostKey(shown: String) {
         val id = syncStore ?: return
         if (working) return
         busy(R.string.repository_connecting)
-        env.trustHostKey(id) { result ->
+        env.trustHostKey(id, shown) { result ->
             syncProblem = result.exceptionOrNull()?.let(env::describe)
             render()
         }

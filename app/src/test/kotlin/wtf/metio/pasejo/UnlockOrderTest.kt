@@ -130,7 +130,7 @@ class UnlockOrderTest {
         assertTrue(platform.unlock().isFailure)
         platform.events.clear()
         var result: Result<Unit>? = null
-        platform.trustHostKey("git-1") { result = it }
+        platform.trustHostKey("git-1", "ssh-ed25519 AAAAotherHostKey") { result = it }
         platform.finishAll()
         assertTrue(result.toString(), result!!.isSuccess)
         assertEquals(listOf("git.open:git-1", "authenticate"), platform.events.network())
@@ -146,7 +146,7 @@ class UnlockOrderTest {
         host.hostKey = "ssh-ed25519 AAAAotherHostKey"
         platform.unlock()
         platform.authentication = Result.failure(IllegalStateException("cancelled"))
-        platform.trustHostKey("git-1") {}
+        platform.trustHostKey("git-1", "ssh-ed25519 AAAAotherHostKey") {}
         platform.finishAll()
         assertEquals(HOST_KEY, platform.vault.files.repository("git-1")!!.hostKey)
     }

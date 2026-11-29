@@ -206,17 +206,21 @@ private fun Detail(label: Int, value: String, tag: String) = Column {
 fun SyncScreen(
     route: Route.Sync,
     onSyncNow: () -> Unit,
-    onTrust: () -> Unit,
+    onTrust: (String) -> Unit,
     onCopy: (String) -> Unit,
     onBack: () -> Unit,
 ) = Page(title = stringResource(R.string.sync_title, route.label), onBack = onBack) {
-    var trusting by remember { mutableStateOf(false) }
+    // The key and fingerprint shown when the person tapped Trust, so the
+    // dialog and the trust stay with what they compared even if a redraw
+    // shows another key meanwhile.
+    var trusting by remember { mutableStateOf<Pair<String, String>?>(null) }
     val sync = route.sync
     val presented = sync.presentedFingerprint
-    if (presented != null) {
+    val presentedKey = sync.presentedKey
+    if (presented != null && presentedKey != null) {
         Notice(stringResource(R.string.sync_host_key_changed), Tone.WARNING, Icons.Filled.Warning)
         Detail(R.string.sync_presented_key, presented, "presented-fingerprint")
-        Button(onClick = { trusting = true }, modifier = Modifier.fillMaxWidth().testTag("trust-host-key")) {
+        Button(onClick = { trusting = presentedKey to presented }, modifier = Modifier.fillMaxWidth().testTag("trust-host-key")) {
             Text(stringResource(R.string.action_trust_host_key))
         }
     }
@@ -252,16 +256,16 @@ fun SyncScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    if (trusting && presented != null) {
+    trusting?.let { (key, fingerprint) ->
         ConfirmDialog(
             title = stringResource(R.string.trust_host_key_title),
-            text = stringResource(R.string.trust_host_key_message, presented),
+            text = stringResource(R.string.trust_host_key_message, fingerprint),
             confirm = stringResource(R.string.action_trust_host_key),
             onConfirm = {
-                trusting = false
-                onTrust()
+                trusting = null
+                onTrust(key)
             },
-            onDismiss = { trusting = false },
+            onDismiss = { trusting = null },
         )
     }
 }
