@@ -341,4 +341,22 @@ class GitSyncTest {
         files.setSecret("git-1", "mail", "new")
         assertEquals(Result.success(SaveResult.Saved), runCatching { files.save("git-1", null) })
     }
+
+    /** A background job that cannot merge an open store's waiting save keeps saying the save waits. */
+    @Test
+    fun theBackgroundJobLeavesAnOpenStoresMergeForTheDevicesKey() {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore("mail=pw")
+        val files = platform.vault.files
+        files.open(unusedIdentity)
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        assertEquals(SaveResult.Pending, files.save("git-1", null))
+        host.offline = false
+        host.bytes = "mail=pw;bank=laptop;"
+        files.syncInBackground()
+        assertTrue("the edits are not in the repository", files.edited("git-1"))
+        assertTrue(platform.git.pending("git-1"))
+        assertTrue("the store no longer says its save waits", files.repository("git-1")!!.waiting)
+    }
 }
