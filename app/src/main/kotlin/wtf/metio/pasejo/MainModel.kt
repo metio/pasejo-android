@@ -634,10 +634,22 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Opens and lists the document the person chose. A file that does not
      * open keeps the screen with the reason; one not encrypted to this
-     * phone says how to add the phone as a recipient.
+     * phone says how to add the phone as a recipient. A document listed
+     * already is shown as its store instead, since one document listed
+     * twice would open as two stores that save over each other.
      */
     fun fileChosen(uri: String, label: String) {
         if (working) return
+        val listed = env.vault.files.listed().firstOrNull { it.git == null && it.uri == uri }
+        if (listed != null) {
+            adding = false
+            addProblem = null
+            store = env.vault.stores().firstOrNull { it.id == listed.id }
+            entry = null
+            recipientsOpen = false
+            forgetEdits()
+            return render()
+        }
         val file = StoreFile("file-${UUID.randomUUID()}", uri, label)
         busy(R.string.add_file_opening)
         env.addStoreFile(file) { result ->
