@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">Questo telefono non ha ancora chiavi. pasejo le crea quando aggiungi o crei un file di archivio o ti connetti a un server.</string>
     <string name="this_phone_reading">Lettura delle chiavi di questo telefono…</string>
     <string name="recipients_computer">Su un computer</string>
-    <string name="refusal_hotp_not_written">Questo codice compare quando il contatore avanzato è salvato. Il salvataggio è in attesa; richiedilo quando è scritto.</string>
-    <string name="refusal_hotp_not_advanced">Un altro dispositivo ha fatto avanzare ulteriormente questo contatore, quindi questo codice non viene mostrato. Richiedi il codice successivo.</string>
     <string name="git_unreachable">Il server git non è raggiungibile.</string>
     <string name="git_remote_invalid">Questo non è un indirizzo SSH di repository. Usa ssh://git@host/owner/repo.git oppure git@host:owner/repo.git.</string>
     <string name="git_key_invalid">Una chiave SSH di questo archivio non è utilizzabile.</string>

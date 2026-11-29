@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">이 휴대전화에는 아직 키가 없습니다. 저장소 파일을 추가하거나 만들거나 서버에 연결하면 pasejo가 키를 만듭니다.</string>
     <string name="this_phone_reading">이 휴대전화의 키를 읽는 중…</string>
     <string name="recipients_computer">컴퓨터에서</string>
-    <string name="refusal_hotp_not_written">이 코드는 증가한 카운터가 저장되면 표시됩니다. 저장이 대기 중이니, 기록된 뒤 다시 요청하세요.</string>
-    <string name="refusal_hotp_not_advanced">다른 기기가 이 카운터를 더 증가시켜 이 코드는 표시되지 않습니다. 다음 코드를 요청하세요.</string>
     <string name="git_unreachable">Git 서버에 연결할 수 없습니다.</string>
     <string name="git_remote_invalid">리포지토리의 SSH 주소가 아닙니다. ssh://git@host/owner/repo.git 또는 git@host:owner/repo.git 형식을 사용하세요.</string>
     <string name="git_key_invalid">이 저장소의 SSH 키를 사용할 수 없습니다.</string>

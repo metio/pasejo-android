@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">Ce téléphone n’a pas encore de clés. pasejo les crée lorsque vous ajoutez ou créez un fichier de coffre ou vous connectez à un serveur.</string>
     <string name="this_phone_reading">Lecture des clés de ce téléphone…</string>
     <string name="recipients_computer">Sur un ordinateur</string>
-    <string name="refusal_hotp_not_written">Ce code s’affiche une fois le compteur avancé enregistré. L’enregistrement est en attente ; redemandez-le une fois qu’il est écrit.</string>
-    <string name="refusal_hotp_not_advanced">Un autre appareil a avancé ce compteur plus loin, ce code n’est donc pas affiché. Demandez le code suivant.</string>
     <string name="git_unreachable">Le serveur git est injoignable.</string>
     <string name="git_remote_invalid">Ce n’est pas une adresse SSH de dépôt. Utilisez ssh://git@host/owner/repo.git ou git@host:owner/repo.git.</string>
     <string name="git_key_invalid">Une clé SSH de ce coffre est inutilisable.</string>

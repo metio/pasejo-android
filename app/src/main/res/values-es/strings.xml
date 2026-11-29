@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">Este teléfono aún no tiene claves. pasejo las crea cuando añades o creas un archivo de almacén o te conectas a un servidor.</string>
     <string name="this_phone_reading">Leyendo las claves de este teléfono…</string>
     <string name="recipients_computer">En un ordenador</string>
-    <string name="refusal_hotp_not_written">Este código aparece cuando se guarde el contador avanzado. El guardado está en espera; vuelve a pedirlo cuando esté escrito.</string>
-    <string name="refusal_hotp_not_advanced">Otro dispositivo avanzó más este contador, así que este código no se muestra. Pide el siguiente código.</string>
     <string name="git_unreachable">No se puede contactar con el servidor git.</string>
     <string name="git_remote_invalid">Esta no es una dirección SSH de repositorio. Usa ssh://git@host/owner/repo.git o git@host:owner/repo.git.</string>
     <string name="git_key_invalid">Una clave SSH de este almacén no se puede usar.</string>
