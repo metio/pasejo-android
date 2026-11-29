@@ -497,9 +497,11 @@ class FileSource(
             }
             try {
                 if (file.id in open) {
-                    val outcome = connected(file.id) { git().save(file.id, FileStoreMerge(core, file.id, null)) }
+                    connected(file.id) { git().save(file.id, FileStoreMerge(core, file.id, null)) }
                     connected(file.id) { git().pull(file.id) }
-                    record(file.id, reached = true, waiting = outcome == SyncOutcome.PENDING)
+                    // A commit that needs the device's key for its merge
+                    // still waits, as it does for a closed store.
+                    record(file.id, reached = true, waiting = git().pending(file.id))
                 } else {
                     unreachable = pushClosed(file, settings) || unreachable
                 }
