@@ -29,6 +29,9 @@ object Fields {
     private val TEXT_EMAILS = setOf(0x00000020, 0x000000d0)
 
     private val PASSWORD_HINTS = setOf("password", "current-password")
+
+    /** androidx.autofill's AUTOFILL_HINT_NEW_PASSWORD, lowercased: a field for a password still to be chosen. */
+    private const val NEW_PASSWORD_HINT = "newpassword"
     private val USERNAME_HINTS = setOf("username", "emailaddress", "email", "phone")
     private val OTP_HINTS = setOf("smsotpcode", "one-time-code", "2faappotpcode")
     private val USERNAME_WORDS = listOf("user", "login", "email", "e-mail", "account")
@@ -38,7 +41,7 @@ object Fields {
     fun classify(field: FieldInfo): FieldKind? {
         val hints = field.hints.map { it.lowercase(Locale.ROOT) }
         val autocomplete = field.htmlAutocomplete?.lowercase(Locale.ROOT)?.split(' ').orEmpty()
-        if ("new-password" in autocomplete) return null
+        if ("new-password" in autocomplete || NEW_PASSWORD_HINT in hints) return null
         if (hints.any { it in OTP_HINTS } || "one-time-code" in autocomplete) return FieldKind.OTP
         if (hints.any { it in PASSWORD_HINTS } || "current-password" in autocomplete) return FieldKind.PASSWORD
         if (hints.any { it in USERNAME_HINTS } || autocomplete.any { it == "username" || it == "email" }) {
