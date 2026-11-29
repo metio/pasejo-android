@@ -373,4 +373,16 @@ class FileEditingTest {
         assertEquals("text ${R.string.sync_moved_on} []", (model.ui.route as Route.EditSecret).saveProblem)
         assertEquals("mail=old;bank=theirs;work=later", env.documents[personal.uri])
     }
+
+    @Test
+    fun editingIsRefusedWhileTheManagedConfigurationForbidsCopying() {
+        val (model, env) = unlocked("mail=hunter2")
+        env.managed = ManagedConfig(allowCopy = false)
+        val view = model.openFileEntry("mail")
+        assertFalse(model.entry().allowCopy)
+        model.editSecret(view, "mail")
+        env.finishAll()
+        assertTrue("the secret stays out of the copyable edit field: ${model.ui.route}", model.ui.route is Route.Entry)
+        assertEquals(Shown.Message("text ${R.string.edit_copy_forbidden} []"), model.ui.value)
+    }
 }

@@ -119,6 +119,7 @@
     <string name="reset_message_files">このスマートフォンのデバイス鍵が削除され、pasejo は追加したストアファイルを忘れます。ファイル自体はそのまま残ります。</string>
     <string name="reset_message_files_kept">pasejo は追加したストアファイルも忘れます。ファイル自体はそのまま残ります。</string>
     <string name="reset_message_files_unreadable">その後、このスマートフォンではストアファイルを開けなくなり、このスマートフォンだけが受信者のストアファイルはどこでも開けなくなります。</string>
+    <string name="edit_copy_forbidden">組織がコピーを許可していません。編集欄では値をコピーできてしまうため、このスマートフォンではシークレットを編集できません。</string>
     <string name="action_add_secret">シークレットを追加</string>
     <string name="action_edit">編集</string>
     <string name="action_rename">名前を変更</string>

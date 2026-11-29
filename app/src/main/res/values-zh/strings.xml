@@ -119,6 +119,7 @@
     <string name="reset_message_files">这部手机上的设备密钥将被删除，pasejo 会忘记你添加的存储库文件。文件本身保留在原处。</string>
     <string name="reset_message_files_kept">pasejo 也会忘记你添加的存储库文件；文件本身保留在原处。</string>
     <string name="reset_message_files_unreadable">此后这部手机无法再打开存储库文件，而唯一接收者是这部手机的存储库文件将完全无法再打开。</string>
+    <string name="edit_copy_forbidden">你的组织不允许复制。编辑框会让值可以被复制，因此无法在这部手机上编辑机密。</string>
     <string name="action_add_secret">添加机密</string>
     <string name="action_edit">编辑</string>
     <string name="action_rename">重命名</string>
