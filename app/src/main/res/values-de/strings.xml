@@ -265,4 +265,6 @@
     <string name="action_close">Schließen</string>
     <string name="key_share_title">Öffentlichen Schlüssel teilen</string>
     <string name="key_qr_description">QR-Code des öffentlichen Schlüssels</string>
+    <string name="sync_moved_on">Ein anderes Gerät hat den Speicher während der Synchronisierung geändert. Deine Änderungen bleiben auf diesem Telefon; synchronisiere erneut, um sie zusammenzuführen.</string>
+    <string name="error_not_fetched">Dieser Speicher wurde hinzugefügt, während die Speicher geöffnet wurden. Sperre und entsperre, um ihn zu öffnen.</string>
 </resources>

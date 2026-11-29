@@ -265,4 +265,6 @@
     <string name="action_close">Fermer</string>
     <string name="key_share_title">Partager la clé publique</string>
     <string name="key_qr_description">Code QR de la clé publique</string>
+    <string name="sync_moved_on">Un autre appareil a modifié le coffre pendant la synchronisation. Vos modifications restent sur ce téléphone ; synchronisez à nouveau pour les fusionner.</string>
+    <string name="error_not_fetched">Ce coffre a été ajouté pendant l’ouverture des coffres. Verrouillez puis déverrouillez pour l’ouvrir.</string>
 </resources>

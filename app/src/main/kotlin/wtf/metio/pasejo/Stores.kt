@@ -169,9 +169,21 @@ interface StoreEditor {
     /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
     fun save(store: String, identity: KeyAgreement?): SaveResult
 
-    /** Opens `store` again from its document's current bytes, dropping the edits that were not written. */
-    fun reopen(store: String, identity: KeyAgreement)
+    /**
+     * Reads what [reopen] needs, before the authentication: the document's
+     * current bytes, or a repository's branch as fetched now.
+     */
+    fun reread(store: String): Reread
+
+    /** Opens `store` again from what [reread] read, dropping the edits that were not written. */
+    fun reopen(store: String, identity: KeyAgreement, read: Reread)
 }
+
+/** A store's current file as [StoreEditor.reread] read it. */
+class Reread(internal val bytes: ByteArray)
+
+/** A file listed after the stores were read for an unlock; the next unlock opens it. */
+class NotFetchedException : Exception()
 
 /** A store file that did not open during the last unlock. */
 data class FailedFile(val file: StoreFile, val error: Throwable)
@@ -265,10 +277,15 @@ class FileSource(
         }
     }
 
-    private fun Fetched.of(file: StoreFile): Fetched.Read = reads[file.id]?.getOrThrow() ?: read(file, file.git?.hostKey)
+    /**
+     * What [fetch] read for `file`. A file it did not read, listed after
+     * it ran, is not read now: reading it could reach a git host inside a
+     * hardware key's short window.
+     */
+    private fun Fetched.of(file: StoreFile): Fetched.Read = reads[file.id]?.getOrThrow() ?: throw NotFetchedException()
 
     /** Opens `file` and lists it only once it opened, so a file this phone cannot read is never kept. */
-    fun add(file: StoreFile, identity: KeyAgreement, fetched: Fetched = Fetched.NOTHING) {
+    fun add(file: StoreFile, identity: KeyAgreement, fetched: Fetched = fetch(listOf(file))) {
         decrypt(file, fetched.of(file), identity)
         list.add(file)
     }
@@ -341,7 +358,7 @@ class FileSource(
      * head and lists it once it opened, so a repository this phone cannot
      * read is never kept.
      */
-    fun addRepository(file: StoreFile, identity: KeyAgreement, fetched: Fetched = Fetched.NOTHING) {
+    fun addRepository(file: StoreFile, identity: KeyAgreement, fetched: Fetched = fetch(listOf(file))) {
         val read = fetched.of(file)
         decrypt(file, read, identity)
         val reached = read is Fetched.Read.Head && !read.head.offline
@@ -379,20 +396,30 @@ class FileSource(
     /** The git settings of `store`, which only a store in a repository has. */
     fun repository(store: String): GitSettings? = list.all().firstOrNull { it.id == store }?.git
 
+    /** Fetches the branch of `store` for [sync], before the authentication. */
+    fun pullForSync(store: String): ByteArray = connected(store) { git().pull(store) }
+
     /**
-     * Saves the edits of `store`, pushes them and then reads the file at
-     * the repository's new head, so changes other devices pushed show.
+     * Merges the edits of `store` with `pulled`, its branch as fetched
+     * before the authentication, reads the branch where the store holds no
+     * edits, and only then pushes, without the device's key. A branch that
+     * moved on after the fetch needs the key again for its merge, so the
+     * push answers [SaveResult.NeedsIdentity] and the edits stay unsaved.
      * Only a store in a repository syncs.
      */
-    fun sync(store: String, identity: KeyAgreement): SaveResult {
-        val result = save(store, identity)
-        if (result == SaveResult.Saved) {
-            val bytes = connected(store) { git().pull(store) }
-            core.refresh(store, bytes, identity)
-            record(store, reached = true)
+    fun sync(store: String, identity: KeyAgreement, pulled: ByteArray): SaveResult {
+        val written = when (val outcome = core.save(store, pulled, identity)) {
+            SaveOutcome.Unchanged, SaveOutcome.NeedsIdentity -> null
+            is SaveOutcome.Write -> outcome.bytes
+            is SaveOutcome.Conflicts -> return SaveResult.Conflicts(outcome.conflicts)
+            is SaveOutcome.Unwritable -> return SaveResult.Unwritable(outcome.recipient)
         }
-        return result
+        core.refresh(store, pulled, identity)
+        return saveRepository(store, FileStoreMerge(core, store, identity = null, merged = written?.let { pulled to it }))
     }
+
+    /** Pulls, merges and pushes `store`; for callers outside an authentication window. */
+    fun sync(store: String, identity: KeyAgreement): SaveResult = sync(store, identity, pullForSync(store))
 
     /** The key the host of `store` presented instead of the pinned one, if it did. */
     fun presentedKey(store: String): String? = repository(store)?.presented
@@ -535,8 +562,10 @@ class FileSource(
      * takes the bytes as written only once the host accepted the push; a
      * host that cannot be reached leaves the commit on the phone, pending.
      */
-    private fun saveRepository(store: String, identity: KeyAgreement?): SaveResult {
-        val merge = FileStoreMerge(core, store, identity)
+    private fun saveRepository(store: String, identity: KeyAgreement?): SaveResult =
+        saveRepository(store, FileStoreMerge(core, store, identity))
+
+    private fun saveRepository(store: String, merge: FileStoreMerge): SaveResult {
         val outcome = try {
             connected(store) { git().save(store, merge) }
         } catch (error: GitException) {
@@ -560,12 +589,28 @@ class FileSource(
      * in a repository also drops a commit that waits for a push, by fetching
      * the repository anew.
      */
-    override fun reopen(store: String, identity: KeyAgreement) {
+    override fun reread(store: String): Reread {
         val file = file(store)
-        if (file.git != null) git().remove(store)
-        decrypt(file, read(file, file.git?.hostKey), identity)
-        if (file.git != null) record(store, reached = false, waiting = false)
+        return Reread(if (file.git == null) documents.read(file.uri) else connected(store) { git().pull(store) })
     }
+
+    /**
+     * For a store in a repository, the local repository is then cloned
+     * anew, which drops a commit that waits for a push; that reaches the
+     * host only after the decryption, outside a hardware key's window.
+     */
+    override fun reopen(store: String, identity: KeyAgreement, read: Reread) {
+        val file = file(store)
+        core.open(file.id, file.label, read.bytes, identity)
+        synchronized(failures) { failures.remove(file.id) }
+        val settings = file.git ?: return
+        git().remove(store)
+        connected(store) { git().open(store, settings.remote(), keys(store, settings.hostKey)) }
+        record(store, reached = true, waiting = false)
+    }
+
+    /** Rereads and reopens `store`; for callers outside an authentication window. */
+    fun reopen(store: String, identity: KeyAgreement) = reopen(store, identity, reread(store))
 
     fun lock() {
         core.lock()
