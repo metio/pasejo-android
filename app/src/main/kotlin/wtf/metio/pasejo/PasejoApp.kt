@@ -152,10 +152,11 @@ class PasejoApp : Application() {
     }
 
     /**
-     * Whether store keys or files are open; drops them once the period or
-     * the session ended, since an unlock period never outlasts the session.
+     * Whether store keys or files are open; see [storesOpen]. A server
+     * session that ended closes the server's stores and leaves the store
+     * files open for the rest of the period.
      */
-    fun unlocked(): Boolean = storesOpen(clock.open(), device, vault.files::unlocked, ::lock)
+    fun unlocked(): Boolean = storesOpen(clock.open(), device, vault.files::unlocked)
 
     /** The unlock period the person chose, before the policy caps it. */
     var chosenUnlockSeconds: Int

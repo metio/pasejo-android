@@ -548,14 +548,20 @@ fun LockedScreen(
     ResetButton(onReset)
 }
 
-/** The locked screen without a server device: no approval to show, only the store files to open. */
+/**
+ * The locked screen with only store files to open: no approval to show.
+ * A server device whose session ended offers its sign-in through [onSignIn].
+ */
 @Composable
-fun FilesLockedScreen(tier: Tier?, onUnlock: () -> Unit, onReset: () -> Unit) = Page(title = null) {
+fun FilesLockedScreen(tier: Tier?, onUnlock: () -> Unit, onSignIn: (() -> Unit)? = null, onReset: () -> Unit) = Page(title = null) {
     Hero(stringResource(R.string.locked_title), stringResource(R.string.files_locked_explanation))
     if (tier != null) TierNotice(tier)
     Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
+    }
+    if (onSignIn != null) {
+        OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
     }
     ResetButton(onReset)
 }
@@ -585,6 +591,7 @@ fun StoresScreen(
     onLock: () -> Unit,
     deviceProblem: String? = null,
     canConnect: Boolean = false,
+    onSignIn: (() -> Unit)? = null,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
@@ -603,6 +610,9 @@ fun StoresScreen(
 ) {
     if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
     if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
+    if (onSignIn != null) {
+        OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
+    }
     if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
     var removing by remember { mutableStateOf<StoreRow?>(null) }
     var deleting by remember { mutableStateOf<StoreRow?>(null) }

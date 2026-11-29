@@ -59,27 +59,28 @@ class UnlockClockTest {
     @Test
     fun anEndedPeriodAnswersWithoutTheDevice() {
         val device = FakeDevice().apply { held = true }
-        assertEquals(false, storesOpen(period = false, device = device) { error("not closed") })
+        assertEquals(false, storesOpen(period = false, device = device) { error("files asked") })
         assertEquals(emptyList<String>(), device.outsideCalls)
     }
 
     @Test
-    fun aLostSessionClosesTheStores() {
-        var closed = false
-        assertEquals(false, storesOpen(true, FakeDevice().apply { signedIn = false }) { closed = true })
-        assertEquals(true, closed)
+    fun anEndedSessionLocksTheServersStoresAndLeavesTheFilesOpen() {
+        val device = FakeDevice().apply { signedIn = false }
+        assertEquals(true, storesOpen(true, device) { true })
+        assertEquals(false, device.unlocked)
+        assertEquals(false, storesOpen(true, FakeDevice().apply { signedIn = false }) { false })
     }
 
     @Test
     fun aRunningPeriodAsksTheDevice() {
-        assertEquals(true, storesOpen(true, FakeDevice()) { error("not closed") })
-        assertEquals(false, storesOpen(true, FakeDevice().apply { unlocked = false }) { error("not closed") })
+        assertEquals(true, storesOpen(true, FakeDevice()))
+        assertEquals(false, storesOpen(true, FakeDevice().apply { unlocked = false }))
     }
 
     @Test
     fun openFilesKeepARunningPeriodOpenWithoutADevice() {
-        assertEquals(true, storesOpen(true, null, { true }) { error("not closed") })
-        assertEquals(false, storesOpen(true, null, { false }) { error("not closed") })
-        assertEquals(false, storesOpen(false, null, { error("files asked") }) { error("not closed") })
+        assertEquals(true, storesOpen(true, null) { true })
+        assertEquals(false, storesOpen(true, null) { false })
+        assertEquals(false, storesOpen(false, null) { error("files asked") })
     }
 }

@@ -30,16 +30,21 @@ class UnlockClock(private val now: () -> Long = System::currentTimeMillis) {
 }
 
 /**
- * Whether the stores are open: never once the period ended, and never
- * while a device has no session, which closes them through `close`.
- * Neither the device nor the files are asked once the period ended, so
- * the answer needs no core lock then.
+ * Whether the stores are open: never once the period ended. The store
+ * files follow the period alone. The server's stores also need the
+ * device's session, so a device whose session ended is locked here while
+ * the store files stay open. Neither the device nor the files are asked
+ * once the period ended, so the answer needs no core lock then.
  */
-fun storesOpen(period: Boolean, device: DeviceInterface?, files: () -> Boolean = { false }, close: () -> Unit): Boolean {
+fun storesOpen(period: Boolean, device: DeviceInterface?, files: () -> Boolean = { false }): Boolean {
     if (!period) return false
-    if (device != null && !device.signedIn()) {
-        close()
-        return false
-    }
-    return device?.unlocked() == true || files()
+    return deviceOpen(device) || files()
+}
+
+/** Whether the server's stores are open; locks a device whose session ended. */
+private fun deviceOpen(device: DeviceInterface?): Boolean {
+    if (device == null) return false
+    if (device.signedIn()) return device.unlocked()
+    if (device.unlocked()) device.lock()
+    return false
 }

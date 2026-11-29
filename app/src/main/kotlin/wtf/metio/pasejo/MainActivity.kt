@@ -137,7 +137,11 @@ class MainActivity : ComponentActivity() {
                 onChoose = { chooseFile.launch(arrayOf("*/*")) },
                 onBack = model::back,
             )
-            is Route.FilesLocked -> FilesLockedScreen(current.tier, model::unlock) { confirmingReset = true }
+            is Route.FilesLocked -> FilesLockedScreen(
+                current.tier,
+                model::unlock,
+                onSignIn = if (current.signIn) model::signIn else null,
+            ) { confirmingReset = true }
             is Route.Setup -> SetupScreen(current.server, current.org, current.genesis, current.checkpoint, current.tier, model::create)
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
             is Route.Locked -> LockedScreen(current.fingerprint, current.command, current.tier, ui.lockStatus, model::unlock) {
@@ -155,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 onLock = model::lock,
                 deviceProblem = current.deviceProblem,
                 canConnect = current.canConnect,
+                onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
                 problem = current.problem,

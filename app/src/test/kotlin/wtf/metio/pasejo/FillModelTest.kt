@@ -214,4 +214,22 @@ class FillModelTest {
         assertEquals(listOf("mail"), env.fake.fills)
         assertEquals(emptyList<Pair<String, String>>(), env.core.fills)
     }
+
+    @Test
+    fun anEndedServerSessionDoesNotCloseTheStoreFilesBetweenQueryAndFill() {
+        val device = FakeDevice().apply {
+            signedIn = false
+            unlocked = false
+        }
+        val (model, env) = model(device = device, files = arrayOf(personal))
+        env.periodOpen = false
+        env.documents[personal.uri] = "bank=s3cret"
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
+        model.choose(model.ui.found!!.matches.single())
+        env.finishAll()
+        assertEquals("the file's credential reaches the form; ui: ${model.ui.text}", listOf(listOf("u" to "file-user", "p" to "s3cret")), env.delivered)
+    }
 }
