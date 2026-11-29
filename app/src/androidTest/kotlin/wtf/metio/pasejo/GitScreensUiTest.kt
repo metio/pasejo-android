@@ -7,6 +7,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -102,7 +105,7 @@ class GitScreensUiTest {
         assertTrue(connected)
         compose.onNodeWithTag("repository-cancel").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.repository_start_over_message)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.action_start_over)).assertIsDisplayed()
+        compose.onNode(hasText(text(R.string.action_start_over)) and hasAnyAncestor(isDialog())).assertIsDisplayed()
         assertEquals(false, cancelled)
     }
 
