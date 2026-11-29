@@ -143,6 +143,7 @@ class GitScreensUiTest {
         hostFingerprint = "SHA256:pinned",
         hostKeyConfirmed = 0L,
         presentedFingerprint = presented,
+        presentedKey = presented?.let { "ssh-ed25519 AAAApresented" },
     )
 
     @Test
@@ -165,10 +166,10 @@ class GitScreensUiTest {
 
     @Test
     fun aChangedHostKeyStopsTheSyncAndAsksBeforeTrustingTheNewKey() {
-        var trusted = 0
+        val trusted = mutableListOf<String>()
         compose.setContent {
             PasejoTheme {
-                SyncScreen(Route.Sync("git-1", "Team", sync(presented = "SHA256:other"), open = true), onSyncNow = {}, onTrust = { trusted++ }, onCopy = {}, onBack = {})
+                SyncScreen(Route.Sync("git-1", "Team", sync(presented = "SHA256:other"), open = true), onSyncNow = {}, onTrust = { trusted += it }, onCopy = {}, onBack = {})
             }
         }
         compose.onNodeWithText(text(R.string.sync_host_key_changed)).assertIsDisplayed()
@@ -176,6 +177,6 @@ class GitScreensUiTest {
         compose.onNodeWithTag("sync-now").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithTag("trust-host-key").performScrollTo().performClick()
         compose.onNodeWithText(text(R.string.trust_host_key_message, "SHA256:other")).assertIsDisplayed()
-        assertEquals("nothing is trusted before the dialog's confirmation", 0, trusted)
+        assertEquals("nothing is trusted before the dialog's confirmation", emptyList<String>(), trusted)
     }
 }

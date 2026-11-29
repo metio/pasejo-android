@@ -408,11 +408,18 @@ class FileSource(
 
     private fun git(): GitStoresInterface = requireNotNull(git) { "no git repositories" }
 
-    /** Runs a call that reaches the host of `store`, noting a host key other than the pinned one. */
+    /**
+     * Runs a call that reaches the host of `store`, noting a host key other
+     * than the pinned one. A call that trusted another key and met the
+     * pinned one leaves no presented key.
+     */
     private fun <T> connected(store: String, call: () -> T): T = try {
         call()
     } catch (error: GitException.HostKeyMismatch) {
-        list.update(store) { it.copy(git = it.git?.copy(presented = error.presented)) }
+        list.update(store) { file ->
+            val settings = file.git ?: return@update file
+            file.copy(git = settings.copy(presented = error.presented.takeIf { it != settings.hostKey }))
+        }
         throw error
     }
 
@@ -483,7 +490,7 @@ class FileSource(
         if (core.stores().none { it.id == store }) decrypt(file(store), read, identity)
     }
 
-    /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does. */
+    /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does; for callers outside an authentication window. */
     fun trustPresentedKey(store: String, identity: KeyAgreement) {
         val presented = presentedKey(store) ?: return
         trustPresentedKey(store, presented, identity, fetchTrusting(store, presented))

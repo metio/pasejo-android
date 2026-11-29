@@ -131,7 +131,7 @@ class SyncSectionTest {
         assertTrue(model.row().hostKeyChanged)
         model.openSync(model.view().id)
         env.time = 8_000L
-        model.trustHostKey()
+        model.trustHostKey(model.sync.sync.presentedKey!!)
         env.finishAll()
         val sync = model.sync.sync
         assertNull(sync.presentedFingerprint)
@@ -153,7 +153,7 @@ class SyncSectionTest {
         assertEquals(file.id, model.sync.store)
         assertFalse(model.sync.open)
         assertEquals(KeyFingerprints.ssh("ssh-ed25519 AAAAotherHostKey"), model.sync.sync.presentedFingerprint)
-        model.trustHostKey()
+        model.trustHostKey(model.sync.sync.presentedKey!!)
         env.finishAll()
         assertTrue(model.sync.open)
         model.back()
@@ -227,5 +227,62 @@ class SyncSectionTest {
         env.finishAll()
         assertTrue(env.seeds.seeds.isEmpty())
         assertTrue(env.vault.files.listed().isEmpty())
+    }
+
+    /** The Sync section of a store that did not open because its host presented `presented`. */
+    private fun presenting(presented: String): Triple<MainModel, FakeEnvironment, FakeGitHost> {
+        val env = FakeEnvironment(null)
+        val (_, host) = env.repositoryStore("mail=pw")
+        host.hostKey = presented
+        val model = MainModel(env)
+        env.redraw = model::render
+        env.periodOpen = false
+        model.render()
+        model.unlock()
+        env.finishAll()
+        assertEquals(KeyFingerprints.ssh(presented), model.sync.sync.presentedFingerprint)
+        return Triple(model, env, host)
+    }
+
+    /** The fill screen unlocks while the person compares the key shown and meets yet another key; trusting pins neither. */
+    @Test
+    fun trustingPinsNoKeyThePersonDidNotSee() {
+        val (model, env, host) = presenting("ssh-ed25519 AAAAsecondKey")
+        val shown = model.sync.sync.presentedKey!!
+        host.hostKey = "ssh-ed25519 AAAAthirdKey"
+        env.vault.fetch()
+        model.trustHostKey(shown)
+        env.finishAll()
+        assertEquals(HOST_KEY, env.vault.files.repository("git-1")!!.hostKey)
+        assertEquals(KeyFingerprints.ssh("ssh-ed25519 AAAAthirdKey"), model.sync.sync.presentedFingerprint)
+        assertFalse(model.sync.open)
+    }
+
+    /** Another key recorded after the person saw theirs does not replace the key they confirmed. */
+    @Test
+    fun trustingPinsTheKeyThePersonSaw() {
+        val (model, env, host) = presenting("ssh-ed25519 AAAAsecondKey")
+        val shown = model.sync.sync.presentedKey!!
+        host.hostKey = "ssh-ed25519 AAAAthirdKey"
+        env.vault.fetch()
+        host.hostKey = "ssh-ed25519 AAAAsecondKey"
+        model.trustHostKey(shown)
+        env.finishAll()
+        assertEquals("ssh-ed25519 AAAAsecondKey", env.vault.files.repository("git-1")!!.hostKey)
+        assertNull(model.sync.sync.presentedFingerprint)
+        assertTrue(model.sync.open)
+    }
+
+    /** A host that presents the pinned key to a connection trusting another key presents no other key. */
+    @Test
+    fun trustingAKeyTheHostNoLongerPresentsLeavesThePinnedKey() {
+        val (model, env, host) = presenting("ssh-ed25519 AAAAsecondKey")
+        val shown = model.sync.sync.presentedKey!!
+        host.hostKey = HOST_KEY
+        model.trustHostKey(shown)
+        env.finishAll()
+        val settings = env.vault.files.repository("git-1")!!
+        assertEquals(HOST_KEY, settings.hostKey)
+        assertNull(settings.presented)
     }
 }
