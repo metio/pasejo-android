@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.verifyAppDomain
+import wtf.metio.pasejo.git.GitStores
 
 /**
  * Holds the one device of this installation, the store files, the keys
@@ -31,6 +32,10 @@ class PasejoApp : Application() {
     lateinit var states: StateStore
         private set
     lateinit var vault: Vault
+        private set
+    lateinit var deployKeys: KeyStoreDeployKeys
+        private set
+    lateinit var pendingRepositories: PendingRepositories
         private set
     val clock = UnlockClock()
     val links = LinkCache(::verifyAppDomain)
@@ -73,8 +78,24 @@ class PasejoApp : Application() {
         super.onCreate()
         keys = DeviceKeys(File(noBackupFilesDir, "keys"), DeviceKeys.APP_ALIAS_PREFIX)
         states = StateStore(File(noBackupFilesDir, "device.state"))
-        val files = FileSource(FileStores(), JsonStoreFileList(File(noBackupFilesDir, "files.json")), ResolverDocuments(contentResolver))
+        deployKeys = KeyStoreDeployKeys(File(noBackupFilesDir, "deploy-keys"), DeviceKeys.APP_ALIAS_PREFIX)
+        pendingRepositories = JsonPendingRepositories(File(noBackupFilesDir, "repository-setup.json"))
+        val repositories = File(noBackupFilesDir, "repositories").apply { mkdirs() }
+        val list = JsonStoreFileList(File(noBackupFilesDir, "files.json"))
+        val files = FileSource(
+            FileStores(),
+            list,
+            ResolverDocuments(contentResolver),
+            GitStores(repositories.path, Build.MODEL),
+            deployKeys,
+            waiting = { SyncWork.soon(this) },
+            repositoriesChanged = ::repositoriesChanged,
+        )
         vault = Vault({ device }, files)
+        // A save left waiting by the last run is pushed as soon as there is a network.
+        val synced = list.all().any { it.git != null }
+        SyncWork.schedule(this, synced)
+        if (synced) SyncWork.soon(this)
         registerReceiver(
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) = lock()
@@ -210,12 +231,29 @@ class PasejoApp : Application() {
     /** This phone's age recipient, which a store file must be encrypted to. */
     fun ageRecipient(): String = wtf.metio.pasejo.core.recipient(keys.agreementPublicKey())
 
-    /** Forgets the server device and the store files and deletes the keys; the documents stay. */
+    /**
+     * Forgets the server device, the store files and the repositories'
+     * local copies and deletes the keys, the deploy keys included; the
+     * documents and the repositories on their hosts stay.
+     */
     fun reset() {
         forgetServer()
         vault.forget()
+        pendingRepositories.clear()
+        deployKeys.destroy()
         keys.destroy()
+        SyncWork.schedule(this, repositories = false)
     }
+
+    /** Whether a store lives in a git repository, so the background sync keeps running. */
+    fun repositoriesChanged() = SyncWork.schedule(this, vault.files.listed().any { it.git != null })
+
+    /**
+     * Runs the background sync as one of the app's tasks on its worker, so
+     * it never runs beside a request of the screens. Returns whether a host
+     * could not be reached.
+     */
+    fun syncInBackground(): Boolean = worker.submit<Boolean> { vault.files.syncInBackground() }.get()
 
     /**
      * Runs `work` off the main thread and hands its result to `done` on it;

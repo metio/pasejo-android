@@ -13,6 +13,11 @@ plugins {
 val pasejoDir: File =
     rootProject.file(providers.gradleProperty("pasejo.dir").getOrElse("../pasejo")).canonicalFile
 val cargoTarget: File = layout.buildDirectory.dir("cargo").get().asFile
+
+// pasejo-git sits outside the pasejo workspace with its own Cargo.lock, so it
+// builds through its own manifest into a target directory of its own.
+val gitManifest: File = File(pasejoDir, "crates/pasejo-git/Cargo.toml")
+val gitTarget: File = layout.buildDirectory.dir("cargo-git").get().asFile
 val minSdkLevel = 33
 val abis = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
 
@@ -59,17 +64,22 @@ android {
     }
 }
 
-/** Runs `command` in the pasejo workspace and fails the build when it fails. */
-fun run(command: List<String>, environment: Map<String, String> = emptyMap()) {
+/** Runs `command` in `directory`, building into `target`, and fails the build when it fails. */
+fun run(
+    command: List<String>,
+    environment: Map<String, String> = emptyMap(),
+    target: File = cargoTarget,
+    directory: File = pasejoDir,
+) {
     val process = ProcessBuilder(command)
-        .directory(pasejoDir)
+        .directory(directory)
         .inheritIO()
         .apply {
             environment().putAll(environment)
             // askama resolves its templates through canonical paths, so cargo's
             // home must be spelled canonically where it sits behind a symlink.
             System.getenv("CARGO_HOME")?.let { environment()["CARGO_HOME"] = File(it).canonicalPath }
-            environment()["CARGO_TARGET_DIR"] = cargoTarget.path
+            environment()["CARGO_TARGET_DIR"] = target.path
         }
         .start()
     check(process.waitFor() == 0) { "${command.joinToString(" ")} failed" }
@@ -83,62 +93,75 @@ abstract class CargoTask : DefaultTask() {
 val ndkDir = extensions.getByType(AndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
 
 val cargoAndroid by tasks.registering(CargoTask::class) {
-    description = "Cross-compiles pasejo-mobile for every ABI the app ships."
+    description = "Cross-compiles pasejo-mobile and pasejo-git for every ABI the app ships."
     outputDir.set(layout.buildDirectory.dir("generated/jniLibs"))
     inputs.dir(File(pasejoDir, "crates"))
     inputs.file(File(pasejoDir, "Cargo.lock"))
+    inputs.file(File(gitManifest.parentFile, "Cargo.lock"))
     doLast {
         val bin = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt/linux-x86_64/bin")
         for ((abi, triple) in abis) {
             val clang = bin.resolve("$triple$minSdkLevel-clang").path
             val key = triple.uppercase().replace('-', '_')
             val lower = triple.replace('-', '_')
-            run(
-                listOf("cargo", "build", "--locked", "--release", "--package", "pasejo-mobile", "--lib", "--target", triple),
-                mapOf(
-                    "CARGO_TARGET_${key}_LINKER" to clang,
-                    "CARGO_TARGET_${key}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384",
-                    "CC_$lower" to clang,
-                    "AR_$lower" to bin.resolve("llvm-ar").path,
-                    "CARGO_PROFILE_RELEASE_STRIP" to "symbols",
-                ),
+            val environment = mapOf(
+                "CARGO_TARGET_${key}_LINKER" to clang,
+                "CARGO_TARGET_${key}_RUSTFLAGS" to "-C link-arg=-Wl,-z,max-page-size=16384",
+                "CC_$lower" to clang,
+                "AR_$lower" to bin.resolve("llvm-ar").path,
+                "CARGO_PROFILE_RELEASE_STRIP" to "symbols",
             )
-            val library = cargoTarget.resolve("$triple/release/libpasejo_mobile.so")
-            library.copyTo(outputDir.get().asFile.resolve("$abi/libpasejo_mobile.so"), overwrite = true)
+            run(listOf("cargo", "build", "--locked", "--release", "--package", "pasejo-mobile", "--lib", "--target", triple), environment)
+            run(
+                listOf("cargo", "build", "--locked", "--release", "--manifest-path", gitManifest.path, "--lib", "--target", triple),
+                environment,
+                gitTarget,
+            )
+            val libraries = outputDir.get().asFile.resolve(abi)
+            cargoTarget.resolve("$triple/release/libpasejo_mobile.so").copyTo(libraries.resolve("libpasejo_mobile.so"), overwrite = true)
+            gitTarget.resolve("$triple/release/libpasejo_git.so").copyTo(libraries.resolve("libpasejo_git.so"), overwrite = true)
         }
     }
 }
 
 val cargoHost by tasks.registering {
-    description = "Builds pasejo-mobile and the binding generator for this computer."
+    description = "Builds pasejo-mobile, pasejo-git and their binding generators for this computer."
     inputs.dir(File(pasejoDir, "crates"))
     inputs.file(File(pasejoDir, "Cargo.lock"))
+    inputs.file(File(gitManifest.parentFile, "Cargo.lock"))
     outputs.file(cargoTarget.resolve("debug/libpasejo_mobile.so"))
     outputs.file(cargoTarget.resolve("debug/uniffi-bindgen"))
+    outputs.file(gitTarget.resolve("debug/libpasejo_git.so"))
+    outputs.file(gitTarget.resolve("debug/uniffi-bindgen"))
     doLast {
         run(listOf("cargo", "build", "--locked", "--package", "pasejo-mobile", "--features", "bindgen"))
+        run(listOf("cargo", "build", "--locked", "--manifest-path", gitManifest.path, "--features", "bindgen"), target = gitTarget)
     }
 }
 
 val bindings by tasks.registering(CargoTask::class) {
-    description = "Generates the Kotlin bindings of pasejo-mobile."
+    description = "Generates the Kotlin bindings of pasejo-mobile and pasejo-git."
     dependsOn(cargoHost)
+    // The libraries carry the exported interface, so new bindings follow every change of it.
+    inputs.file(cargoTarget.resolve("debug/libpasejo_mobile.so"))
+    inputs.file(gitTarget.resolve("debug/libpasejo_git.so"))
     outputDir.set(layout.buildDirectory.dir("generated/uniffi"))
     doLast {
         val out = outputDir.get().asFile
         out.deleteRecursively()
-        run(
-            listOf(
-                cargoTarget.resolve("debug/uniffi-bindgen").path,
-                "generate",
-                cargoTarget.resolve("debug/libpasejo_mobile.so").path,
-                "--language",
-                "kotlin",
-                "--no-format",
-                "--out-dir",
-                out.path,
-            ),
+        // Each generator finds its crate's uniffi.toml through cargo metadata,
+        // so it runs where cargo sees that crate.
+        val libraries = mapOf(
+            cargoTarget.resolve("debug/libpasejo_mobile.so") to pasejoDir,
+            gitTarget.resolve("debug/libpasejo_git.so") to gitManifest.parentFile,
         )
+        for ((library, directory) in libraries) {
+            val generator = library.parentFile.resolve("uniffi-bindgen")
+            run(
+                listOf(generator.path, "generate", library.path, "--language", "kotlin", "--no-format", "--out-dir", out.path),
+                directory = directory,
+            )
+        }
     }
 }
 
@@ -161,7 +184,7 @@ val cargoServer by tasks.registering {
 
 tasks.withType<Test>().configureEach {
     dependsOn(cargoHost, cargoServer)
-    systemProperty("jna.library.path", cargoTarget.resolve("debug").path)
+    systemProperty("jna.library.path", listOf(cargoTarget, gitTarget).joinToString(File.pathSeparator) { it.resolve("debug").path })
     systemProperty("pasejo.server", cargoTarget.resolve("debug/pasejo-server").path)
 }
 
@@ -173,8 +196,13 @@ dependencies {
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
+    // Background sync of the stores in git repositories.
+    implementation("androidx.work:work-runtime:2.10.1")
+    // QR codes of public keys; pure Java, Apache-2.0.
+    implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.java.dev.jna:jna:5.19.1")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:core:1.7.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")

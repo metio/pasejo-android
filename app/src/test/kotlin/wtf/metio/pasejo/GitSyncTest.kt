@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import wtf.metio.pasejo.git.GitException
+
+/** A store in a fake git repository, listed and with its deploy key accepted by the host. */
+fun FakePlatform.repositoryStore(text: String, url: String = "git@example.org:me/team.git"): Pair<StoreFile, FakeGitHost> {
+    val host = FakeGitHost(text)
+    git.hosts[url] = host
+    val id = "git-1"
+    host.authorize(seeds.create(id))
+    val file = StoreFile(id, "", "Team", "team.age", GitSettings(url, "main", "team.age", "ssh-ed25519 AAAAdeploy pasejo", HOST_KEY, 500L))
+    fileList.add(file)
+    return file to host
+}
+
+class GitSyncTest {
+    private fun opened(text: String): Triple<FakePlatform, FileSource, FakeGitHost> {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore(text)
+        val files = platform.vault.files
+        files.open(unusedIdentity)
+        assertTrue(files.failed().toString(), files.failed().isEmpty())
+        return Triple(platform, files, host)
+    }
+
+    @Test
+    fun aRepositoryStoreOpensFromTheFetchedHead() {
+        val (platform, files, _) = opened("mail=pw")
+        assertEquals(listOf("mail"), files.stores().single().secrets)
+        assertEquals(platform.time, files.repository("git-1")?.lastSync)
+        assertFalse(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun aSaveIsCommittedOnlyOnceThePushIsAccepted() {
+        val (platform, files, host) = opened("mail=pw")
+        files.setSecret("git-1", "mail", "new")
+        platform.core.onCommit = { assertEquals("the push came before committed", 1, host.pushes) }
+        assertEquals(SaveResult.Saved, files.save("git-1", null))
+        assertEquals("mail=new;", host.bytes)
+        assertEquals(listOf("git-1"), platform.core.commits)
+        assertFalse(files.edited("git-1"))
+    }
+
+    @Test
+    fun aSaveWithoutNetworkWaitsAndSaysSo() {
+        val (platform, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        assertEquals(SaveResult.Pending, files.save("git-1", null))
+        assertTrue(files.repository("git-1")!!.waiting)
+        assertEquals(1, platform.waits)
+        assertEquals("mail=pw", host.bytes)
+        assertTrue(platform.core.commits.isEmpty())
+        host.offline = false
+        assertEquals(SaveResult.Saved, files.save("git-1", null))
+        assertEquals("mail=new;", host.bytes)
+        assertFalse(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun theBackgroundJobPushesAWaitingCommitWhileTheStoresAreLocked() {
+        val (platform, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        files.lock()
+        host.offline = false
+        assertFalse(files.syncInBackground())
+        assertEquals("mail=new;", host.bytes)
+        assertFalse(files.repository("git-1")!!.waiting)
+        assertFalse(platform.git.isOpen("git-1"))
+    }
+
+    @Test
+    fun theBackgroundJobRunsAgainWhileTheHostIsUnreachable() {
+        val (_, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        files.lock()
+        assertTrue(files.syncInBackground())
+        assertEquals("mail=pw", host.bytes)
+        assertTrue(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun theBackgroundJobLeavesAMergeForTheDevicesKey() {
+        val (_, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        files.lock()
+        host.offline = false
+        host.bytes = "mail=pw;bank=laptop;"
+        assertFalse(files.syncInBackground())
+        assertEquals("mail=pw;bank=laptop;", host.bytes)
+        assertTrue(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun anUnpushedCommitIsRestoredAndPushedOnUnlock() {
+        val (platform, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        files.lock()
+        host.offline = false
+        files.open(unusedIdentity)
+        assertEquals("mail=new;", host.bytes)
+        assertEquals(listOf("git-1"), platform.core.commits)
+        assertFalse(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun anUnpushedCommitOpensAsAPendingSaveWithoutNetwork() {
+        val (_, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        files.lock()
+        files.open(unusedIdentity)
+        assertEquals("new", files.reveal("git-1", "mail"))
+        assertTrue(files.edited("git-1"))
+        assertTrue(files.repository("git-1")!!.waiting)
+    }
+
+    @Test
+    fun anotherKeyFromTheHostStopsTheSyncUntilConfirmed() {
+        val (platform, files, host) = opened("mail=pw")
+        host.hostKey = "ssh-ed25519 AAAAanotherKey"
+        files.setSecret("git-1", "mail", "new")
+        try {
+            files.save("git-1", null)
+            fail("saved to a host with another key")
+        } catch (error: GitException.HostKeyMismatch) {
+            assertEquals("ssh-ed25519 AAAAanotherKey", error.presented)
+        }
+        assertEquals("ssh-ed25519 AAAAanotherKey", files.repository("git-1")!!.presented)
+        assertEquals("mail=pw", host.bytes)
+        val saves = platform.git.saves.size
+        files.syncInBackground()
+        assertEquals(saves, platform.git.saves.size)
+        platform.time = 9_000L
+        files.trustPresentedKey("git-1", unusedIdentity)
+        val settings = files.repository("git-1")!!
+        assertEquals("ssh-ed25519 AAAAanotherKey", settings.hostKey)
+        assertEquals(9_000L, settings.hostKeyConfirmed)
+        assertNull(settings.presented)
+        assertEquals("new", files.reveal("git-1", "mail"))
+        assertEquals(SaveResult.Saved, files.save("git-1", null))
+        assertEquals("mail=new;", host.bytes)
+    }
+
+    @Test
+    fun aStoreWhoseHostChangedItsKeyDoesNotOpen() {
+        val (_, files, host) = opened("mail=pw")
+        files.lock()
+        host.hostKey = "ssh-ed25519 AAAAanotherKey"
+        files.open(unusedIdentity)
+        assertTrue(files.failed().single().error is GitException.HostKeyMismatch)
+        files.trustPresentedKey("git-1", unusedIdentity)
+        assertEquals(listOf("git-1"), files.stores().map { it.id })
+    }
+
+    @Test
+    fun syncingReadsWhatOtherDevicesPushed() {
+        val (_, files, host) = opened("mail=pw")
+        host.bytes = "mail=pw;bank=laptop;"
+        assertEquals(SaveResult.Saved, files.sync("git-1", unusedIdentity))
+        assertEquals(listOf("mail", "bank"), files.stores().single().secrets)
+    }
+
+    @Test
+    fun aPushRacedByAnotherDeviceIsMerged() {
+        val (_, files, host) = opened("mail=pw")
+        host.racing += "mail=pw;bank=laptop;"
+        files.setSecret("git-1", "mail", "new")
+        assertEquals(SaveResult.NeedsIdentity, files.save("git-1", null))
+        assertEquals(SaveResult.Saved, files.save("git-1", unusedIdentity))
+        assertEquals("mail=new;bank=laptop;", host.bytes)
+    }
+
+    @Test
+    fun conflictsOfAMergeAreNamed() {
+        val (platform, files, host) = opened("mail=pw")
+        host.bytes = "mail=laptop;"
+        platform.core.conflicting += wtf.metio.pasejo.core.FileConflict("secret", "mail")
+        files.setSecret("git-1", "mail", "phone")
+        val result = files.save("git-1", unusedIdentity)
+        assertEquals(SaveResult.Conflicts(listOf(wtf.metio.pasejo.core.FileConflict("secret", "mail"))), result)
+        assertEquals("mail=laptop;", host.bytes)
+    }
+
+    @Test
+    fun aRefusalOfTheStoreReachesTheCallerAsItself() {
+        val (platform, files, _) = opened("mail=pw")
+        files.setSecret("git-1", "mail", "new")
+        platform.core.onCommit = { throw wtf.metio.pasejo.core.MobileException.NotFound() }
+        try {
+            files.save("git-1", null)
+            fail("the refusal disappeared")
+        } catch (_: wtf.metio.pasejo.core.MobileException.NotFound) {
+        }
+    }
+
+    @Test
+    fun removingARepositoryStoreDeletesItsSeedAndLocalRepository() {
+        val (platform, files, host) = opened("mail=pw")
+        files.remove("git-1")
+        assertTrue(platform.seeds.seeds.isEmpty())
+        assertFalse(platform.git.kept("git-1"))
+        assertTrue(files.listed().isEmpty())
+        assertTrue(files.stores().isEmpty())
+        assertEquals("the repository on the host stays", "mail=pw", host.bytes)
+        assertTrue("no document to release", platform.docs.released.isEmpty())
+    }
+
+    @Test
+    fun forgettingTheStoresDeletesEverySeed() {
+        val (platform, files, _) = opened("mail=pw")
+        files.forget()
+        assertTrue(platform.seeds.seeds.isEmpty())
+        assertFalse(platform.git.kept("git-1"))
+    }
+
+    @Test
+    fun discardingEditsDropsAnUnpushedCommit() {
+        val (_, files, host) = opened("mail=pw")
+        host.offline = true
+        files.setSecret("git-1", "mail", "new")
+        files.save("git-1", null)
+        host.offline = false
+        files.reopen("git-1", unusedIdentity)
+        assertEquals("pw", files.reveal("git-1", "mail"))
+        assertFalse(files.edited("git-1"))
+        assertEquals("mail=pw", host.bytes)
+    }
+
+    @Test
+    fun aRefusedDeployKeyKeepsTheStoreClosed() {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore("mail=pw")
+        host.authorized.clear()
+        platform.vault.files.open(unusedIdentity)
+        assertTrue(platform.vault.files.failed().single().error is GitException.AuthenticationFailed)
+    }
+}

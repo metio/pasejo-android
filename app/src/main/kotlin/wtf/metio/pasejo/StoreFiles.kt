@@ -15,8 +15,11 @@ import org.json.JSONObject
 
 /**
  * The list of store files as a JSON array in a file of the app's private
- * storage. It holds no secrets: document URIs, labels and names. The main thread
- * and the worker both read it, so every access holds the instance's lock.
+ * storage. It holds no secrets: document URIs, labels and names, and for a
+ * store in a git repository its location, its deploy key's public half and
+ * the pinned host key. Entries written before git sync carry no `git`
+ * object and read as document files. The main thread, the worker and the
+ * background sync all read it, so every access holds the instance's lock.
  */
 class JsonStoreFileList(private val file: File) : StoreFileList {
     private var cached: List<StoreFile>? = null
@@ -31,6 +34,13 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
     override fun remove(id: String) = write(all().filter { it.id != id })
 
     @Synchronized
+    override fun update(id: String, change: (StoreFile) -> StoreFile) {
+        val files = all()
+        if (files.none { it.id == id }) return
+        write(files.map { if (it.id == id) change(it) else it })
+    }
+
+    @Synchronized
     override fun clear() {
         this.file.delete()
         cached = emptyList()
@@ -42,17 +52,90 @@ class JsonStoreFileList(private val file: File) : StoreFileList {
         return (0 until array.length()).map { index ->
             val entry = array.getJSONObject(index)
             val label = entry.getString("label")
-            StoreFile(entry.getString("id"), entry.getString("uri"), label, entry.optString("name", label))
+            StoreFile(entry.getString("id"), entry.getString("uri"), label, entry.optString("name", label), entry.optJSONObject("git")?.let(::gitSettings))
         }
     }
 
     private fun write(files: List<StoreFile>) {
         val array = JSONArray()
-        files.forEach { array.put(JSONObject().put("id", it.id).put("uri", it.uri).put("label", it.label).put("name", it.name)) }
+        files.forEach { file ->
+            val entry = JSONObject().put("id", file.id).put("uri", file.uri).put("label", file.label).put("name", file.name)
+            file.git?.let { entry.put("git", json(it)) }
+            array.put(entry)
+        }
         val temporary = File(file.parentFile, "${file.name}.tmp")
         temporary.writeText(array.toString())
         check(temporary.renameTo(file)) { "cannot replace ${file.name}" }
         cached = files
+    }
+
+    private fun json(git: GitSettings): JSONObject = JSONObject()
+        .put("url", git.url)
+        .put("branch", git.branch)
+        .put("path", git.path)
+        .put("publicKey", git.publicKey)
+        .put("hostKey", git.hostKey)
+        .put("hostKeyConfirmed", git.hostKeyConfirmed)
+        .put("waiting", git.waiting)
+        .apply {
+            git.lastSync?.let { put("lastSync", it) }
+            git.presented?.let { put("presented", it) }
+        }
+
+    private fun gitSettings(entry: JSONObject) = GitSettings(
+        url = entry.getString("url"),
+        branch = entry.getString("branch"),
+        path = entry.getString("path"),
+        publicKey = entry.getString("publicKey"),
+        hostKey = entry.getString("hostKey"),
+        hostKeyConfirmed = entry.getLong("hostKeyConfirmed"),
+        lastSync = if (entry.has("lastSync")) entry.getLong("lastSync") else null,
+        waiting = entry.optBoolean("waiting", false),
+        presented = if (entry.has("presented")) entry.getString("presented") else null,
+    )
+}
+
+/**
+ * The store being added from a git repository, as a JSON object in a file
+ * of the app's private storage. It holds no secrets: the deploy key's seed
+ * stays with [DeployKeys].
+ */
+class JsonPendingRepositories(private val file: File) : PendingRepositories {
+    @Synchronized
+    override fun load(): PendingRepository? {
+        if (!file.exists()) return null
+        val entry = JSONObject(file.readText())
+        return PendingRepository(
+            id = entry.getString("id"),
+            label = entry.getString("label"),
+            url = entry.getString("url"),
+            branch = entry.getString("branch"),
+            path = entry.getString("path"),
+            publicKey = entry.getString("publicKey"),
+            hostKey = if (entry.has("hostKey")) entry.getString("hostKey") else null,
+            hostKeyConfirmed = if (entry.has("hostKeyConfirmed")) entry.getLong("hostKeyConfirmed") else null,
+        )
+    }
+
+    @Synchronized
+    override fun save(pending: PendingRepository) {
+        val entry = JSONObject()
+            .put("id", pending.id)
+            .put("label", pending.label)
+            .put("url", pending.url)
+            .put("branch", pending.branch)
+            .put("path", pending.path)
+            .put("publicKey", pending.publicKey)
+        pending.hostKey?.let { entry.put("hostKey", it) }
+        pending.hostKeyConfirmed?.let { entry.put("hostKeyConfirmed", it) }
+        val temporary = File(file.parentFile, "${file.name}.tmp")
+        temporary.writeText(entry.toString())
+        check(temporary.renameTo(file)) { "cannot replace ${file.name}" }
+    }
+
+    @Synchronized
+    override fun clear() {
+        file.delete()
     }
 }
 

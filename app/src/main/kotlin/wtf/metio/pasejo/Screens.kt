@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -58,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -108,7 +108,9 @@ fun recipientCommand(recipient: String, name: String): String =
 /**
  * One row of the stores screen; a file that did not open has no [view] and
  * says why in [problem]. A store file carries its [fileId] and whether it
- * holds [unsaved] edits.
+ * holds [unsaved] edits. A store in a git [repository] says whether a save
+ * is [waiting] for the repository and whether its host presented another
+ * key, which stops its sync.
  */
 data class StoreRow(
     val label: String,
@@ -117,6 +119,9 @@ data class StoreRow(
     val problem: String? = null,
     val fileId: String? = null,
     val unsaved: Boolean = false,
+    val repository: Boolean = false,
+    val waiting: Boolean = false,
+    val hostKeyChanged: Boolean = false,
 )
 
 /**
@@ -149,6 +154,8 @@ fun refusalText(refusal: FileRefusal): Int = when (refusal) {
     FileRefusal.NAME_MISSING -> R.string.refusal_name_missing
     FileRefusal.NAME_TAKEN -> R.string.refusal_name_taken
     FileRefusal.NOT_HOTP -> R.string.refusal_not_hotp
+    FileRefusal.HOTP_NOT_WRITTEN -> R.string.refusal_hotp_not_written
+    FileRefusal.HOTP_NOT_ADVANCED -> R.string.refusal_hotp_not_advanced
     FileRefusal.ONE_TIME_PASSWORD_INVALID -> R.string.refusal_one_time_password_invalid
     FileRefusal.NOT_A_KEY -> R.string.refusal_not_a_key
     FileRefusal.RECIPIENT_UNSUPPORTED -> R.string.refusal_recipient_unsupported
@@ -244,11 +251,17 @@ private fun SetupInput(
 )
 
 @Composable
-fun WelcomeScreen(onConnect: () -> Unit, onOpenFile: () -> Unit, onCreateFile: () -> Unit = {}) = Page(title = null) {
+fun WelcomeScreen(
+    onConnect: () -> Unit,
+    onOpenFile: () -> Unit,
+    onCreateFile: () -> Unit = {},
+    onAddRepository: () -> Unit = {},
+) = Page(title = null) {
     Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
     Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
     OutlinedButton(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_open_file)) }
     OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
+    OutlinedButton(onClick = onAddRepository, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_repository)) }
 }
 
 /** Naming a new store file before choosing where to save it. */
@@ -394,9 +407,10 @@ fun AddRecipientScreen(
 }
 
 /**
- * This phone as a recipient: its age recipient and the command that adds
- * it to a store on a computer, each to copy, and its name among a store's
- * recipients. Without keys it says so and offers nothing to copy.
+ * This phone as a recipient: its key card, its name among a store's
+ * recipients and the command that adds it to a store on a computer, then
+ * the stores it syncs with git repositories, each with its deploy key's
+ * fingerprint. Without keys it says so and offers nothing to copy.
  */
 @Composable
 fun ThisPhoneScreen(
@@ -405,34 +419,60 @@ fun ThisPhoneScreen(
     command: String?,
     onCopy: (String) -> Unit,
     onBack: () -> Unit,
+    repositories: List<RepositoryRow> = emptyList(),
+    onRepository: (String) -> Unit = {},
 ) = Page(title = stringResource(R.string.this_phone_title), onBack = onBack) {
     Text(stringResource(R.string.this_phone_explanation), style = MaterialTheme.typography.bodyMedium)
-    if (recipient == null) Notice(stringResource(R.string.this_phone_no_keys), icon = Icons.Filled.Info)
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(stringResource(R.string.this_phone_name))
-            Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)
-            if (recipient != null) {
-                SectionTitle(stringResource(R.string.add_file_recipient))
-                SelectionContainer {
-                    Text(recipient, Modifier.testTag("recipient"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                }
-                OutlinedButton(onClick = { onCopy(recipient) }, modifier = Modifier.testTag("copy-recipient")) {
-                    Text(stringResource(R.string.action_copy))
-                }
+    if (recipient == null) {
+        Notice(stringResource(R.string.this_phone_no_keys), icon = Icons.Filled.Info)
+    } else {
+        KeyCard(
+            purpose = stringResource(R.string.this_phone_key_purpose),
+            publicKey = recipient,
+            fingerprint = KeyFingerprints.short(recipient),
+            onCopy = onCopy,
+        )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.this_phone_name))
+        Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)
+    }
+    if (command != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle(stringResource(R.string.add_file_command))
+            SelectionContainer {
+                Text(command, Modifier.testTag("command"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             }
-            if (command != null) {
-                SectionTitle(stringResource(R.string.add_file_command))
-                SelectionContainer {
-                    Text(command, Modifier.testTag("command"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                }
-                OutlinedButton(onClick = { onCopy(command) }, modifier = Modifier.testTag("copy-command")) {
-                    Text(stringResource(R.string.action_copy))
-                }
+            OutlinedButton(onClick = { onCopy(command) }, modifier = Modifier.testTag("copy-command")) {
+                Text(stringResource(R.string.action_copy))
+            }
+        }
+    }
+    SectionTitle(stringResource(R.string.this_phone_repositories))
+    if (repositories.isEmpty()) {
+        Text(
+            stringResource(R.string.this_phone_no_repositories),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Card(Modifier.fillMaxWidth()) {
+            repositories.forEachIndexed { index, repository ->
+                if (index > 0) HorizontalDivider()
+                ListItem(
+                    headlineContent = { Text(repository.label) },
+                    supportingContent = { Text(repository.fingerprint, fontFamily = FontFamily.Monospace) },
+                    leadingContent = { Monogram(repository.label) },
+                    modifier = Modifier.clickable { onRepository(repository.store) }.testTag("repository-${repository.label}"),
+                )
             }
         }
     }
 }
+
+/** The smartphone glyph of the "This phone" action. */
+@Composable
+fun SmartphoneIcon() = Icon(painterResource(R.drawable.ic_smartphone), contentDescription = stringResource(R.string.this_phone_title))
 
 @Composable
 fun AddFileScreen(
@@ -554,10 +594,12 @@ fun StoresScreen(
     onRetry: (StoreView) -> Unit = {},
     onRemove: (row: StoreRow, delete: Boolean) -> Unit = { _, _ -> },
     onThisPhone: () -> Unit = {},
+    onAddRepository: () -> Unit = {},
+    onSync: (String) -> Unit = {},
 ) = Page(
     title = stringResource(R.string.stores_title),
     actions = {
-        IconButton(onClick = onThisPhone) { Icon(Icons.Filled.Phone, contentDescription = stringResource(R.string.this_phone_title)) }
+        IconButton(onClick = onThisPhone, modifier = Modifier.testTag("this-phone")) { SmartphoneIcon() }
         IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
     },
 ) {
@@ -580,8 +622,11 @@ fun StoresScreen(
                 ListItem(
                     headlineContent = { Text(store.label) },
                     supportingContent = when {
+                        store.hostKeyChanged -> ({ Text(stringResource(R.string.stores_host_key_changed), color = MaterialTheme.colorScheme.error) })
                         store.problem != null -> ({ Text(store.problem, color = MaterialTheme.colorScheme.error) })
+                        store.waiting -> ({ Text(stringResource(R.string.stores_waiting)) })
                         store.unsaved -> ({ Text(stringResource(R.string.stores_unsaved), color = MaterialTheme.colorScheme.error) })
+                        store.repository -> ({ Text(stringResource(R.string.stores_repository)) })
                         store.file -> ({ Text(stringResource(R.string.stores_file)) })
                         else -> null
                     },
@@ -602,7 +647,11 @@ fun StoresScreen(
                     } else {
                         null
                     },
-                    modifier = if (view != null) Modifier.clickable { onOpen(view) } else Modifier,
+                    modifier = when {
+                        view != null -> Modifier.clickable { onOpen(view) }
+                        store.repository && store.fileId != null -> Modifier.clickable { onSync(store.fileId) }
+                        else -> Modifier
+                    },
                 )
             }
         }
@@ -611,20 +660,23 @@ fun StoresScreen(
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.remove_file_title, row.label)) },
-            text = { Text(stringResource(R.string.remove_file_message)) },
+            text = { Text(stringResource(if (row.repository) R.string.remove_repository_message else R.string.remove_file_message)) },
             confirmButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = {
                         removing = null
                         onRemove(row, false)
                     }) { Text(stringResource(R.string.action_remove_from_app)) }
-                    TextButton(
-                        onClick = {
-                            removing = null
-                            deleting = row
-                        },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text(stringResource(R.string.action_delete_file)) }
+                    // The file in a repository stays with the repository's other history.
+                    if (!row.repository) {
+                        TextButton(
+                            onClick = {
+                                removing = null
+                                deleting = row
+                            },
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) { Text(stringResource(R.string.action_delete_file)) }
+                    }
                     TextButton(onClick = { removing = null }) { Text(stringResource(android.R.string.cancel)) }
                 }
             },
@@ -656,6 +708,9 @@ fun StoresScreen(
     )
     OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
     OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
+    OutlinedButton(onClick = onAddRepository, modifier = Modifier.fillMaxWidth().testTag("add-repository")) {
+        Text(stringResource(R.string.action_add_repository))
+    }
     if (canConnect) {
         OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
     }
@@ -710,11 +765,19 @@ fun EntriesScreen(
     onAdd: () -> Unit = {},
     onRetry: () -> Unit = {},
     onRecipients: () -> Unit = {},
+    repository: Boolean = false,
+    waiting: Boolean = false,
+    onSync: () -> Unit = {},
 ) = Page(
     title = store.label,
     onBack = onBack,
     scroll = false,
     actions = {
+        if (repository) {
+            IconButton(onClick = onSync, modifier = Modifier.testTag("open-sync")) {
+                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_sync))
+            }
+        }
         if (edits != Edits.None) {
             IconButton(onClick = onRecipients) {
                 Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.action_recipients))
@@ -726,6 +789,9 @@ fun EntriesScreen(
     },
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    if (waiting) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { Notice(stringResource(R.string.sync_waiting), icon = Icons.Filled.Info) }
+    }
     EditNotices(edits, saveProblem, onRetry, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     OutlinedTextField(
         value = query,
@@ -768,9 +834,11 @@ fun EntryScreen(
     onRename: (String) -> Unit = {},
     onRemove: () -> Unit = {},
     onRetry: () -> Unit = {},
+    waiting: Boolean = false,
 ) = Page(title = name, onBack = onBack) {
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    if (waiting) Notice(stringResource(R.string.sync_waiting), icon = Icons.Filled.Info)
     EditNotices(edits, saveProblem, onRetry)
     if (secret) {
         ValueCard(R.string.entry_secret, value, "value") {

@@ -7,3 +7,4 @@
 -keep class * implements com.sun.jna.** { *; }
 -keep class wtf.metio.pasejo.core.** { *; }
 -dontwarn java.awt.**
+-keep class wtf.metio.pasejo.git.** { *; }

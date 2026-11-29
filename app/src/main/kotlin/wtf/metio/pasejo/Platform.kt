@@ -64,6 +64,28 @@ fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<
     if (!open) vault.open(identity)
 }
 
+/**
+ * Authenticates, opens the store of the repository set up in `file` and
+ * lists it once it opened. When the stores were closed, the same
+ * authentication opens every other store too.
+ */
+fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
+    val open = unlocked()
+    vault.files.addRepository(file, identity)
+    if (!open) vault.open(identity)
+}
+
+/**
+ * Authenticates, pins the key the host of `store` presented and opens the
+ * store with it. When the stores were closed, the same authentication
+ * opens every other store too.
+ */
+fun Platform.trustHostKey(store: String, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
+    val open = unlocked()
+    vault.files.trustPresentedKey(store, identity)
+    if (!open) vault.open(identity)
+}
+
 /** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
 private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) =
     withIdentity({ identity ->

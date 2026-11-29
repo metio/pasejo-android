@@ -45,6 +45,19 @@ class StoreFileListTest {
     }
 
     @Test
+    fun theGitSettingsOfAStoreSurviveARestart() {
+        val git = GitSettings("git@example.org:me/team.git", "main", "team.age", "ssh-ed25519 AAAAdeploy", "ssh-ed25519 AAAAhost", 500L)
+        JsonStoreFileList(file).apply {
+            add(StoreFile("file-1", "content://docs/one", "Personal"))
+            add(StoreFile("git-1", "", "Team", "team.age", git))
+            update("git-1") { it.copy(git = it.git?.copy(lastSync = 900L, waiting = true)) }
+        }
+        val read = JsonStoreFileList(file).all()
+        assertEquals(StoreFile("file-1", "content://docs/one", "Personal"), read[0])
+        assertEquals(git.copy(lastSync = 900L, waiting = true), read[1].git)
+    }
+
+    @Test
     fun clearingForgetsEveryFile() {
         val list = JsonStoreFileList(file)
         list.add(StoreFile("file-1", "content://docs/one", "Personal"))

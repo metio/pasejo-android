@@ -10,6 +10,7 @@ import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.git.GitException
 
 /** What a store allows on this phone: nothing beyond reading (a server's store), reading only, or edits. */
 sealed interface Edits {
@@ -34,6 +35,30 @@ sealed interface Route {
 
     /** Adding a store file: this phone's recipient, the command that adds it, and why the last file did not open. */
     data class AddFile(val recipient: String, val command: String, val problem: String?) : Route
+
+    /**
+     * Adding a store from a git repository at [step]: what was typed, the
+     * deploy key once created with its [keyFingerprint], the host key's
+     * [hostFingerprint] once fetched, and why the last step failed.
+     */
+    data class AddRepository(
+        val step: RepositoryStep,
+        val label: String,
+        val url: String,
+        val branch: String,
+        val path: String,
+        val publicKey: String? = null,
+        val keyFingerprint: String? = null,
+        val hostFingerprint: String? = null,
+        val problem: RepositoryProblem? = null,
+    ) : Route
+
+    /**
+     * The Sync section of the store [store] in a git repository: where it
+     * lives and how it syncs. [open] says whether the store is open, which
+     * syncing needs.
+     */
+    data class Sync(val store: String, val label: String, val sync: SyncInfo, val open: Boolean, val problem: String? = null) : Route
 
     /** Set-up of a server device; [cancellable] when the person chose it and may go back. */
     data class Setup(
@@ -62,7 +87,14 @@ sealed interface Route {
         /** Why the last save or removal from this screen failed. */
         val problem: String? = null,
     ) : Route
-    data class Entries(val store: StoreView, val edits: Edits = Edits.None, val saveProblem: String? = null) : Route
+    /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
+    data class Entries(
+        val store: StoreView,
+        val edits: Edits = Edits.None,
+        val saveProblem: String? = null,
+        val repository: Boolean = false,
+        val waiting: Boolean = false,
+    ) : Route
     data class Entry(
         val store: StoreView,
         val name: String,
@@ -71,6 +103,7 @@ sealed interface Route {
         /** Whether the entry's one-time password counts codes, so the next code is an edit to save. */
         val hotp: Boolean = false,
         val saveProblem: String? = null,
+        val waiting: Boolean = false,
     ) : Route
 
     /**
@@ -100,15 +133,74 @@ sealed interface Route {
     /**
      * This phone as a recipient: its age [recipient], its [deviceName]
      * among a store's recipients and the [command] that adds it to a store
-     * on a computer. Without keys there is no recipient and no command.
+     * on a computer, and the [repositories] it syncs with their deploy
+     * keys. Without keys there is no recipient and no command.
      */
-    data class ThisPhone(val recipient: String?, val deviceName: String, val command: String?) : Route
+    data class ThisPhone(
+        val recipient: String?,
+        val deviceName: String,
+        val command: String?,
+        val repositories: List<RepositoryRow> = emptyList(),
+    ) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
     data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
 
     /** Entries the store file and this phone changed differently; the edits stay unsaved. */
     data class Conflicts(val store: StoreView, val conflicts: List<FileConflict>, val problem: String? = null) : Route
+}
+
+/** The steps of adding a store from a git repository. */
+enum class RepositoryStep {
+    /** Where the store lives: the repository, its branch and the file's path. */
+    FORM,
+
+    /** The deploy key to add to the repository, then Connect. */
+    DEPLOY_KEY,
+
+    /** The host key to compare with the one the git host publishes. */
+    HOST_KEY,
+}
+
+/** Why a step failed and what it [concern]s, so the screen says it next to that. */
+data class RepositoryProblem(val concern: Concern, val text: String)
+
+/** A store in a git repository on the "This phone" screen: its deploy key's short fingerprint. */
+data class RepositoryRow(val store: String, val label: String, val fingerprint: String)
+
+/**
+ * How a store in a git repository syncs: its location, the last time it
+ * reached the repository and whether a save waits for it, its deploy key,
+ * and the pinned host key with the time the person confirmed it. A host
+ * that presented another key has [presentedFingerprint]; syncing stops
+ * until the person confirms that key.
+ */
+data class SyncInfo(
+    val url: String,
+    val branch: String,
+    val path: String,
+    val lastSync: Long?,
+    val waiting: Boolean,
+    val publicKey: String,
+    val keyFingerprint: String,
+    val hostFingerprint: String,
+    val hostKeyConfirmed: Long,
+    val presentedFingerprint: String? = null,
+) {
+    companion object {
+        fun of(settings: GitSettings) = SyncInfo(
+            url = settings.url,
+            branch = settings.branch,
+            path = settings.path,
+            lastSync = settings.lastSync,
+            waiting = settings.waiting,
+            publicKey = settings.publicKey,
+            keyFingerprint = KeyFingerprints.short(settings.publicKey),
+            hostFingerprint = KeyFingerprints.ssh(settings.hostKey),
+            hostKeyConfirmed = settings.hostKeyConfirmed,
+            presentedFingerprint = settings.presented?.let(KeyFingerprints::ssh),
+        )
+    }
 }
 
 /** Everything the main screen shows at one moment. */
@@ -124,7 +216,7 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.ThisPhone ||
+            route is Route.ThisPhone || route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
 }
 
@@ -172,6 +264,21 @@ interface MainEnvironment : Platform {
 
     /** One password following `options`; options the core refuses throw [MobileException.Password]. */
     fun generatePassword(options: PasswordOptions): String
+
+    /** The seeds of the stores' deploy keys. */
+    val deployKeys: DeployKeys
+
+    /** The store being added from a git repository, kept across restarts. */
+    val pendingRepositories: PendingRepositories
+
+    /** The key the host of `url` presents, in OpenSSH form; nothing is authenticated or sent. */
+    fun sshHostKey(url: String): String
+
+    /** The OpenSSH public key of the Ed25519 `seed`, with `comment`. */
+    fun sshPublicKey(seed: ByteArray, comment: String): String
+
+    /** The time now, in milliseconds since the epoch. */
+    fun now(): Long
 }
 
 /**
@@ -198,6 +305,18 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var createProblem: String? = null
     private var recipientsOpen = false
     private var phoneOpen = false
+
+    /** What the repository form holds while no deploy key exists, or while the person edits it. */
+    private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
+
+    private var repositoryOpen = false
+    private var repositoryEditing = false
+    private var repositoryDraft: RepositoryDraft? = null
+    private var repositoryProblem: RepositoryProblem? = null
+
+    /** The store whose Sync section is open, and why its last sync failed. */
+    private var syncStore: String? = null
+    private var syncProblem: String? = null
 
     /** The recipient being added to the open store: what was typed and why the core refused it. */
     private data class RecipientDraft(val name: String, val publicKey: String, val problem: String?)
@@ -226,10 +345,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         val device = env.device
         val error = env.restoreError
+        // A store whose host changed its key opens only after the person
+        // confirms the new key, which its Sync section offers while every
+        // other store is still locked.
+        val lockedSync = syncStore?.takeIf { !env.unlocked() }?.let(::syncRoute)
         val route = when {
             error != null -> Route.RestoreFailed(error)
             adding -> return addFileRoute()
             creating -> Route.CreateFile(createLabel, createProblem)
+            repositoryOpen -> repositoryRoute()
+            lockedSync != null -> lockedSync
             device == null -> withoutDevice()
             !device.signedIn() -> Route.SignIn(device.serverUrl())
             device.organization() == null -> return join(device)
@@ -250,6 +375,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun openRoute(device: DeviceInterface?): Route {
+        syncStore?.let { id -> syncRoute(id)?.let { return it } }
         if (phoneOpen) return phoneRoute()
         val chosen = store ?: return storesRoute(device)
         // The store as it is now, since edits change its names; a store that
@@ -276,9 +402,56 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (recipientsOpen && editor != null) return recipientsRoute(open, editor, edits)
         val name = entry?.takeIf { it in open.secrets || it in open.otp }
         entry = name
-        if (name == null) return Route.Entries(open, edits, saveProblem)
+        val repository = env.vault.files.repository(open.id)
+        val waiting = repository?.waiting == true
+        if (name == null) return Route.Entries(open, edits, saveProblem, repository = repository != null, waiting = waiting)
         val hotp = editor != null && edits == Edits.Allowed && name in open.otp && editor.hotpEntry(open.id, name)
-        return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem)
+        return Route.Entry(open, name, env.managed.allowCopy, edits, hotp, saveProblem, waiting)
+    }
+
+    /** The Sync section of store `id`, or `null` once the store is no longer listed. */
+    private fun syncRoute(id: String): Route.Sync? {
+        val file = env.vault.files.listed().firstOrNull { it.id == id }
+        val settings = file?.git
+        if (file == null || settings == null) {
+            syncStore = null
+            syncProblem = null
+            return null
+        }
+        return Route.Sync(id, file.label, SyncInfo.of(settings), open = env.vault.stores().any { it.id == id }, syncProblem)
+    }
+
+    /** The step of adding a repository that the kept state and the last answer call for. */
+    private fun repositoryRoute(): Route.AddRepository {
+        val pending = env.pendingRepositories.load()
+        val problem = repositoryProblem
+        if (pending == null || repositoryEditing) {
+            val typed = repositoryDraft
+                ?: pending?.let { RepositoryDraft(it.label, it.url, it.branch, it.path) }
+                ?: RepositoryDraft("", "", DEFAULT_BRANCH, "")
+            return Route.AddRepository(
+                RepositoryStep.FORM,
+                typed.label,
+                typed.url,
+                typed.branch,
+                typed.path,
+                publicKey = pending?.publicKey,
+                keyFingerprint = pending?.publicKey?.let(KeyFingerprints::short),
+                problem = problem,
+            )
+        }
+        val confirming = pending.hostKey != null && pending.hostKeyConfirmed == null
+        return Route.AddRepository(
+            if (confirming) RepositoryStep.HOST_KEY else RepositoryStep.DEPLOY_KEY,
+            pending.label,
+            pending.url,
+            pending.branch,
+            pending.path,
+            publicKey = pending.publicKey,
+            keyFingerprint = KeyFingerprints.short(pending.publicKey),
+            hostFingerprint = pending.hostKey?.let(KeyFingerprints::ssh),
+            problem = problem,
+        )
     }
 
     /**
@@ -302,9 +475,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** This phone's screen; reading the recipient from the key store is a request of its own. */
     private fun phoneRoute(): Route {
         val name = env.deviceName
-        if (env.keyTier == null) return Route.ThisPhone(null, name, null)
+        val repositories = env.vault.files.listed().mapNotNull { file ->
+            file.git?.let { RepositoryRow(file.id, file.label, KeyFingerprints.short(it.publicKey)) }
+        }
+        if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories)
         val known = recipient
-        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name))
+        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories)
         work({ env.recipient() }) { result ->
             result.fold(
                 {
@@ -324,7 +500,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val vault = env.vault
         return Route.Stores(
             stores = vault.listed().map {
-                StoreRow(it.label, it.view, it.file, it.problem?.let(env::describe), fileId = it.fileId, unsaved = it.unsaved)
+                StoreRow(
+                    it.label,
+                    it.view,
+                    it.file,
+                    it.problem?.let(env::describe),
+                    fileId = it.fileId,
+                    unsaved = it.unsaved,
+                    repository = it.git != null,
+                    waiting = it.git?.waiting == true,
+                    hostKeyChanged = it.git?.presented != null,
+                )
             },
             offline = vault.offline(),
             deviceProblem = vault.deviceError?.let(env::describe),
@@ -382,7 +568,22 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 creating = false
                 createProblem = null
             }
+            repositoryOpen && repositoryEditing && env.pendingRepositories.load() != null -> {
+                repositoryEditing = false
+                repositoryDraft = null
+                repositoryProblem = null
+            }
+            repositoryOpen -> {
+                repositoryOpen = false
+                repositoryEditing = false
+                repositoryDraft = null
+                repositoryProblem = null
+            }
             connecting -> connecting = false
+            syncStore != null -> {
+                syncStore = null
+                syncProblem = null
+            }
             phoneOpen -> phoneOpen = false
             conflicts != null -> conflicts = null
             recipientDraft != null -> recipientDraft = null
@@ -431,6 +632,240 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onFailure { error ->
                 addProblem = if (error is MobileException.NotARecipient) env.text(R.string.add_file_not_recipient) else env.describe(error)
             }
+            render()
+        }
+    }
+
+    /**
+     * Opens the screen that adds a store from a git repository, at the step
+     * a kept set-up reached, so a deploy key the person already added to
+     * the repository stays in use.
+     */
+    fun addRepository() {
+        repositoryOpen = true
+        repositoryEditing = false
+        repositoryDraft = null
+        repositoryProblem = null
+        render()
+    }
+
+    /** Opens the repository form again, keeping the deploy key. */
+    fun editRepository() {
+        repositoryEditing = true
+        repositoryProblem = null
+        render()
+    }
+
+    /**
+     * Takes the repository form: the core checks the URL's form, then the
+     * phone creates the store's deploy key unless the set-up has one, and
+     * keeps the set-up. Reaching the host is checked on Connect, so a phone
+     * without network can still prepare the key.
+     */
+    fun submitRepository(label: String, url: String, branch: String, path: String) {
+        if (working) return
+        val typed = RepositoryDraft(label.trim(), url.trim(), branch.trim(), path.trim().removePrefix("/"))
+        if (listOf(typed.label, typed.url, typed.branch, typed.path).any { it.isEmpty() }) return
+        repositoryDraft = typed
+        repositoryProblem = null
+        busy(R.string.repository_preparing)
+        work({
+            env.ensureKeys()
+            try {
+                env.sshHostKey(typed.url)
+            } catch (error: GitException.RemoteInvalid) {
+                throw error
+            } catch (_: GitException) {
+                // An unreachable host is reported when the person connects.
+            }
+            val pending = env.pendingRepositories.load()
+            env.pendingRepositories.save(
+                if (pending == null) {
+                    newRepository(typed)
+                } else {
+                    val sameHost = pending.url == typed.url
+                    pending.copy(
+                        label = typed.label,
+                        url = typed.url,
+                        branch = typed.branch,
+                        path = typed.path,
+                        hostKey = pending.hostKey.takeIf { sameHost },
+                        hostKeyConfirmed = pending.hostKeyConfirmed.takeIf { sameHost },
+                    )
+                },
+            )
+        }) { result ->
+            result.onSuccess {
+                repositoryEditing = false
+                repositoryDraft = null
+            }
+            result.onFailure { repositoryProblem = repositoryProblem(it) }
+            render()
+        }
+    }
+
+    /** A set-up with a new deploy key, whose seed is overwritten once its public half is known. */
+    private fun newRepository(typed: RepositoryDraft): PendingRepository {
+        val id = "git-${UUID.randomUUID()}"
+        val seed = env.deployKeys.create(id)
+        val publicKey = try {
+            env.sshPublicKey(seed, deployKeyComment(env.deviceName, typed.label))
+        } catch (error: Exception) {
+            env.deployKeys.delete(id)
+            throw error
+        } finally {
+            seed.fill(0)
+        }
+        return PendingRepository(id, typed.label, typed.url, typed.branch, typed.path, publicKey)
+    }
+
+    /**
+     * Connects to the repository: a host key the person confirmed opens the
+     * store at once; otherwise the host's key is fetched for the person to
+     * compare, and nothing is trusted before they confirm it.
+     */
+    fun connectRepository() {
+        if (working) return
+        val pending = env.pendingRepositories.load() ?: return render()
+        if (pending.hostKey != null && pending.hostKeyConfirmed != null) return openRepository(pending)
+        repositoryProblem = null
+        busy(R.string.repository_connecting)
+        work({ env.sshHostKey(pending.url) }) { result ->
+            result.onSuccess { env.pendingRepositories.save(pending.copy(hostKey = it, hostKeyConfirmed = null)) }
+            result.onFailure { repositoryProblem = repositoryProblem(it) }
+            render()
+        }
+    }
+
+    /** The person compared the host key and it matches: it is pinned, and the store opens. */
+    fun confirmHostKey() {
+        if (working) return
+        val pending = env.pendingRepositories.load() ?: return render()
+        if (pending.hostKey == null) return render()
+        val pinned = pending.copy(hostKeyConfirmed = env.now())
+        env.pendingRepositories.save(pinned)
+        openRepository(pinned)
+    }
+
+    /** The host key does not match the published one: it is dropped and nothing connects. */
+    fun rejectHostKey() {
+        val pending = env.pendingRepositories.load() ?: return render()
+        env.pendingRepositories.save(pending.copy(hostKey = null, hostKeyConfirmed = null))
+        repositoryProblem = RepositoryProblem(Concern.HOST_KEY, env.text(R.string.repository_host_key_rejected))
+        render()
+    }
+
+    /** Gives up the set-up and deletes its deploy key, which the repository then no longer needs. */
+    fun cancelRepository() {
+        if (working) return
+        work({
+            env.pendingRepositories.load()?.let { env.deployKeys.delete(it.id) }
+            env.pendingRepositories.clear()
+        }) {
+            repositoryOpen = false
+            repositoryEditing = false
+            repositoryDraft = null
+            repositoryProblem = null
+            render()
+        }
+    }
+
+    /**
+     * Opens the store of a set-up whose host key is pinned and lists it,
+     * after an authentication, then shows its entries. A failure goes back
+     * to the step it concerns: the form for the URL, branch or path, the
+     * deploy key when the host refused it, and the host key when the host
+     * presented another one.
+     */
+    private fun openRepository(pending: PendingRepository) {
+        val hostKey = pending.hostKey ?: return render()
+        val confirmed = pending.hostKeyConfirmed ?: return render()
+        val settings = GitSettings(pending.url, pending.branch, pending.path, pending.publicKey, hostKey, confirmed)
+        val file = StoreFile(pending.id, "", pending.label, pending.path.substringAfterLast('/'), settings)
+        repositoryProblem = null
+        busy(R.string.repository_opening)
+        env.addRepository(file) { result ->
+            result.onSuccess {
+                env.pendingRepositories.clear()
+                repositoryOpen = false
+                repositoryEditing = false
+                repositoryDraft = null
+                store = env.vault.stores().firstOrNull { it.id == file.id }
+                entry = null
+                recipientsOpen = false
+                forgetEdits()
+            }
+            result.onFailure { error ->
+                val problem = repositoryProblem(error)
+                repositoryProblem = problem
+                when {
+                    error is GitException.HostKeyMismatch ->
+                        env.pendingRepositories.save(pending.copy(hostKey = error.presented, hostKeyConfirmed = null))
+                    problem.concern in FORM_CONCERNS -> repositoryEditing = true
+                }
+            }
+            render()
+        }
+    }
+
+    private fun repositoryProblem(error: Throwable): RepositoryProblem {
+        val text = if (error is MobileException.NotARecipient) env.text(R.string.add_file_not_recipient) else env.describe(error)
+        return RepositoryProblem(concernOf(error), text)
+    }
+
+    /** Opens the Sync section of the open store, which only a store in a repository has. */
+    fun openSync() {
+        val open = store ?: return
+        openSync(open.id)
+    }
+
+    /** Opens the Sync section of store `id`, also of one that did not open. */
+    fun openSync(id: String) {
+        if (env.vault.files.repository(id) == null) return
+        syncStore = id
+        syncProblem = null
+        render()
+    }
+
+    /**
+     * Saves and pushes the store of the open Sync section and reads the
+     * repository's new head, after an authentication, since a file other
+     * devices changed is merged and read with the device's key.
+     */
+    fun syncNow() {
+        val id = syncStore ?: return
+        if (working) return
+        busy(R.string.syncing)
+        env.withIdentity({ identity -> env.vault.files.sync(id, identity) }) { result ->
+            syncProblem = null
+            result.onSuccess { outcome ->
+                when (outcome) {
+                    is SaveResult.Conflicts -> {
+                        syncStore = null
+                        store = env.vault.stores().firstOrNull { it.id == id }
+                        entry = null
+                        conflicts = outcome.conflicts
+                    }
+                    is SaveResult.Unwritable -> syncProblem = env.text(R.string.store_read_only, outcome.recipient)
+                    SaveResult.NeedsIdentity, SaveResult.Saved, SaveResult.Pending -> Unit
+                }
+            }
+            result.onFailure { syncProblem = env.describe(it) }
+            render()
+        }
+    }
+
+    /**
+     * Takes the key the host presented instead of the pinned one, which the
+     * person compared with the host's published key and confirmed, and
+     * connects with it.
+     */
+    fun trustHostKey() {
+        val id = syncStore ?: return
+        if (working) return
+        busy(R.string.repository_connecting)
+        env.trustHostKey(id) { result ->
+            syncProblem = result.exceptionOrNull()?.let(env::describe)
             render()
         }
     }
@@ -626,9 +1061,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Advances the HOTP counter, saves it and shows the code only once the
-     * document holds the advanced counter; a code whose counter was not
-     * written could be handed out twice.
+     * Advances the HOTP counter and saves it, then asks the core for the
+     * code, which it releases only once the document or the repository
+     * holds the advanced counter; a code whose counter was not written
+     * could be handed out twice. A save that waits for the repository, or a
+     * merge that wrote another device's higher counter, shows no code and
+     * says why.
      */
     fun nextHotp(store: StoreView, name: String) = change(store, { it.advanceHotp(store.id, name) }) {
         work({ editorOf(store).hotpCode(store.id, name) }) { result ->
@@ -722,7 +1160,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     private fun <T> saving(store: StoreView, value: T, outcome: SaveResult, authenticated: Boolean, saved: (T) -> Unit) {
         when (outcome) {
-            SaveResult.Saved -> {
+            SaveResult.Saved, SaveResult.Pending -> {
                 conflicts = null
                 saveProblem = null
                 saved(value)
@@ -780,6 +1218,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         phoneOpen = false
         recipient = null
         connecting = false
+        repositoryOpen = false
+        repositoryEditing = false
+        repositoryDraft = null
+        repositoryProblem = null
+        syncStore = null
+        syncProblem = null
         store = null
         entry = null
         render()
@@ -842,7 +1286,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun unlock() {
         if (working) return
         env.unlockStores { result ->
-            result.onFailure(::failed)
+            result.onFailure { error ->
+                val changed = env.vault.files.failed().firstOrNull { it.error === error && error is GitException.HostKeyMismatch }
+                if (changed != null) openSync(changed.file.id) else failed(error)
+            }
             result.onSuccess { render() }
         }
     }
@@ -962,4 +1409,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun <T> work(task: () -> T, done: (Result<T>) -> Unit) = env.background(task, done)
+
+    companion object {
+        /** The branch a new repository set-up starts with. */
+        const val DEFAULT_BRANCH = "main"
+
+        /** What the repository form shows next to its fields. */
+        private val FORM_CONCERNS = setOf(Concern.URL, Concern.BRANCH, Concern.PATH)
+    }
 }
