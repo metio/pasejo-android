@@ -232,11 +232,8 @@ class FileSource(
         Fetched(mapOf(store to runCatching { read(file(store), hostKey) }))
 
     private fun read(file: StoreFile, hostKey: String?): Fetched.Read {
-        val settings = file.git ?: return Fetched.Read.Document(documents.read(file.uri))
-        val head = connected(file.id) {
-            git().open(file.id, settings.remote(), keys(file.id, requireNotNull(hostKey)))
-        }
-        return Fetched.Read.Head(head)
+        if (file.git == null) return Fetched.Read.Document(documents.read(file.uri))
+        return Fetched.Read.Head(openRepository(file, requireNotNull(hostKey)))
     }
 
     /**
@@ -366,9 +363,15 @@ class FileSource(
         repositoriesChanged()
     }
 
-    /** The deploy key of `store` and the pinned host key; the seed is the caller's to overwrite. */
-    private fun keys(store: String, hostKey: String) =
-        SshKeys((deployKeys ?: throw DeployKeyMissingException()).seed(store), hostKey)
+    /**
+     * Opens the repository of `file`, a store in a repository, and fetches
+     * its branch with the store's deploy key, trusting `hostKey`.
+     */
+    private fun openRepository(file: StoreFile, hostKey: String): GitHead {
+        val settings = requireNotNull(file.git)
+        val keys = SshKeys((deployKeys ?: throw DeployKeyMissingException()).seed(file.id), hostKey)
+        return connected(file.id) { git().open(file.id, settings.remote(), keys) }
+    }
 
     private fun git(): GitStoresInterface = requireNotNull(git) { "no git repositories" }
 
@@ -478,7 +481,7 @@ class FileSource(
 
     /** Fetches a store that is not open and pushes the commit an earlier save left; `true` when the host is unreachable. */
     private fun pushClosed(file: StoreFile, settings: GitSettings): Boolean {
-        val head = connected(file.id) { git().open(file.id, settings.remote(), keys(file.id, settings.hostKey)) }
+        val head = openRepository(file, settings.hostKey)
         try {
             val unpushed = head.unpushed
             if (head.offline) return true
@@ -491,33 +494,27 @@ class FileSource(
     }
 
     /**
-     * Closes `store`, drops it from the list and gives up the access to its
-     * document. The document stays where it is, unless `delete` asks to
-     * delete it too; then it is deleted first, and a refused delete leaves
-     * the store open and listed. Edits that were not written are lost.
+     * Closes `store` and drops it from the list. A store file gives up the
+     * access to its document, which stays where it is unless `delete` asks
+     * to delete it too; then it is deleted first, and a refused delete
+     * leaves the store open and listed. A store in a repository forgets its
+     * local repository, with a commit that was never pushed, and its deploy
+     * key; the repository on the host stays as it is. Edits that were not
+     * written are lost.
      */
     fun remove(store: String, delete: Boolean = false) {
         val file = file(store)
-        if (file.git != null) return removeRepository(file)
-        if (delete) documents.delete(file.uri)
+        val repository = file.git != null
+        if (repository) {
+            git().remove(store)
+            deployKeys?.delete(store)
+        } else if (delete) {
+            documents.delete(file.uri)
+        }
         core.close(store)
         synchronized(failures) { failures.remove(store) }
         list.remove(store)
-        documents.release(file.uri)
-    }
-
-    /**
-     * Forgets a store in a repository: its local repository, with a commit
-     * that was never pushed, then its deploy key. The repository on the
-     * host stays as it is.
-     */
-    private fun removeRepository(file: StoreFile) {
-        git().remove(file.id)
-        deployKeys?.delete(file.id)
-        core.close(file.id)
-        synchronized(failures) { failures.remove(file.id) }
-        list.remove(file.id)
-        repositoriesChanged()
+        if (repository) repositoriesChanged() else documents.release(file.uri)
     }
 
     override fun unwritable(store: String) = core.unwritable(store)
@@ -605,7 +602,7 @@ class FileSource(
         synchronized(failures) { failures.remove(file.id) }
         val settings = file.git ?: return
         git().remove(store)
-        connected(store) { git().open(store, settings.remote(), keys(store, settings.hostKey)) }
+        openRepository(file, settings.hostKey)
         record(store, reached = true, waiting = false)
     }
 
