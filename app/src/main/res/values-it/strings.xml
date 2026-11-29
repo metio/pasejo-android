@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">Questo codice compare quando il contatore avanzato è salvato. Il salvataggio è in attesa; richiedilo quando è scritto.</string>
     <string name="refusal_hotp_not_advanced">Un altro dispositivo ha fatto avanzare ulteriormente questo contatore, quindi questo codice non viene mostrato. Richiedi il codice successivo.</string>
     <string name="stores_add_heading">Aggiungi un archivio</string>
+    <string name="action_generate">Genera</string>
+    <string name="generate_title">Genera una password</string>
+    <string name="generate_explanation">La generazione sostituisce la prima riga, la password, e mantiene tutte le altre righe.</string>
+    <string name="generate_length">Lunghezza: %1$d</string>
+    <string name="generate_numbers">Numeri</string>
+    <string name="generate_lowercase">Lettere minuscole</string>
+    <string name="generate_uppercase">Lettere maiuscole</string>
+    <string name="generate_symbols">Simboli</string>
+    <string name="generate_spaces">Spazi</string>
+    <string name="generate_exclude_similar">Escludi i caratteri che si confondono, come l, 1, O e 0</string>
+    <string name="password_length_zero">La password deve avere almeno un carattere.</string>
+    <string name="password_length_too_short">La password è troppo corta per contenere ogni tipo di carattere scelto.</string>
+    <string name="password_no_character_kinds">Scegli almeno un tipo di carattere.</string>
+    <string name="password_refused">Con queste scelte non è possibile generare una password.</string>
+    <string name="this_phone_title">Questo telefono</string>
+    <string name="this_phone_explanation">Un file di archivio si apre su questo telefono quando è cifrato per il destinatario di questo telefono. La riga di comando di pasejo aggiunge il telefono a un archivio sul tuo computer.</string>
+    <string name="this_phone_name">Nome tra i destinatari di un archivio</string>
+    <string name="this_phone_no_keys">Questo telefono non ha ancora chiavi. pasejo le crea quando aggiungi o crei un file di archivio o ti connetti a un server.</string>
+    <string name="this_phone_reading">Lettura delle chiavi di questo telefono…</string>
+    <string name="recipients_computer">Su un computer</string>
 </resources>

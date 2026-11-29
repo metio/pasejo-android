@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.KeyAgreement
+import wtf.metio.pasejo.core.PasswordOptions
 
 /**
  * The app's one activity: the way in (a server device or a store file),
@@ -138,6 +139,14 @@ class MainActivity : ComponentActivity() {
                 onRetry = model::retrySave,
                 onRemove = model::removeFile,
                 onCreateFile = model::newFile,
+                onThisPhone = model::openPhone,
+            )
+            is Route.ThisPhone -> ThisPhoneScreen(
+                current.recipient,
+                current.deviceName,
+                current.command,
+                onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
+                onBack = model::back,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
@@ -154,7 +163,7 @@ class MainActivity : ComponentActivity() {
                 current.recipients,
                 current.edits,
                 current.saveProblem,
-                current.hint,
+                current.command,
                 onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
                 onAdd = model::addRecipient,
                 onRemove = { model.removeRecipient(current.store, it.publicKey) },
@@ -172,9 +181,12 @@ class MainActivity : ComponentActivity() {
                 current.name,
                 current.value,
                 current.new,
+                current.defaults,
                 current.saveProblem,
                 onSave = model::saveSecret,
                 onBack = model::back,
+                generateProblem = current.generateProblem,
+                onGenerate = model::generatePassword,
             )
             is Route.Conflicts -> ConflictsScreen(
                 current.store.label,
@@ -307,6 +319,9 @@ class MainActivity : ComponentActivity() {
         // A Custom Tab, or the browser where none supports it; the server
         // redirects to REDIRECT, which the browser hands back to this activity.
         override fun browse(url: String) = CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url))
+
+        override fun passwordDefaults() = wtf.metio.pasejo.core.passwordDefaults()
+        override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options)
     }
 
     companion object {

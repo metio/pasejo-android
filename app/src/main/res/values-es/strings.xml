@@ -181,4 +181,24 @@
     <string name="refusal_hotp_not_written">Este código aparece cuando se guarde el contador avanzado. El guardado está en espera; vuelve a pedirlo cuando esté escrito.</string>
     <string name="refusal_hotp_not_advanced">Otro dispositivo avanzó más este contador, así que este código no se muestra. Pide el siguiente código.</string>
     <string name="stores_add_heading">Añadir un almacén</string>
+    <string name="action_generate">Generar</string>
+    <string name="generate_title">Generar una contraseña</string>
+    <string name="generate_explanation">Generar sustituye la primera línea, la contraseña, y conserva las demás líneas.</string>
+    <string name="generate_length">Longitud: %1$d</string>
+    <string name="generate_numbers">Números</string>
+    <string name="generate_lowercase">Minúsculas</string>
+    <string name="generate_uppercase">Mayúsculas</string>
+    <string name="generate_symbols">Símbolos</string>
+    <string name="generate_spaces">Espacios</string>
+    <string name="generate_exclude_similar">Omitir caracteres que se confunden, como l, 1, O y 0</string>
+    <string name="password_length_zero">La contraseña necesita al menos un carácter.</string>
+    <string name="password_length_too_short">La contraseña es demasiado corta para contener cada tipo de carácter elegido.</string>
+    <string name="password_no_character_kinds">Elige al menos un tipo de carácter.</string>
+    <string name="password_refused">No se puede generar una contraseña con estas opciones.</string>
+    <string name="this_phone_title">Este teléfono</string>
+    <string name="this_phone_explanation">Un archivo de almacén se abre en este teléfono cuando está cifrado para el destinatario de este teléfono. La línea de comandos de pasejo añade el teléfono a un almacén en tu ordenador.</string>
+    <string name="this_phone_name">Nombre entre los destinatarios de un almacén</string>
+    <string name="this_phone_no_keys">Este teléfono aún no tiene claves. pasejo las crea cuando añades o creas un archivo de almacén o te conectas a un servidor.</string>
+    <string name="this_phone_reading">Leyendo las claves de este teléfono…</string>
+    <string name="recipients_computer">En un ordenador</string>
 </resources>

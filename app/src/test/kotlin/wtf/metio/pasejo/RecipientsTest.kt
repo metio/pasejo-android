@@ -49,7 +49,7 @@ class RecipientsTest {
             ),
             route.recipients,
         )
-        assertNull(route.hint)
+        assertEquals("pasejo store add --path Personal --name Personal", route.command)
         assertTrue(model.ui.navigable)
         model.back()
         assertEquals("Personal", (model.ui.route as Route.Entries).store.label)
@@ -146,6 +146,38 @@ class RecipientsTest {
         assertEquals(Edits.ReadOnly("age1plugin1xyz"), route.edits)
         assertTrue(route.recipients.none { it.removable })
         assertEquals(2, route.recipients.size)
+    }
+
+    @Test
+    fun theCommandForTheComputerStaysThroughEditsFailuresAndReadOnlyStores() {
+        val bank = StoreFile("file-1", "content://personal", "Bank", "bank store.age")
+        val env = FakeEnvironment(null, bank)
+        val model = MainModel(env)
+        env.redraw = model::render
+        env.documents[bank.uri] = phone
+        env.periodOpen = false
+        model.render()
+        model.unlock()
+        env.finishAll()
+        model.openStore(model.view())
+        model.openRecipients()
+        val command = "pasejo store add --path 'bank store.age' --name Bank"
+        assertEquals(command, model.route().command)
+
+        env.docs.writeError = SecurityException("revoked")
+        model.addRecipient()
+        model.saveRecipient("Laptop", "age1laptop")
+        env.finishAll()
+        assertEquals(command, model.route().command)
+
+        env.core.unwritable["file-1"] = "age1plugin1xyz"
+        model.render()
+        assertEquals(Edits.ReadOnly("age1plugin1xyz"), model.route().edits)
+        assertEquals(command, model.route().command)
+
+        model.back()
+        model.openRecipients()
+        assertEquals(command, model.route().command)
     }
 
     @Test

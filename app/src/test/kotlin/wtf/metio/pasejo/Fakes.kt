@@ -16,6 +16,8 @@ import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgInfo
+import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
@@ -414,8 +416,9 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     }
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
     override fun describe(error: Throwable) = when (error) {
-        // Mirrors Activity.describe, which words a file's refusal through refusalText.
+        // Mirrors Activity.describe, which words the core's refusals through refusalText and passwordRefusalText.
         is MobileException.File -> text(refusalText(error.refusal))
+        is MobileException.Password -> text(passwordRefusalText(error.refusal))
         else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
     }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
@@ -469,7 +472,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         restoreError = if (restoreFails) "key store refused" else null
     }
     override var managed = ManagedConfig()
-    override val keyTier: Tier? = Tier.HARDWARE
+    override var keyTier: Tier? = Tier.HARDWARE
     override val supportedTier = Tier.HARDWARE
     override var chosenUnlockSeconds = 300
     override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")
@@ -513,5 +516,28 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override fun autofillMissing() = false
     override fun copy(value: String) {
         copied += value
+    }
+
+    override fun passwordDefaults() = PasswordOptions(
+        length = 25u,
+        numbers = true,
+        lowercaseLetters = true,
+        uppercaseLetters = true,
+        symbols = false,
+        spaces = false,
+        excludeSimilarCharacters = true,
+        strict = true,
+    )
+
+    /** The options of every generated password, in order. */
+    val generated = mutableListOf<PasswordOptions>()
+
+    /** A password of `length` letters `g`, refusing what the core refuses for a zero length or no kind. */
+    override fun generatePassword(options: PasswordOptions): String {
+        val kinds = listOf(options.numbers, options.lowercaseLetters, options.uppercaseLetters, options.symbols, options.spaces)
+        if (options.length == 0u) throw MobileException.Password(PasswordRefusal.LENGTH_ZERO)
+        if (kinds.none { it }) throw MobileException.Password(PasswordRefusal.NO_CHARACTER_KINDS)
+        generated += options
+        return "g".repeat(options.length.toInt())
     }
 }

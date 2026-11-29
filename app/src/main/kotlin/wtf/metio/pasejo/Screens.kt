@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
@@ -40,6 +43,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -61,6 +67,8 @@ import kotlinx.coroutines.delay
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.StoreView
 
 /** One set-up field: its value and whether the organization's policy fixes it. */
@@ -112,9 +120,9 @@ data class StoreRow(
 )
 
 /**
- * The command that adds a store file created on this phone to the command
- * line, once the file named `fileName` is on the computer; the person
- * replaces the name with the file's path there.
+ * The command that adds a store file to the command line, once the file
+ * named `fileName` is on the computer; the person replaces the name with
+ * the file's path there.
  */
 fun storeAddCommand(fileName: String, label: String): String =
     "pasejo store add --path ${shellWord(fileName)} --name ${shellWord(label)}"
@@ -152,6 +160,21 @@ fun refusalText(refusal: FileRefusal): Int = when (refusal) {
     FileRefusal.HOTP_NOT_WRITTEN -> R.string.refusal_hotp_not_written
     FileRefusal.HOTP_NOT_ADVANCED -> R.string.refusal_hotp_not_advanced
 }
+
+/** The text saying why the password options generated nothing. */
+fun passwordRefusalText(refusal: PasswordRefusal): Int = when (refusal) {
+    PasswordRefusal.LENGTH_ZERO -> R.string.password_length_zero
+    PasswordRefusal.LENGTH_TOO_SHORT -> R.string.password_length_too_short
+    PasswordRefusal.NO_CHARACTER_KINDS -> R.string.password_no_character_kinds
+    PasswordRefusal.REFUSED -> R.string.password_refused
+}
+
+/** `value` with its first line, the password, replaced by `password`; every other line stays. */
+fun withPassword(value: String, password: String): String =
+    (listOf(password) + value.lines().drop(1)).joinToString("\n")
+
+/** The lengths the password generator offers. */
+val PASSWORD_LENGTHS = 8..64
 
 /** The text naming one conflicting entry by its kind: `recipient`, `otp` or `secret`. */
 fun conflictText(kind: String): Int = when (kind) {
@@ -253,7 +276,8 @@ fun CreateFileScreen(label: String, problem: String?, onChoose: (String) -> Unit
 /**
  * The recipients of a store file, each with its key shortened and a copy
  * action. This phone's own recipient is marked and never removable; a
- * removal asks first. A read-only store lists them without changes.
+ * removal asks first. A read-only store lists them without changes. The
+ * command that adds the store on a computer stays below the list.
  */
 @Composable
 fun RecipientsScreen(
@@ -261,7 +285,7 @@ fun RecipientsScreen(
     recipients: List<RecipientRow>,
     edits: Edits,
     saveProblem: String?,
-    hint: String?,
+    command: String,
     onCopy: (String) -> Unit,
     onAdd: () -> Unit,
     onRemove: (RecipientRow) -> Unit,
@@ -270,17 +294,6 @@ fun RecipientsScreen(
 ) = Page(title = stringResource(R.string.recipients_title, label), onBack = onBack) {
     var removing by remember { mutableStateOf<RecipientRow?>(null) }
     EditNotices(edits, saveProblem, onRetry)
-    if (hint != null) {
-        ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.recipients_hint), style = MaterialTheme.typography.bodyMedium)
-                Text(hint, Modifier.testTag("store-add"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                OutlinedButton(onClick = { onCopy(hint) }, modifier = Modifier.testTag("copy-store-add")) {
-                    Text(stringResource(R.string.action_copy))
-                }
-            }
-        }
-    }
     Card(Modifier.fillMaxWidth()) {
         recipients.forEachIndexed { index, recipient ->
             if (index > 0) HorizontalDivider()
@@ -315,6 +328,18 @@ fun RecipientsScreen(
         Button(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
             Text(stringResource(R.string.action_add_recipient))
+        }
+    }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle(stringResource(R.string.recipients_computer))
+            Text(stringResource(R.string.recipients_hint), style = MaterialTheme.typography.bodyMedium)
+            SelectionContainer {
+                Text(command, Modifier.testTag("store-add"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+            }
+            OutlinedButton(onClick = { onCopy(command) }, modifier = Modifier.testTag("copy-store-add")) {
+                Text(stringResource(R.string.action_copy))
+            }
         }
     }
     removing?.let { recipient ->
@@ -366,6 +391,47 @@ fun AddRecipientScreen(
         enabled = nameValue.isNotBlank() && keyValue.isNotBlank(),
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.action_save)) }
+}
+
+/**
+ * This phone as a recipient: its age recipient and the command that adds
+ * it to a store on a computer, each to copy, and its name among a store's
+ * recipients. Without keys it says so and offers nothing to copy.
+ */
+@Composable
+fun ThisPhoneScreen(
+    recipient: String?,
+    deviceName: String,
+    command: String?,
+    onCopy: (String) -> Unit,
+    onBack: () -> Unit,
+) = Page(title = stringResource(R.string.this_phone_title), onBack = onBack) {
+    Text(stringResource(R.string.this_phone_explanation), style = MaterialTheme.typography.bodyMedium)
+    if (recipient == null) Notice(stringResource(R.string.this_phone_no_keys), icon = Icons.Filled.Info)
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionTitle(stringResource(R.string.this_phone_name))
+            Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)
+            if (recipient != null) {
+                SectionTitle(stringResource(R.string.add_file_recipient))
+                SelectionContainer {
+                    Text(recipient, Modifier.testTag("recipient"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+                OutlinedButton(onClick = { onCopy(recipient) }, modifier = Modifier.testTag("copy-recipient")) {
+                    Text(stringResource(R.string.action_copy))
+                }
+            }
+            if (command != null) {
+                SectionTitle(stringResource(R.string.add_file_command))
+                SelectionContainer {
+                    Text(command, Modifier.testTag("command"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+                OutlinedButton(onClick = { onCopy(command) }, modifier = Modifier.testTag("copy-command")) {
+                    Text(stringResource(R.string.action_copy))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -487,9 +553,11 @@ fun StoresScreen(
     onCreateFile: () -> Unit = {},
     onRetry: (StoreView) -> Unit = {},
     onRemove: (row: StoreRow, delete: Boolean) -> Unit = { _, _ -> },
+    onThisPhone: () -> Unit = {},
 ) = Page(
     title = stringResource(R.string.stores_title),
     actions = {
+        IconButton(onClick = onThisPhone) { Icon(Icons.Filled.Phone, contentDescription = stringResource(R.string.this_phone_title)) }
         IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
     },
 ) {
@@ -776,21 +844,27 @@ private fun RenameDialog(name: String, onRename: (String) -> Unit, onDismiss: ()
 }
 
 /**
- * The form for a new secret or a secret's new value. The value lives only
- * in this composition and the model's draft, never in saved instance
- * state, which the system may write to storage.
+ * The form for a new secret or a secret's new value, with a password
+ * generator whose options start from [defaults]. The value lives only in
+ * this composition and the model's draft, never in saved instance state,
+ * which the system may write to storage; a generated password arrives as
+ * a new [value] and shows in the value field.
  */
 @Composable
 fun EditSecretScreen(
     name: String,
     value: String,
     new: Boolean,
+    defaults: PasswordOptions,
     saveProblem: String?,
     onSave: (name: String, value: String) -> Unit,
     onBack: () -> Unit,
+    generateProblem: String? = null,
+    onGenerate: (name: String, value: String, options: PasswordOptions) -> Unit = { _, _, _ -> },
 ) = Page(title = if (new) stringResource(R.string.edit_title_new) else name, onBack = onBack) {
     var nameValue by remember(name) { mutableStateOf(name) }
     var secretValue by remember(value) { mutableStateOf(value) }
+    var options by remember(defaults) { mutableStateOf(defaults) }
     if (saveProblem != null) Notice(saveProblem, Tone.ERROR, Icons.Filled.Warning)
     if (new) {
         OutlinedTextField(
@@ -812,11 +886,56 @@ fun EditSecretScreen(
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
         modifier = Modifier.fillMaxWidth().testTag("edit-value"),
     )
+    PasswordGenerator(options, generateProblem, onChange = { options = it }) { onGenerate(nameValue, secretValue, options) }
     Button(
         onClick = { onSave(nameValue, secretValue) },
         enabled = nameValue.isNotBlank(),
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.action_save)) }
+}
+
+/** The password generator's options and its Generate action. */
+@Composable
+private fun PasswordGenerator(
+    options: PasswordOptions,
+    problem: String?,
+    onChange: (PasswordOptions) -> Unit,
+    onGenerate: () -> Unit,
+) = ElevatedCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.generate_title))
+        Text(stringResource(R.string.generate_explanation), style = MaterialTheme.typography.bodySmall)
+        if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+        val length = options.length.toInt()
+        Text(stringResource(R.string.generate_length, length), style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            value = length.coerceIn(PASSWORD_LENGTHS).toFloat(),
+            onValueChange = { onChange(options.copy(length = it.toInt().toUInt())) },
+            valueRange = PASSWORD_LENGTHS.first.toFloat()..PASSWORD_LENGTHS.last.toFloat(),
+            steps = PASSWORD_LENGTHS.last - PASSWORD_LENGTHS.first - 1,
+            modifier = Modifier.fillMaxWidth().testTag("generate-length"),
+        )
+        Toggle(R.string.generate_symbols, options.symbols, "generate-symbols") { onChange(options.copy(symbols = it)) }
+        Toggle(R.string.generate_numbers, options.numbers, "generate-numbers") { onChange(options.copy(numbers = it)) }
+        Toggle(R.string.generate_uppercase, options.uppercaseLetters, "generate-uppercase") { onChange(options.copy(uppercaseLetters = it)) }
+        Toggle(R.string.generate_lowercase, options.lowercaseLetters, "generate-lowercase") { onChange(options.copy(lowercaseLetters = it)) }
+        Toggle(R.string.generate_spaces, options.spaces, "generate-spaces") { onChange(options.copy(spaces = it)) }
+        Toggle(R.string.generate_exclude_similar, options.excludeSimilarCharacters, "generate-exclude-similar") {
+            onChange(options.copy(excludeSimilarCharacters = it))
+        }
+        FilledTonalButton(onClick = onGenerate, modifier = Modifier.testTag("generate")) { Text(stringResource(R.string.action_generate)) }
+    }
+}
+
+/** One option of the password generator: its label and a switch, toggled together as one control. */
+@Composable
+private fun Toggle(label: Int, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange).testTag(tag),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+) {
+    Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    Switch(checked = checked, onCheckedChange = null)
 }
 
 /** The entries the store file and this phone changed differently, by kind, with the ways on. */
