@@ -52,6 +52,13 @@ class FakeDevice : DeviceInterface {
     var refreshError: Throwable? = null
     var unlockError: Throwable? = null
 
+    /** Fails every join, as the server does for an organization it does not know. */
+    var joinError: Throwable? = null
+    var joins = 0
+
+    /** What [state] returns; a test changes it to stand for the core changing the device state. */
+    var state = "{}"
+
     /** Runs when the device unlocks, before it opens its stores. */
     var onUnlock: () -> Unit = {}
     val outsideCalls = mutableListOf<String>()
@@ -80,7 +87,13 @@ class FakeDevice : DeviceInterface {
     }
     override fun fingerprint() = "ABCD 1234".also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
-    override fun join(org: String, genesis: String) = Enrollment(pending = true, active = false).also { call("join") }
+    override fun join(org: String, genesis: String): Enrollment {
+        call("join")
+        joins++
+        joinError?.let { throw it }
+        organization = org
+        return Enrollment(pending = true, active = false)
+    }
     override fun lock() {
         call("lock")
         unlocked = false
@@ -102,7 +115,7 @@ class FakeDevice : DeviceInterface {
     override fun signOut() = call("signOut")
     override fun signedIn() = signedIn.also { call("signedIn") }
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
-    override fun state() = "{}".also { call("state") }
+    override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
     override fun unlock(identity: KeyAgreement): List<StoreView> {
@@ -604,6 +617,9 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     var authentications = 0
     var periodOpen = true
     var saves = 0
+
+    /** The device state the last save persisted. */
+    var saved: String? = null
     override var locks = 0
 
     /** Whether a request's work runs right now. */
@@ -621,6 +637,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     }
     override fun save() {
         saves++
+        saved = device?.state()
     }
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
     override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
@@ -670,9 +687,13 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     var restoreFails = false
     var restores = 0
 
+    /** The device a restore that succeeds brings back. */
+    var restored: DeviceInterface? = null
+
     override fun restore() {
         restores++
         restoreError = if (restoreFails) java.security.KeyStoreException("key store refused") else null
+        if (!restoreFails) restored?.let { device = it }
     }
     override var managed = ManagedConfig()
     override var keyTier: Tier? = Tier.HARDWARE
