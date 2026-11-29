@@ -170,6 +170,14 @@ interface StoreEditor {
     fun save(store: String, identity: KeyAgreement?): SaveResult
 
     /**
+     * Merges the edits of `store` with `read`, its file as [reread] read it
+     * before the authentication, and writes the result, so nothing is read
+     * inside a hardware key's short window. A file that changed after that
+     * read needs the key again, and the save answers [SaveResult.NeedsIdentity].
+     */
+    fun save(store: String, identity: KeyAgreement, read: Reread): SaveResult
+
+    /**
      * Reads what [reopen] needs, before the authentication: the document's
      * current bytes, or a repository's branch as fetched now.
      */
@@ -462,12 +470,12 @@ class FileSource(
      * Only a store in a repository syncs.
      */
     fun sync(store: String, identity: KeyAgreement, pulled: ByteArray): SaveResult {
-        val written = when (val outcome = core.save(store, pulled, identity)) {
-            SaveOutcome.Unchanged, SaveOutcome.NeedsIdentity -> null
-            is SaveOutcome.Write -> outcome.bytes
-            is SaveOutcome.Conflicts -> return SaveResult.Conflicts(outcome.conflicts)
-            is SaveOutcome.Unwritable -> return SaveResult.Unwritable(outcome.recipient)
+        val outcome = core.save(store, pulled, identity)
+        when (val unwritten = outcome.unwritten()) {
+            is SaveResult.Conflicts, is SaveResult.Unwritable -> return unwritten
+            else -> Unit
         }
+        val written = (outcome as? SaveOutcome.Write)?.bytes
         core.refresh(store, pulled, identity)
         return saveRepository(store, FileStoreMerge(core, store, identity = null, merged = written?.let { pulled to it }))
     }
@@ -619,18 +627,41 @@ class FileSource(
     override fun save(store: String, identity: KeyAgreement?): SaveResult {
         val file = file(store)
         if (file.git != null) return saveRepository(store, identity)
-        val uri = file.uri
-        return when (val outcome = core.save(store, documents.read(uri), identity)) {
-            SaveOutcome.Unchanged -> SaveResult.Saved
-            is SaveOutcome.Write -> {
-                documents.write(uri, outcome.bytes)
-                core.committed(store, outcome.bytes)
-                SaveResult.Saved
-            }
-            SaveOutcome.NeedsIdentity -> SaveResult.NeedsIdentity
-            is SaveOutcome.Conflicts -> SaveResult.Conflicts(outcome.conflicts)
-            is SaveOutcome.Unwritable -> SaveResult.Unwritable(outcome.recipient)
+        return saveDocument(store, file.uri, documents.read(file.uri), identity)
+    }
+
+    /**
+     * A store in a repository syncs with the branch [reread] fetched. A
+     * store file is read once more after the merge, outside the window, and
+     * a document that changed meanwhile is not written over; one that cannot
+     * be read again is written, and the write says whether it is still there.
+     */
+    override fun save(store: String, identity: KeyAgreement, read: Reread): SaveResult {
+        val file = file(store)
+        if (file.git != null) return sync(store, identity, read.bytes)
+        return saveDocument(store, file.uri, read.bytes, identity) {
+            runCatching { documents.read(file.uri) }.getOrNull()?.contentEquals(read.bytes) == false
         }
+    }
+
+    /** Lets the core encrypt or merge the edits of `store` over `current`, and writes what it returns unless the document `moved`. */
+    private fun saveDocument(store: String, uri: String, current: ByteArray, identity: KeyAgreement?, moved: () -> Boolean = { false }): SaveResult {
+        val outcome = core.save(store, current, identity)
+        outcome.unwritten()?.let { return it }
+        if (moved()) return SaveResult.NeedsIdentity
+        val bytes = (outcome as SaveOutcome.Write).bytes
+        documents.write(uri, bytes)
+        core.committed(store, bytes)
+        return SaveResult.Saved
+    }
+
+    /** What a save whose outcome writes nothing came to; `null` for a write, which the caller carries out. */
+    private fun SaveOutcome.unwritten(): SaveResult? = when (this) {
+        SaveOutcome.Unchanged -> SaveResult.Saved
+        SaveOutcome.NeedsIdentity -> SaveResult.NeedsIdentity
+        is SaveOutcome.Conflicts -> SaveResult.Conflicts(conflicts)
+        is SaveOutcome.Unwritable -> SaveResult.Unwritable(recipient)
+        is SaveOutcome.Write -> null
     }
 
     /**

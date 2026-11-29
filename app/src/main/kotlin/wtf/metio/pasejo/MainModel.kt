@@ -1199,9 +1199,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Follows one save's outcome: a file that changed meanwhile needs the
      * device's key for the merge, so the person authenticates and the save
-     * runs again with it. A store in a repository fetches its branch before
-     * the authentication and pushes only after the merge, as Sync now does,
-     * so no git call waits inside a hardware key's short window.
+     * runs again with it. The document is read, or a repository's branch
+     * fetched, before the authentication, and a repository pushes only
+     * after the merge, as Sync does, so no provider or git call waits
+     * inside a hardware key's short window.
      */
     private fun <T> saving(store: StoreView, value: T, outcome: SaveResult, authenticated: Boolean, saved: (T) -> Unit) {
         when (outcome) {
@@ -1219,12 +1220,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 val merged: (Result<SaveResult>) -> Unit = { result ->
                     result.fold({ saving(store, value, it, authenticated = true, saved) }, ::saveFailed)
                 }
-                val files = env.vault.files
-                if (files.repository(store.id) != null) {
-                    env.withIdentityAfter({ files.pullForSync(store.id) }, { identity, pulled -> files.sync(store.id, identity, pulled) }, merged)
-                } else {
-                    env.withIdentity({ identity -> editorOf(store).save(store.id, identity) }, merged)
-                }
+                env.withIdentityAfter({ editorOf(store).reread(store.id) }, { identity, read -> editorOf(store).save(store.id, identity, read) }, merged)
             }
             is SaveResult.Conflicts -> {
                 if (this.store?.id != store.id) {

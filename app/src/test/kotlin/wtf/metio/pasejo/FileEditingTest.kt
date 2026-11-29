@@ -126,6 +126,8 @@ class FileEditingTest {
         model.addSecret()
         model.saveSecret("shop", "phone")
         env.finish()
+        assertEquals("the document is read before the authentication", 1, env.authentications)
+        env.finish()
         assertEquals(2, env.authentications)
         assertEquals(listOf(false), env.core.saves)
         assertTrue(model.ui.route is Route.Busy)
@@ -332,5 +334,43 @@ class FileEditingTest {
         assertEquals(R.string.conflict_secret, conflictText("secret"))
         assertEquals(R.string.conflict_otp, conflictText("otp"))
         assertEquals(R.string.conflict_recipient, conflictText("recipient"))
+    }
+
+    @Test
+    fun aDocumentThatChangedIsReadBeforeTheAuthenticationForItsMerge() {
+        val (model, env) = unlocked("mail=old")
+        val view = model.openFileEntry("mail")
+        // Another device saved the document meanwhile, so this save needs the key to merge.
+        env.documents[personal.uri] = "mail=old;bank=theirs"
+        // From the authentication on, the provider no longer answers in time (a cloud
+        // document provider downloading the file while the hardware key's 15 s window runs).
+        env.authentication = Result.success {
+            env.documents.remove(personal.uri)
+            unusedIdentity
+        }
+        model.editSecret(view, "mail")
+        env.finishAll()
+        model.saveSecret("mail", "new")
+        env.finishAll()
+        val route = model.ui.route
+        assertTrue("the merge saved without reading the document inside the window, got $route", route is Route.Entry && route.saveProblem == null)
+        assertEquals("mail=new;bank=theirs;", env.documents[personal.uri])
+    }
+
+    @Test
+    fun aDocumentThatChangesDuringTheAuthenticationIsNotWrittenOver() {
+        val (model, env) = unlocked("mail=old")
+        val view = model.openFileEntry("mail")
+        env.documents[personal.uri] = "mail=old;bank=theirs"
+        env.authentication = Result.success {
+            env.documents[personal.uri] = "mail=old;bank=theirs;work=later"
+            unusedIdentity
+        }
+        model.editSecret(view, "mail")
+        env.finishAll()
+        model.saveSecret("mail", "new")
+        env.finishAll()
+        assertEquals("text ${R.string.sync_moved_on} []", (model.ui.route as Route.EditSecret).saveProblem)
+        assertEquals("mail=old;bank=theirs;work=later", env.documents[personal.uri])
     }
 }
