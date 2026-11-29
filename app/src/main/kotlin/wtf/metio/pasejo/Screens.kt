@@ -592,6 +592,7 @@ fun StoresScreen(
     deviceProblem: String? = null,
     canConnect: Boolean = false,
     onSignIn: (() -> Unit)? = null,
+    onRetryRestore: (() -> Unit)? = null,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
@@ -612,6 +613,9 @@ fun StoresScreen(
     if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     if (onSignIn != null) {
         OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
+    }
+    if (onRetryRestore != null) {
+        OutlinedButton(onClick = onRetryRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
     }
     if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
     var removing by remember { mutableStateOf<StoreRow?>(null) }
@@ -1100,6 +1104,7 @@ fun FillMessageScreen(text: String, onCancel: () -> Unit) = Page(title = null) {
 fun FillPickerScreen(
     request: String,
     offline: Boolean,
+    notice: String? = null,
     matches: List<FillMatch>,
     lookalikes: List<String>,
     onChoose: (FillMatch) -> Unit,
@@ -1107,6 +1112,7 @@ fun FillPickerScreen(
 ) = Page(title = stringResource(R.string.fill_title), onBack = onCancel) {
     Text(request, style = MaterialTheme.typography.titleMedium)
     if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
+    if (notice != null) Notice(notice, Tone.WARNING, Icons.Filled.Warning)
     if (matches.isEmpty()) {
         if (lookalikes.isNotEmpty()) {
             Notice(stringResource(R.string.fill_lookalikes, lookalikes.joinToString(", ")), Tone.ERROR, Icons.Filled.Warning)

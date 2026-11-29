@@ -15,6 +15,8 @@ data class FillUi(
     val text: String = "",
     val found: QueryResult? = null,
     val offline: Boolean = false,
+    /** Why the server's stores are missing from [found], such as a saved device that could not be restored. */
+    val notice: String? = null,
     val confirming: FillMatch? = null,
 )
 
@@ -59,7 +61,10 @@ class FillModel<Id>(
     }
 
     fun start() {
-        if (env.device == null && env.vault.files.listed().isEmpty()) return env.close()
+        if (env.device == null && env.vault.files.listed().isEmpty()) {
+            val error = env.restoreError ?: return env.close()
+            return message(R.string.restore_failed, env.describe(error))
+        }
         message(R.string.fill_checking)
         // Whether the stores are open is asked inside the request, where no
         // other request can hold the core's lock.
@@ -96,7 +101,7 @@ class FillModel<Id>(
         val stores = env.vault
         env.background({ stores.query(request, verifier) to stores.offline() }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
-            result.onSuccess { (found, offline) -> ui = FillUi(found = found, offline = offline) }
+            result.onSuccess { (found, offline) -> ui = FillUi(found = found, offline = offline, notice = notice()) }
         }
     }
 
@@ -116,7 +121,9 @@ class FillModel<Id>(
         }
     }
 
-    private fun message(text: Int) {
-        ui = FillUi(text = env.text(text))
+    private fun notice(): String? = env.restoreError?.let { env.text(R.string.stores_device_problem, env.describe(it)) }
+
+    private fun message(text: Int, vararg args: Any) {
+        ui = FillUi(text = env.text(text, *args))
     }
 }

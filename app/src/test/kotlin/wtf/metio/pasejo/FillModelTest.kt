@@ -249,4 +249,26 @@ class FillModelTest {
         assertEquals("text ${R.string.error_not_signed_in} []", model.ui.text)
         assertEquals("no unlock period starts for stores that did not open", false, env.periodOpen)
     }
+
+    @Test
+    fun aFailedRestoreWithoutStoreFilesSaysSoInsteadOfClosing() {
+        val (model, env) = model(device = null)
+        env.restoreError = java.security.KeyStoreException("key store refused")
+        model.start()
+        assertEquals(false, env.closed)
+        assertEquals("text ${R.string.restore_failed} [text ${R.string.error_unexpected} []]", model.ui.text)
+    }
+
+    @Test
+    fun aFailedRestoreIsNamedBesideTheStoreFilesMatches() {
+        val (model, env) = model(device = null, files = arrayOf(personal))
+        env.restoreError = java.security.KeyStoreException("key store refused")
+        env.periodOpen = false
+        env.documents[personal.uri] = "bank=s3cret"
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
+        assertEquals("text ${R.string.stores_device_problem} [text ${R.string.error_unexpected} []]", model.ui.notice)
+    }
 }

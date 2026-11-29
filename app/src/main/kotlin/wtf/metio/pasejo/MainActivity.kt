@@ -79,7 +79,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.onChange = model::render
-        model.render()
+        model.resume()
     }
 
     override fun onPause() {
@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
                 onLock = model::lock,
                 deviceProblem = current.deviceProblem,
                 canConnect = current.canConnect,
+                onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -298,7 +299,6 @@ class MainActivity : ComponentActivity() {
         override fun createDocument(name: String) = createFile.launch(name)
         override fun ensureKeys() = app.ensureKeys()
         override fun recipient() = app.ageRecipient()
-        override val restoreError: String? get() = app.restoreError
         override fun restore() = app.restore()
         override val managed: ManagedConfig get() = app.managed
         override val keyTier: Tier? get() = app.keys.tier
