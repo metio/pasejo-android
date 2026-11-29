@@ -210,6 +210,14 @@ class FileSource(
 ) : StoreSource, StoreEditor {
     private val failures = LinkedHashMap<String, FailedFile>()
 
+    /**
+     * The stores whose repository a fetch opened for an unlock, or for
+     * adding or trusting a store, that has not opened them in the core yet.
+     * That request opens them from the fetched head and pushes what waits,
+     * so the background job leaves them alone until then.
+     */
+    private val fetchedRepositories = HashSet<String>()
+
     fun listed(): List<StoreFile> = list.all()
 
     fun failed(): List<FailedFile> = synchronized(failures) { failures.values.toList() }
@@ -233,7 +241,9 @@ class FileSource(
 
     private fun read(file: StoreFile, hostKey: String?): Fetched.Read {
         if (file.git == null) return Fetched.Read.Document(documents.read(file.uri))
-        return Fetched.Read.Head(openRepository(file, requireNotNull(hostKey)))
+        val head = openRepository(file, requireNotNull(hostKey))
+        if (core.stores().none { it.id == file.id }) synchronized(fetchedRepositories) { fetchedRepositories += file.id }
+        return Fetched.Read.Head(head)
     }
 
     /**
@@ -332,6 +342,7 @@ class FileSource(
             is Fetched.Read.Head -> openHead(file, read.head, identity)
         }
         synchronized(failures) { failures.remove(file.id) }
+        synchronized(fetchedRepositories) { fetchedRepositories -= file.id }
         return waiting
     }
 
@@ -467,15 +478,23 @@ class FileSource(
      * its branch, without the device's key: an open store saves edits whose
      * file did not move on, and a closed one pushes the commit an earlier
      * save left. A merge needs the key and waits for the next save or
-     * unlock. Stores whose host presented another key are skipped. Returns
-     * whether a host could not be reached, so the job runs again.
+     * unlock. Stores whose host presented another key are skipped, and so
+     * are stores whose repository a request fetched to open them, which
+     * would otherwise lose the repository it holds. Returns whether the job
+     * runs again: a host could not be reached, or a store was skipped for
+     * such a request.
      */
     fun syncInBackground(): Boolean {
         var unreachable = false
         val open = core.stores().map { it.id }.toSet()
+        val fetched = synchronized(fetchedRepositories) { fetchedRepositories.toSet() }
         for (file in list.all()) {
             val settings = file.git ?: continue
             if (settings.presented != null) continue
+            if (file.id in fetched) {
+                unreachable = true
+                continue
+            }
             try {
                 if (file.id in open) {
                     val outcome = connected(file.id) { git().save(file.id, FileStoreMerge(core, file.id, null)) }
@@ -527,6 +546,7 @@ class FileSource(
         }
         core.close(store)
         synchronized(failures) { failures.remove(store) }
+        synchronized(fetchedRepositories) { fetchedRepositories -= store }
         list.remove(store)
         if (repository) repositoriesChanged() else documents.release(file.uri)
     }
@@ -627,6 +647,7 @@ class FileSource(
         core.lock()
         git?.lock()
         synchronized(failures) { failures.clear() }
+        synchronized(fetchedRepositories) { fetchedRepositories.clear() }
     }
 
     /**

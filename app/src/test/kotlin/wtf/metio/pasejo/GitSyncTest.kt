@@ -319,4 +319,26 @@ class GitSyncTest {
         assertEquals(listOf("git-1"), files.stores().map { it.id })
         assertNull(files.presentedKey("git-1"))
     }
+
+    /**
+     * The background job runs on the worker between the unlock's fetch and
+     * its open, while the person authenticates. The store opens with the
+     * repository the fetch opened, so its saves reach the host, and the job
+     * runs again later.
+     */
+    @Test
+    fun theBackgroundJobLeavesAStoreAnUnlockFetchedToThatUnlock() {
+        val platform = FakePlatform(null)
+        platform.repositoryStore("mail=pw")
+        var result: Result<Unit>? = null
+        platform.unlockStores { result = it }
+        platform.finish()
+        assertTrue("the job runs again", platform.vault.files.syncInBackground())
+        platform.finishAll()
+        assertTrue(result.toString(), result!!.isSuccess)
+        val files = platform.vault.files
+        assertEquals(listOf("git-1"), files.stores().map { it.id })
+        files.setSecret("git-1", "mail", "new")
+        assertEquals(Result.success(SaveResult.Saved), runCatching { files.save("git-1", null) })
+    }
 }

@@ -19,8 +19,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Pushes the waiting saves of the stores in git repositories and fetches
  * their branches, without the device's key; see
- * [FileSource.syncInBackground]. A host it cannot reach makes it run again
- * after a backoff.
+ * [FileSource.syncInBackground]. A host it cannot reach, or a store an
+ * unlock is opening, makes it run again after a backoff.
  */
 class SyncWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
     override fun doWork(): Result = if ((applicationContext as PasejoApp).syncInBackground()) Result.retry() else Result.success()
