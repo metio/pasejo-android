@@ -10,6 +10,7 @@ import android.content.ClipboardManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
+import android.util.Log
 import android.view.View
 import android.view.WindowManager
 import wtf.metio.pasejo.core.MobileException
@@ -41,9 +42,15 @@ fun Activity.describe(error: Throwable): String = when (error) {
     is InsecureKeyStoreException -> getString(R.string.error_insecure_key_store)
     is NoScreenLockException -> getString(R.string.error_no_screen_lock)
     is DocumentNotDeletedException -> getString(R.string.error_delete_refused)
+    is DeployKeyMissingException -> getString(R.string.error_deploy_key_missing)
     is wtf.metio.pasejo.git.GitException -> gitErrorText(error).let { (text, args) -> getString(text, *args.toTypedArray()) }
     is android.content.ActivityNotFoundException -> getString(R.string.error_no_browser)
-    else -> error.message ?: error.javaClass.simpleName
+    else -> {
+        // An exception's own text is English, may name file paths, and
+        // means nothing to the person, so it goes to the log only.
+        Log.w("pasejo", "unexpected error", error)
+        getString(R.string.error_unexpected)
+    }
 }
 
 /**

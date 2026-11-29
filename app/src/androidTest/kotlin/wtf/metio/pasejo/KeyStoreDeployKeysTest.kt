@@ -21,12 +21,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class KeyStoreDeployKeysTest {
     private lateinit var dir: File
-    private lateinit var keys: KeyStoreDeployKeys
+    private lateinit var keys: SealedDeployKeys
+    private val sealAlias = KeyStoreSealer.deployKeys(TEST_ALIAS_PREFIX).alias
+
+    private fun deployKeys(dir: File, aliasPrefix: String) = SealedDeployKeys(dir, KeyStoreSealer.deployKeys(aliasPrefix))
 
     @Before
     fun setUp() {
         dir = File(InstrumentationRegistry.getInstrumentation().targetContext.noBackupFilesDir, "test-deploy-keys")
-        keys = KeyStoreDeployKeys(dir, TEST_ALIAS_PREFIX)
+        keys = deployKeys(dir, TEST_ALIAS_PREFIX)
         keys.destroy()
     }
 
@@ -39,8 +42,8 @@ class KeyStoreDeployKeysTest {
     @Test
     fun aSeedReadsBackAfterARestart() {
         val seed = keys.create("git-1")
-        assertEquals(KeyStoreDeployKeys.SEED_BYTES, seed.size)
-        assertArrayEquals(seed, KeyStoreDeployKeys(dir, TEST_ALIAS_PREFIX).seed("git-1"))
+        assertEquals(SealedDeployKeys.SEED_BYTES, seed.size)
+        assertArrayEquals(seed, deployKeys(dir, TEST_ALIAS_PREFIX).seed("git-1"))
         assertNotEquals(seed.toList(), keys.create("git-2").toList())
     }
 
@@ -59,7 +62,7 @@ class KeyStoreDeployKeysTest {
         try {
             keys.seed("git-1")
             fail("read a deleted seed")
-        } catch (_: java.io.IOException) {
+        } catch (_: DeployKeyMissingException) {
         }
         assertArrayEquals(second, keys.seed("git-2"))
     }
@@ -69,19 +72,19 @@ class KeyStoreDeployKeysTest {
         keys.create("git-1")
         keys.destroy()
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        assertFalse(store.containsAlias(keys.sealAlias))
+        assertFalse(store.containsAlias(sealAlias))
         assertTrue(dir.listFiles().orEmpty().isEmpty())
     }
 
     @Test
     fun testSeedsLeaveTheAppsKeysAlone() {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val app = KeyStoreDeployKeys(File(dir, "app-view"), DeviceKeys.APP_ALIAS_PREFIX)
-        assertNotEquals(app.sealAlias, keys.sealAlias)
-        val had = store.containsAlias(app.sealAlias)
+        val appAlias = KeyStoreSealer.deployKeys(DeviceKeys.APP_ALIAS_PREFIX).alias
+        assertNotEquals(appAlias, sealAlias)
+        val had = store.containsAlias(appAlias)
         keys.create("git-1")
-        assertEquals(had, store.containsAlias(app.sealAlias))
+        assertEquals(had, store.containsAlias(appAlias))
         keys.destroy()
-        assertEquals(had, store.containsAlias(app.sealAlias))
+        assertEquals(had, store.containsAlias(appAlias))
     }
 }

@@ -265,4 +265,6 @@
     <string name="key_qr_description">Code QR de la clé publique</string>
     <string name="sync_moved_on">Un autre appareil a modifié le coffre pendant la synchronisation. Vos modifications restent sur ce téléphone ; synchronisez à nouveau pour les fusionner.</string>
     <string name="error_not_fetched">Ce coffre a été ajouté pendant l’ouverture des coffres. Verrouillez puis déverrouillez pour l’ouvrir.</string>
+    <string name="error_deploy_key_missing">La clé de déploiement de ce coffre n’est plus sur ce téléphone. Retirez le coffre puis ajoutez-le à nouveau.</string>
+    <string name="error_unexpected">Une erreur inattendue s’est produite. Réessayez.</string>
 </resources>

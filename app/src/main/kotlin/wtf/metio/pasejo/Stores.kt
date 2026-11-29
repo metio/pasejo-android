@@ -368,7 +368,7 @@ class FileSource(
 
     /** The deploy key of `store` and the pinned host key; the seed is the caller's to overwrite. */
     private fun keys(store: String, hostKey: String) =
-        SshKeys(requireNotNull(deployKeys) { "no deploy keys" }.seed(store), hostKey)
+        SshKeys((deployKeys ?: throw DeployKeyMissingException()).seed(store), hostKey)
 
     private fun git(): GitStoresInterface = requireNotNull(git) { "no git repositories" }
 

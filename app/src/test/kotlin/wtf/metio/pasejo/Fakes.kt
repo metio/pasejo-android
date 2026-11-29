@@ -548,7 +548,7 @@ class FakeDeployKeys : DeployKeys {
         return seed
     }
 
-    override fun seed(store: String): ByteArray = seeds[store]?.copyOf() ?: throw IllegalStateException("no deploy key for $store")
+    override fun seed(store: String): ByteArray = seeds[store]?.copyOf() ?: throw DeployKeyMissingException()
 
     override fun delete(store: String) {
         seeds.remove(store)
@@ -629,6 +629,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         // Mirrors Activity.describe, which words git errors through gitErrorText.
         is GitException -> gitErrorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
         is NotFetchedException -> text(R.string.error_not_fetched)
+        is DeployKeyMissingException -> text(R.string.error_deploy_key_missing)
         else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
     }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {

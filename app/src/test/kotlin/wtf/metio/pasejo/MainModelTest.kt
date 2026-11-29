@@ -525,4 +525,21 @@ class MainModelTest {
         assertEquals(false, env.core.unlocked())
         assertTrue(model.ui.route is Route.Locked)
     }
+
+    @Test
+    fun aStoreWithoutItsDeployKeyIsDescribedInWords() {
+        val env = FakeEnvironment(null)
+        env.repositoryStore("mail=pw")
+        env.fileList.add(StoreFile("file-1", "content://personal", "Personal"))
+        env.documents["content://personal"] = "note=x"
+        env.seeds.delete("git-1")
+        val model = MainModel(env)
+        env.redraw = model::render
+        env.periodOpen = false
+        model.render()
+        model.unlock()
+        env.finishAll()
+        val row = (model.ui.route as Route.Stores).stores.single { it.fileId == "git-1" }
+        assertEquals(env.text(R.string.error_deploy_key_missing), row.problem)
+    }
 }
