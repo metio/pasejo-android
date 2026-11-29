@@ -576,12 +576,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 repositoryDraft = null
                 repositoryProblem = null
             }
-            repositoryOpen -> {
-                repositoryOpen = false
-                repositoryEditing = false
-                repositoryDraft = null
-                repositoryProblem = null
-            }
+            repositoryOpen -> closeRepositorySetUp()
             connecting -> connecting = false
             syncStore != null -> {
                 syncStore = null
@@ -765,12 +760,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             env.pendingRepositories.load()?.let { env.deployKeys.delete(it.id) }
             env.pendingRepositories.clear()
         }) {
-            repositoryOpen = false
-            repositoryEditing = false
-            repositoryDraft = null
-            repositoryProblem = null
+            closeRepositorySetUp()
             render()
         }
+    }
+
+    /** Leaves the screen that adds a repository, forgetting what it showed; a kept set-up stays. */
+    private fun closeRepositorySetUp() {
+        repositoryOpen = false
+        repositoryEditing = false
+        repositoryDraft = null
+        repositoryProblem = null
     }
 
     /**
@@ -790,9 +790,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         env.addRepository(file) { result ->
             result.onSuccess {
                 env.pendingRepositories.clear()
-                repositoryOpen = false
-                repositoryEditing = false
-                repositoryDraft = null
+                closeRepositorySetUp()
                 store = env.vault.stores().firstOrNull { it.id == file.id }
                 entry = null
                 recipientsOpen = false
