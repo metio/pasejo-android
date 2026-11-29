@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,12 +54,17 @@ import androidx.compose.ui.unit.dp
 /** The widest a column of text and fields grows on tablets and in landscape. */
 private val ContentWidth = 600.dp
 
+/** The room below a scrolling column that lets its end scroll clear of a floating action button. */
+private val FabClearance = 56.dp
+
 /**
  * One screen: a top bar with the title, a back arrow when [onBack] is set,
  * and [content] in a column below it. Without a [title] there is no top bar,
  * for the screens before the stores open, which show the mark instead. With
  * [scroll] the column scrolls; without it, [content] fills the space and
- * scrolls by itself.
+ * scrolls by itself. A [floatingActionButton] floats over the bottom end,
+ * and a scrolling column ends with room for it, so its last content can
+ * scroll clear of the button.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,6 +73,7 @@ fun Page(
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     scroll: Boolean = true,
+    floatingActionButton: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // The bar collapses only once a top bar has measured its height; without
@@ -89,14 +97,17 @@ fun Page(
                 )
             }
         },
+        floatingActionButton = floatingActionButton ?: {},
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).imePadding(), contentAlignment = Alignment.TopCenter) {
             val column = Modifier.widthIn(max = ContentWidth).fillMaxWidth()
             Column(
                 modifier = if (scroll) column.verticalScroll(rememberScrollState()).padding(16.dp) else column.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                content = content,
-            )
+            ) {
+                content()
+                if (scroll && floatingActionButton != null) Spacer(Modifier.height(FabClearance))
+            }
         }
     }
 }

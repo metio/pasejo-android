@@ -100,7 +100,6 @@
 
     <string name="welcome_title">Benvenuto in pasejo</string>
     <string name="welcome_explanation">Connettiti al server pasejo della tua organizzazione oppure apri un file di archivio che la riga di comando di pasejo tiene sul tuo computer.</string>
-    <string name="action_connect">Connetti a un server</string>
     <string name="action_open_file">Apri un file di archivio</string>
     <string name="add_file_title">Aggiungi un file di archivio</string>
     <string name="add_file_explanation">Esegui il comando qui sotto sul tuo computer. Aggiunge questo telefono come destinatario e cifra di nuovo l’archivio. Poi rendi il file di archivio raggiungibile da questo telefono, per esempio tramite un’app di sincronizzazione o una cartella cloud, e sceglilo.</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">Sblocca per aprire i tuoi file di archivio.</string>
     <string name="stores_file">File di archivio</string>
     <string name="stores_device_problem">Gli archivi del server non si sono aperti: %1$s</string>
-    <string name="action_add_file">Aggiungi un file di archivio</string>
     <string name="error_not_a_recipient">Il file di archivio non è cifrato per questo telefono.</string>
     <string name="reset_message_files">Le chiavi del dispositivo su questo telefono vengono eliminate e pasejo dimentica i file di archivio che hai aggiunto. I file restano dove sono.</string>
     <string name="reset_message_files_kept">pasejo dimentica anche i file di archivio che hai aggiunto; i file restano dove sono.</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">Impossibile cifrare l’archivio.</string>
     <string name="refusal_hotp_not_written">Questo codice compare quando il contatore avanzato è salvato. Il salvataggio è in attesa; richiedilo quando è scritto.</string>
     <string name="refusal_hotp_not_advanced">Un altro dispositivo ha fatto avanzare ulteriormente questo contatore, quindi questo codice non viene mostrato. Richiedi il codice successivo.</string>
-    <string name="stores_add_heading">Aggiungi un archivio</string>
     <string name="action_generate">Genera</string>
     <string name="generate_title">Genera una password</string>
     <string name="generate_explanation">La generazione sostituisce la prima riga, la password, e mantiene tutte le altre righe.</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">Il repository ha restituito un errore, per esempio perché non esiste sul server.</string>
     <string name="git_merge_failed">Non è stato possibile unire l’archivio.</string>
     <string name="repository_title">Archivio da un repository git</string>
-    <string name="action_add_repository">Da un repository git</string>
     <string name="repository_explanation">pasejo tiene il file di archivio in un repository git e lo sincronizza tramite SSH, con una chiave che solo questo repository accetta.</string>
     <string name="repository_url">Repository (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git oppure git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">Questo archivio non ha ancora chiavi.</string>
     <string name="invalid_store_not_shared">Le chiavi di questo archivio non sono ancora state condivise con questo dispositivo.</string>
     <string name="error_nothing_opened">Non c’è ancora nessun archivio da aprire. Aggiungi un file di archivio o completa la configurazione del server.</string>
+    <string name="action_add_store">Aggiungi archivio</string>
+    <string name="add_store_title">Dove si trova l\'archivio?</string>
+    <string name="add_store_server">Sul server della tua organizzazione</string>
+    <string name="add_store_server_detail">Accedi una volta, gli archivi si sincronizzano da soli</string>
+    <string name="add_store_repository">In un repository git</string>
+    <string name="add_store_repository_detail">Si sincronizza via SSH con una chiave di deploy</string>
+    <string name="add_store_file">In un file</string>
+    <string name="add_store_file_detail">Su questo telefono o in un cloud</string>
+    <string name="action_open_existing">Apri esistente</string>
+    <string name="action_new_file">Nuovo</string>
 </resources>

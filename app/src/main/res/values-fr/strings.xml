@@ -100,7 +100,6 @@
 
     <string name="welcome_title">Bienvenue dans pasejo</string>
     <string name="welcome_explanation">Connectez-vous au serveur pasejo de votre organisation, ou ouvrez un fichier de coffre que la ligne de commande pasejo tient sur votre ordinateur.</string>
-    <string name="action_connect">Se connecter à un serveur</string>
     <string name="action_open_file">Ouvrir un fichier de coffre</string>
     <string name="add_file_title">Ajouter un fichier de coffre</string>
     <string name="add_file_explanation">Exécutez la commande ci-dessous sur votre ordinateur. Elle ajoute ce téléphone comme destinataire et chiffre à nouveau le coffre. Rendez ensuite le fichier de coffre accessible depuis ce téléphone, par exemple via une application de synchronisation ou un dossier cloud, puis choisissez-le.</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">Déverrouillez pour ouvrir vos fichiers de coffre.</string>
     <string name="stores_file">Fichier de coffre</string>
     <string name="stores_device_problem">Les coffres du serveur ne se sont pas ouverts : %1$s</string>
-    <string name="action_add_file">Ajouter un fichier de coffre</string>
     <string name="error_not_a_recipient">Le fichier de coffre n’est pas chiffré pour ce téléphone.</string>
     <string name="reset_message_files">Les clés de l’appareil sur ce téléphone sont supprimées et pasejo oublie les fichiers de coffre que vous avez ajoutés. Les fichiers eux-mêmes restent où ils sont.</string>
     <string name="reset_message_files_kept">pasejo oublie aussi les fichiers de coffre que vous avez ajoutés ; les fichiers eux-mêmes restent où ils sont.</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">Le coffre n’a pas pu être chiffré.</string>
     <string name="refusal_hotp_not_written">Ce code s’affiche une fois le compteur avancé enregistré. L’enregistrement est en attente ; redemandez-le une fois qu’il est écrit.</string>
     <string name="refusal_hotp_not_advanced">Un autre appareil a avancé ce compteur plus loin, ce code n’est donc pas affiché. Demandez le code suivant.</string>
-    <string name="stores_add_heading">Ajouter un coffre</string>
     <string name="action_generate">Générer</string>
     <string name="generate_title">Générer un mot de passe</string>
     <string name="generate_explanation">La génération remplace la première ligne, le mot de passe, et conserve toutes les autres lignes.</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">Le dépôt a échoué, par exemple parce qu’il n’existe pas sur le serveur.</string>
     <string name="git_merge_failed">Le coffre n’a pas pu être fusionné.</string>
     <string name="repository_title">Coffre depuis un dépôt git</string>
-    <string name="action_add_repository">Depuis un dépôt git</string>
     <string name="repository_explanation">pasejo garde le fichier de coffre dans un dépôt git et le synchronise via SSH, avec une clé que seul ce dépôt accepte.</string>
     <string name="repository_url">Dépôt (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git ou git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">Ce coffre n’a pas encore de clés.</string>
     <string name="invalid_store_not_shared">Les clés de ce coffre n’ont pas encore été partagées avec cet appareil.</string>
     <string name="error_nothing_opened">Il n’y a encore aucun coffre à ouvrir. Ajoutez un fichier de coffre ou terminez la configuration du serveur.</string>
+    <string name="action_add_store">Ajouter un coffre</string>
+    <string name="add_store_title">Où se trouve le coffre ?</string>
+    <string name="add_store_server">Sur le serveur de votre organisation</string>
+    <string name="add_store_server_detail">Connectez-vous une fois, les coffres se synchronisent seuls</string>
+    <string name="add_store_repository">Dans un dépôt git</string>
+    <string name="add_store_repository_detail">Se synchronise par SSH avec une clé de déploiement</string>
+    <string name="add_store_file">Dans un fichier</string>
+    <string name="add_store_file_detail">Sur ce téléphone ou dans un stockage en ligne</string>
+    <string name="action_open_existing">Ouvrir un existant</string>
+    <string name="action_new_file">Nouveau</string>
 </resources>

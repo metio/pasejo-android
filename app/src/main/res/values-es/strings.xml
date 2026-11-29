@@ -100,7 +100,6 @@
 
     <string name="welcome_title">Te damos la bienvenida a pasejo</string>
     <string name="welcome_explanation">Conéctate al servidor pasejo de tu organización o abre un archivo de almacén que la línea de comandos de pasejo mantiene en tu ordenador.</string>
-    <string name="action_connect">Conectar a un servidor</string>
     <string name="action_open_file">Abrir un archivo de almacén</string>
     <string name="add_file_title">Añadir un archivo de almacén</string>
     <string name="add_file_explanation">Ejecuta el comando de abajo en tu ordenador. Añade este teléfono como destinatario y vuelve a cifrar el almacén. Después haz que el archivo de almacén sea accesible desde este teléfono, por ejemplo con una app de sincronización o una carpeta en la nube, y elígelo.</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">Desbloquea para abrir tus archivos de almacén.</string>
     <string name="stores_file">Archivo de almacén</string>
     <string name="stores_device_problem">Los almacenes del servidor no se abrieron: %1$s</string>
-    <string name="action_add_file">Añadir un archivo de almacén</string>
     <string name="error_not_a_recipient">El archivo de almacén no está cifrado para este teléfono.</string>
     <string name="reset_message_files">Se eliminan las claves del dispositivo en este teléfono y pasejo olvida los archivos de almacén que añadiste. Los archivos se quedan donde están.</string>
     <string name="reset_message_files_kept">pasejo también olvida los archivos de almacén que añadiste; los archivos se quedan donde están.</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">No se pudo cifrar el almacén.</string>
     <string name="refusal_hotp_not_written">Este código aparece cuando se guarde el contador avanzado. El guardado está en espera; vuelve a pedirlo cuando esté escrito.</string>
     <string name="refusal_hotp_not_advanced">Otro dispositivo avanzó más este contador, así que este código no se muestra. Pide el siguiente código.</string>
-    <string name="stores_add_heading">Añadir un almacén</string>
     <string name="action_generate">Generar</string>
     <string name="generate_title">Generar una contraseña</string>
     <string name="generate_explanation">Generar sustituye la primera línea, la contraseña, y conserva las demás líneas.</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">El repositorio falló, por ejemplo porque no existe en el servidor.</string>
     <string name="git_merge_failed">No se pudo combinar el almacén.</string>
     <string name="repository_title">Almacén desde un repositorio git</string>
-    <string name="action_add_repository">Desde un repositorio git</string>
     <string name="repository_explanation">pasejo guarda el archivo de almacén en un repositorio git y lo sincroniza por SSH, con una clave que solo acepta este repositorio.</string>
     <string name="repository_url">Repositorio (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git o git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">Este almacén aún no tiene claves.</string>
     <string name="invalid_store_not_shared">Las claves de este almacén aún no se han compartido con este dispositivo.</string>
     <string name="error_nothing_opened">Todavía no hay ningún almacén que abrir. Añade un archivo de almacén o termina de configurar el servidor.</string>
+    <string name="action_add_store">Añadir almacén</string>
+    <string name="add_store_title">¿Dónde está el almacén?</string>
+    <string name="add_store_server">En el servidor de tu organización</string>
+    <string name="add_store_server_detail">Inicia sesión una vez y los almacenes se sincronizan solos</string>
+    <string name="add_store_repository">En un repositorio git</string>
+    <string name="add_store_repository_detail">Se sincroniza por SSH con una clave de despliegue</string>
+    <string name="add_store_file">En un archivo</string>
+    <string name="add_store_file_detail">En este teléfono o en una nube</string>
+    <string name="action_open_existing">Abrir existente</string>
+    <string name="action_new_file">Nuevo</string>
 </resources>

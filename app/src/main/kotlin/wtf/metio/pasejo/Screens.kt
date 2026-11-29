@@ -3,13 +3,14 @@
 
 package wtf.metio.pasejo
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -32,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -255,11 +257,23 @@ fun WelcomeScreen(
     onCreateFile: () -> Unit = {},
     onAddRepository: () -> Unit = {},
 ) = Page(title = null) {
+    var adding by rememberSaveable { mutableStateOf(false) }
     Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
-    Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
-    OutlinedButton(onClick = onOpenFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_open_file)) }
-    OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
-    OutlinedButton(onClick = onAddRepository, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_repository)) }
+    Button(onClick = { adding = true }, modifier = Modifier.fillMaxWidth().testTag("add-store")) {
+        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.action_add_store))
+    }
+    if (adding) {
+        AddStoreSheet(
+            canConnect = true,
+            onConnect = onConnect,
+            onAddRepository = onAddRepository,
+            onOpenFile = onOpenFile,
+            onCreateFile = onCreateFile,
+            onDismiss = { adding = false },
+        )
+    }
 }
 
 /** Naming a new store file before choosing where to save it. */
@@ -616,153 +630,159 @@ fun StoresScreen(
     onThisPhone: () -> Unit = {},
     onAddRepository: () -> Unit = {},
     onSync: (String) -> Unit = {},
-) = Page(
-    title = stringResource(R.string.stores_title),
-    actions = {
-        IconButton(onClick = onThisPhone, modifier = Modifier.testTag("this-phone")) { SmartphoneIcon() }
-        IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
-    },
 ) {
-    if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
-    if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
-    if (onSignIn != null) {
-        OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
-    }
-    if (onRetryRestore != null) {
-        OutlinedButton(onClick = onRetryRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
-    }
-    if (onRetryJoin != null) {
-        OutlinedButton(onClick = onRetryJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
-    }
-    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
-    var removing by remember { mutableStateOf<StoreRow?>(null) }
-    var deleting by remember { mutableStateOf<StoreRow?>(null) }
-    if (stores.isEmpty()) {
-        Text(
-            stringResource(R.string.stores_empty),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        Card(Modifier.fillMaxWidth()) {
-            stores.forEachIndexed { index, store ->
-                if (index > 0) HorizontalDivider()
-                val view = store.view
-                ListItem(
-                    headlineContent = { Text(store.label) },
-                    supportingContent = when {
-                        store.hostKeyChanged -> ({ Text(stringResource(R.string.stores_host_key_changed), color = MaterialTheme.colorScheme.error) })
-                        store.problem != null -> ({ Text(store.problem, color = MaterialTheme.colorScheme.error) })
-                        store.waiting -> ({ Text(stringResource(R.string.stores_waiting)) })
-                        store.unsaved -> ({ Text(stringResource(R.string.stores_unsaved), color = MaterialTheme.colorScheme.error) })
-                        store.repository -> ({ Text(stringResource(R.string.stores_repository)) })
-                        store.file -> ({ Text(stringResource(R.string.stores_file)) })
-                        else -> null
-                    },
-                    leadingContent = { Monogram(store.label) },
-                    trailingContent = if (store.fileId != null) {
-                        {
-                            Row {
-                                if (store.unsaved && view != null) {
-                                    IconButton(onClick = { onRetry(view) }, modifier = Modifier.testTag("retry-${store.label}")) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_retry))
+    var adding by rememberSaveable { mutableStateOf(false) }
+    Page(
+        title = stringResource(R.string.stores_title),
+        actions = {
+            IconButton(onClick = onThisPhone, modifier = Modifier.testTag("this-phone")) { SmartphoneIcon() }
+            IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { adding = true },
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.action_add_store)) },
+                modifier = Modifier.testTag("add-store"),
+            )
+        },
+    ) {
+        if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
+        if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
+        if (onSignIn != null) {
+            OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
+        }
+        if (onRetryRestore != null) {
+            OutlinedButton(onClick = onRetryRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+        }
+        if (onRetryJoin != null) {
+            OutlinedButton(onClick = onRetryJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+        }
+        if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+        var removing by remember { mutableStateOf<StoreRow?>(null) }
+        var deleting by remember { mutableStateOf<StoreRow?>(null) }
+        if (stores.isEmpty()) {
+            Text(
+                stringResource(R.string.stores_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Card(Modifier.fillMaxWidth()) {
+                stores.forEachIndexed { index, store ->
+                    if (index > 0) HorizontalDivider()
+                    val view = store.view
+                    ListItem(
+                        headlineContent = { Text(store.label) },
+                        supportingContent = when {
+                            store.hostKeyChanged -> ({ Text(stringResource(R.string.stores_host_key_changed), color = MaterialTheme.colorScheme.error) })
+                            store.problem != null -> ({ Text(store.problem, color = MaterialTheme.colorScheme.error) })
+                            store.waiting -> ({ Text(stringResource(R.string.stores_waiting)) })
+                            store.unsaved -> ({ Text(stringResource(R.string.stores_unsaved), color = MaterialTheme.colorScheme.error) })
+                            store.repository -> ({ Text(stringResource(R.string.stores_repository)) })
+                            store.file -> ({ Text(stringResource(R.string.stores_file)) })
+                            else -> null
+                        },
+                        leadingContent = { Monogram(store.label) },
+                        trailingContent = if (store.fileId != null) {
+                            {
+                                Row {
+                                    if (store.unsaved && view != null) {
+                                        IconButton(onClick = { onRetry(view) }, modifier = Modifier.testTag("retry-${store.label}")) {
+                                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_retry))
+                                        }
+                                    }
+                                    IconButton(onClick = { removing = store }, modifier = Modifier.testTag("remove-${store.label}")) {
+                                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_remove))
                                     }
                                 }
-                                IconButton(onClick = { removing = store }, modifier = Modifier.testTag("remove-${store.label}")) {
-                                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.action_remove))
-                                }
                             }
-                        }
-                    } else {
-                        null
-                    },
-                    modifier = when {
-                        view != null -> Modifier.clickable { onOpen(view) }
-                        store.repository && store.fileId != null -> Modifier.clickable { onSync(store.fileId) }
-                        else -> Modifier
-                    },
-                )
-            }
-        }
-    }
-    removing?.let { row ->
-        AlertDialog(
-            onDismissRequest = { removing = null },
-            title = { Text(stringResource(R.string.remove_file_title, row.label)) },
-            text = { Text(stringResource(if (row.repository) R.string.remove_repository_message else R.string.remove_file_message)) },
-            confirmButton = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = {
-                        removing = null
-                        onRemove(row, false)
-                    }) { Text(stringResource(R.string.action_remove_from_app)) }
-                    // The file in a repository stays with the repository's other history.
-                    if (!row.repository) {
-                        TextButton(
-                            onClick = {
-                                removing = null
-                                deleting = row
-                            },
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) { Text(stringResource(R.string.action_delete_file)) }
-                    }
-                    TextButton(onClick = { removing = null }) { Text(stringResource(android.R.string.cancel)) }
-                }
-            },
-        )
-    }
-    deleting?.let { row ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.delete_file_title, row.label)) },
-            text = { Text(stringResource(R.string.delete_file_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleting = null
-                        onRemove(row, true)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(android.R.string.cancel)) } },
-        )
-    }
-    HorizontalDivider(Modifier.padding(top = 8.dp))
-    Text(
-        stringResource(R.string.stores_add_heading),
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.semantics { heading() },
-    )
-    OutlinedButton(onClick = onAddFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_add_file)) }
-    OutlinedButton(onClick = onCreateFile, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_create_file)) }
-    OutlinedButton(onClick = onAddRepository, modifier = Modifier.fillMaxWidth().testTag("add-repository")) {
-        Text(stringResource(R.string.action_add_repository))
-    }
-    if (canConnect) {
-        OutlinedButton(onClick = onConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_connect)) }
-    }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionTitle(stringResource(R.string.unlock_period))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (seconds in unlockChoices) {
-                    FilterChip(
-                        selected = seconds == unlockSeconds,
-                        onClick = { onChooseUnlock(seconds) },
-                        label = { Text(unlockLabel(seconds)) },
+                        } else {
+                            null
+                        },
+                        modifier = when {
+                            view != null -> Modifier.clickable { onOpen(view) }
+                            store.repository && store.fileId != null -> Modifier.clickable { onSync(store.fileId) }
+                            else -> Modifier
+                        },
                     )
                 }
             }
         }
-    }
-    if (offerAutofill) {
+        removing?.let { row ->
+            AlertDialog(
+                onDismissRequest = { removing = null },
+                title = { Text(stringResource(R.string.remove_file_title, row.label)) },
+                text = { Text(stringResource(if (row.repository) R.string.remove_repository_message else R.string.remove_file_message)) },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = {
+                            removing = null
+                            onRemove(row, false)
+                        }) { Text(stringResource(R.string.action_remove_from_app)) }
+                        // The file in a repository stays with the repository's other history.
+                        if (!row.repository) {
+                            TextButton(
+                                onClick = {
+                                    removing = null
+                                    deleting = row
+                                },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) { Text(stringResource(R.string.action_delete_file)) }
+                        }
+                        TextButton(onClick = { removing = null }) { Text(stringResource(android.R.string.cancel)) }
+                    }
+                },
+            )
+        }
+        deleting?.let { row ->
+            AlertDialog(
+                onDismissRequest = { deleting = null },
+                title = { Text(stringResource(R.string.delete_file_title, row.label)) },
+                text = { Text(stringResource(R.string.delete_file_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            deleting = null
+                            onRemove(row, true)
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.action_delete)) }
+                },
+                dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(android.R.string.cancel)) } },
+            )
+        }
         ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.autofill_setup), style = MaterialTheme.typography.bodyMedium)
-                FilledTonalButton(onClick = onAutofill) { Text(stringResource(R.string.action_autofill)) }
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle(stringResource(R.string.unlock_period))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (seconds in unlockChoices) {
+                        FilterChip(
+                            selected = seconds == unlockSeconds,
+                            onClick = { onChooseUnlock(seconds) },
+                            label = { Text(unlockLabel(seconds)) },
+                        )
+                    }
+                }
             }
+        }
+        if (offerAutofill) {
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.autofill_setup), style = MaterialTheme.typography.bodyMedium)
+                    FilledTonalButton(onClick = onAutofill) { Text(stringResource(R.string.action_autofill)) }
+                }
+            }
+        }
+        if (adding) {
+            AddStoreSheet(
+                canConnect = canConnect,
+                onConnect = onConnect,
+                onAddRepository = onAddRepository,
+                onOpenFile = onAddFile,
+                onCreateFile = onCreateFile,
+                onDismiss = { adding = false },
+            )
         }
     }
 }

@@ -100,7 +100,6 @@
 
     <string name="welcome_title">pasejo へようこそ</string>
     <string name="welcome_explanation">組織の pasejo サーバーに接続するか、コンピューター上で pasejo コマンドラインが管理しているストアファイルを開きます。</string>
-    <string name="action_connect">サーバーに接続</string>
     <string name="action_open_file">ストアファイルを開く</string>
     <string name="add_file_title">ストアファイルを追加</string>
     <string name="add_file_explanation">下のコマンドをコンピューターで実行してください。このスマートフォンを受信者として追加し、ストアを暗号化し直します。その後、同期アプリやクラウドフォルダーなどを使ってストアファイルをこのスマートフォンから開けるようにし、選択してください。</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">ロックを解除してストアファイルを開きます。</string>
     <string name="stores_file">ストアファイル</string>
     <string name="stores_device_problem">サーバーのストアを開けませんでした: %1$s</string>
-    <string name="action_add_file">ストアファイルを追加</string>
     <string name="error_not_a_recipient">このストアファイルはこのスマートフォン向けに暗号化されていません。</string>
     <string name="reset_message_files">このスマートフォンのデバイス鍵が削除され、pasejo は追加したストアファイルを忘れます。ファイル自体はそのまま残ります。</string>
     <string name="reset_message_files_kept">pasejo は追加したストアファイルも忘れます。ファイル自体はそのまま残ります。</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
     <string name="refusal_hotp_not_written">このコードは、進めたカウンターが保存されると表示されます。保存は待機中です。書き込まれたらもう一度要求してください。</string>
     <string name="refusal_hotp_not_advanced">別のデバイスがこのカウンターをさらに進めたため、このコードは表示されません。次のコードを要求してください。</string>
-    <string name="stores_add_heading">ストアを追加</string>
     <string name="action_generate">生成</string>
     <string name="generate_title">パスワードを生成</string>
     <string name="generate_explanation">生成すると 1 行目のパスワードだけが置き換わり、ほかの行はそのまま残ります。</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">リポジトリでエラーが発生しました。たとえばサーバーに存在しない場合です。</string>
     <string name="git_merge_failed">ストアを統合できませんでした。</string>
     <string name="repository_title">Git リポジトリのストア</string>
-    <string name="action_add_repository">Git リポジトリから</string>
     <string name="repository_explanation">pasejo はストアファイルを Git リポジトリに置き、このリポジトリだけが受け付けるキーを使って SSH で同期します。</string>
     <string name="repository_url">リポジトリ (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git または git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">このストアにはまだ鍵がありません。</string>
     <string name="invalid_store_not_shared">このストアの鍵はまだこのデバイスと共有されていません。</string>
     <string name="error_nothing_opened">開けるストアがまだありません。ストアファイルを追加するか、サーバーの設定を完了してください。</string>
+    <string name="action_add_store">ストアを追加</string>
+    <string name="add_store_title">ストアの保存場所は？</string>
+    <string name="add_store_server">組織のサーバー</string>
+    <string name="add_store_server_detail">一度サインインすれば、ストアは自動で同期されます</string>
+    <string name="add_store_repository">Git リポジトリ</string>
+    <string name="add_store_repository_detail">デプロイキーを使って SSH で同期します</string>
+    <string name="add_store_file">ファイル</string>
+    <string name="add_store_file_detail">このスマートフォンまたはクラウドドライブ上</string>
+    <string name="action_open_existing">既存のファイルを開く</string>
+    <string name="action_new_file">新規作成</string>
 </resources>
