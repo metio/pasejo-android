@@ -137,7 +137,8 @@ object KeyFingerprints {
  * of a git-backed store asks it for the bytes to commit, and it hears of
  * the accepted push through [committed], which is when the core takes the
  * bytes as written and releases HOTP codes. Without `identity` a file that
- * moved on cannot be merged and the save waits for one. What the core
+ * moved on cannot be merged and the save waits for one, unless `merged`
+ * holds a merge done earlier with the key against that same file. What the core
  * refused is kept here, since the git library only learns that the merge
  * failed.
  */
@@ -145,6 +146,8 @@ class FileStoreMerge(
     private val core: FileStoresInterface,
     private val store: String,
     private val identity: KeyAgreement?,
+    /** A merge done earlier: the file it merged with and the bytes it wrote, which the core holds as its pending save. */
+    private val merged: Pair<ByteArray, ByteArray>? = null,
 ) : StoreMerge {
     var conflicts: List<FileConflict> = emptyList()
         private set
@@ -156,6 +159,7 @@ class FileStoreMerge(
     override fun pending(): ByteArray? = refusing { core.pending(store) }
 
     override fun merge(current: ByteArray): MergeOutcome = refusing {
+        if (merged != null && merged.first.contentEquals(current)) return@refusing MergeOutcome.Write(merged.second)
         when (val outcome = core.save(store, current, identity)) {
             SaveOutcome.Unchanged -> MergeOutcome.Unchanged
             is SaveOutcome.Write -> MergeOutcome.Write(outcome.bytes)

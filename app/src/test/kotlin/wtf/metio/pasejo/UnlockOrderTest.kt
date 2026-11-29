@@ -14,6 +14,23 @@ import wtf.metio.pasejo.git.GitException
  * hardware key agrees only for a short window after that, and pushes only
  * once every store is decrypted.
  */
+/** The authentications, fetches and pushes among `this`, without the core's calls and the git saves that wrap a push. */
+fun List<String>.network() = filter { it == "authenticate" || it.startsWith("git.open") || it.startsWith("git.pull") || it.startsWith("push:") }
+
+/**
+ * Asserts that no git call sits between the last authentication and the
+ * last decryption or merge with the device's key after it.
+ */
+fun assertNoGitCallWhileDecrypting(events: List<String>) {
+    val authenticated = events.lastIndexOf("authenticate")
+    assertTrue("no authentication in $events", authenticated >= 0)
+    val decrypting = listOf("core.open:", "core.restore:", "core.refresh:", "core.merge:")
+    val last = events.indexOfLast { event -> decrypting.any(event::startsWith) }
+    assertTrue("nothing decrypted after the authentication in $events", last > authenticated)
+    val window = events.subList(authenticated, last)
+    assertTrue("a git call inside the window: $window", window.none { it.startsWith("git.") || it.startsWith("push:") })
+}
+
 class UnlockOrderTest {
     private fun FakePlatform.unlock(): Result<Unit> {
         var result: Result<Unit>? = null
@@ -47,7 +64,8 @@ class UnlockOrderTest {
         platform.repositoryStore("mail=pw")
         platform.repositoryStore("bank=pin", url = "git@example.org:me/family.git", id = "git-2", label = "Family")
         assertTrue(platform.unlock().isSuccess)
-        assertEquals(listOf("git.open:git-1", "git.open:git-2", "authenticate"), platform.events)
+        assertEquals(listOf("git.open:git-1", "git.open:git-2", "authenticate"), platform.events.network())
+        assertNoGitCallWhileDecrypting(platform.events)
         assertEquals(listOf("git-1", "git-2"), platform.vault.files.stores().map { it.id })
     }
 
@@ -62,7 +80,8 @@ class UnlockOrderTest {
         assertTrue(platform.unlock().isSuccess)
         assertEquals(listOf("git-2", "file-1"), platform.vault.files.stores().map { it.id })
         assertTrue(platform.vault.files.failed().single().error is GitException.Unreachable)
-        assertEquals("authenticate", platform.events.last())
+        assertEquals("authenticate", platform.events.network().last())
+        assertNoGitCallWhileDecrypting(platform.events)
     }
 
     @Test
@@ -84,7 +103,8 @@ class UnlockOrderTest {
             assertTrue("the device unlocked before the push", device.unlocked)
         }
         assertTrue(platform.unlock().isSuccess)
-        assertEquals(listOf("git.open:git-1", "git.open:git-2", "authenticate", "push:git-1", "push:git-2"), platform.events)
+        assertEquals(listOf("git.open:git-1", "git.open:git-2", "authenticate", "push:git-1", "push:git-2"), platform.events.network())
+        assertNoGitCallWhileDecrypting(platform.events)
         assertEquals("mail=new;", platform.git.hosts.getValue("git@example.org:me/team.git").bytes)
         assertEquals("bank=new;", platform.git.hosts.getValue("git@example.org:me/family.git").bytes)
     }
@@ -98,7 +118,8 @@ class UnlockOrderTest {
         platform.addRepository(file) { result = it }
         platform.finishAll()
         assertTrue(result.toString(), result!!.isSuccess)
-        assertEquals(listOf("git.open:git-1", "authenticate"), platform.events)
+        assertEquals(listOf("git.open:git-1", "authenticate"), platform.events.network())
+        assertNoGitCallWhileDecrypting(platform.events)
     }
 
     @Test
@@ -112,7 +133,8 @@ class UnlockOrderTest {
         platform.trustHostKey("git-1") { result = it }
         platform.finishAll()
         assertTrue(result.toString(), result!!.isSuccess)
-        assertEquals(listOf("git.open:git-1", "authenticate"), platform.events)
+        assertEquals(listOf("git.open:git-1", "authenticate"), platform.events.network())
+        assertNoGitCallWhileDecrypting(platform.events)
         assertEquals("ssh-ed25519 AAAAotherHostKey", platform.vault.files.repository("git-1")!!.hostKey)
         assertEquals(listOf("git-1"), platform.vault.files.stores().map { it.id })
     }

@@ -31,6 +31,7 @@ fun Activity.describe(error: Throwable): String = when (error) {
     is MobileException.Verification -> getString(R.string.error_verification, error.reason)
     is MobileException.NotSignedIn -> getString(R.string.error_not_signed_in)
     is MobileException.Locked -> getString(R.string.error_locked)
+    is NotFetchedException -> getString(R.string.error_not_fetched)
     is MobileException.NotFound -> getString(R.string.error_not_found)
     is MobileException.NotARecipient -> getString(R.string.error_not_a_recipient)
     is MobileException.Key -> getString(R.string.error_key, error.reason)

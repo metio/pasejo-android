@@ -828,15 +828,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Saves and pushes the store of the open Sync section and reads the
-     * repository's new head, after an authentication, since a file other
-     * devices changed is merged and read with the device's key.
+     * Fetches the branch of the open Sync section's store, then, after an
+     * authentication, merges and reads it with the device's key and pushes.
+     * A branch that moved on after the fetch waits for the next sync.
      */
     fun syncNow() {
         val id = syncStore ?: return
         if (working) return
         busy(R.string.syncing)
-        env.withIdentity({ identity -> env.vault.files.sync(id, identity) }) { result ->
+        env.withIdentityAfter({ env.vault.files.pullForSync(id) }, { identity, pulled -> env.vault.files.sync(id, identity, pulled) }) { result ->
             syncProblem = null
             result.onSuccess { outcome ->
                 when (outcome) {
@@ -847,7 +847,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                         conflicts = outcome.conflicts
                     }
                     is SaveResult.Unwritable -> syncProblem = env.text(R.string.store_read_only, outcome.recipient)
-                    SaveResult.NeedsIdentity, SaveResult.Saved, SaveResult.Pending -> Unit
+                    SaveResult.NeedsIdentity -> syncProblem = env.text(R.string.sync_moved_on)
+                    SaveResult.Saved, SaveResult.Pending -> Unit
                 }
             }
             result.onFailure { syncProblem = env.describe(it) }
@@ -1088,7 +1089,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun discardEdits(store: StoreView) {
         if (working) return
         busy(R.string.add_file_opening)
-        env.withIdentity({ identity -> editorOf(store).reopen(store.id, identity) }) { result ->
+        val editor = try {
+            editorOf(store)
+        } catch (error: MobileException) {
+            saveProblem = env.describe(error)
+            return render()
+        }
+        env.withIdentityAfter({ editor.reread(store.id) }, { identity, read -> editor.reopen(store.id, identity, read) }) { result ->
             result.onSuccess { forgetEdits() }
             result.onFailure { saveProblem = env.describe(it) }
             render()

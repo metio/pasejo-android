@@ -93,20 +93,34 @@ fun Platform.trustHostKey(store: String, done: (Result<Unit>) -> Unit) {
 }
 
 /**
- * Runs `fetch` as one request, which reaches git hosts with keys that need
- * no authentication, then authenticates and runs `open` with what it read,
- * so a slow host never spends a hardware key's short window. A lock while
- * either ran wins, since a lock closes the fetched repositories.
+ * Reads what opening needs through [withIdentityAfter], then runs `open`
+ * with the identity and starts the unlock period.
  */
-private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (KeyAgreement, F) -> Unit) {
+private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (KeyAgreement, F) -> Unit) =
+    withIdentityAfter(fetch, { identity, read ->
+        open(identity, read)
+        save()
+    }) { result ->
+        result.onSuccess { opened() }
+        done(result)
+    }
+
+/**
+ * Runs `fetch` as one request, which reaches git hosts with keys that need
+ * no authentication, then authenticates and runs `work` with what it read
+ * as another, so a slow host never spends a hardware key's short window.
+ * A lock while either ran wins, since a lock closes the fetched
+ * repositories and the stores.
+ */
+fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (KeyAgreement, F) -> T, done: (Result<T>) -> Unit) {
     val before = locks
     background(fetch) { fetched ->
         fetched.fold(
             { read ->
-                authenticated(done) { identity ->
+                withIdentity({ identity ->
                     if (locks != before) throw MobileException.Locked()
-                    open(identity, read)
-                }
+                    work(identity, read)
+                }, done)
             },
             { error -> done(Result.failure(error)) },
         )
@@ -116,16 +130,6 @@ private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, 
 /** What opening the other stores needs when they are closed, so the same authentication opens them too. */
 private fun Platform.closedStores(except: String? = null): Fetched =
     if (unlocked()) Fetched.NOTHING else vault.files.fetch(vault.files.listed().filter { it.id != except })
-
-/** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
-private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) =
-    withIdentity({ identity ->
-        open(identity)
-        save()
-    }) { result ->
-        result.onSuccess { opened() }
-        done(result)
-    }
 
 /**
  * Authenticates and runs `work` with the age identity as one request. A

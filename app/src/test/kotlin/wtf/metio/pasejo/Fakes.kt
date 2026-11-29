@@ -132,7 +132,7 @@ const val PHONE_KEY = "age1phone"
  * its advance until the commit of a save that wrote its counter, and
  * dropped when the commit wrote another device's higher counter.
  */
-class FakeFileStores : FileStoresInterface {
+class FakeFileStores(private val events: MutableList<String> = mutableListOf()) : FileStoresInterface {
     private class Open(
         val label: String,
         var base: String,
@@ -197,6 +197,7 @@ class FakeFileStores : FileStoresInterface {
     }
 
     override fun open(id: String, label: String, bytes: ByteArray, identity: KeyAgreement): StoreView {
+        events += "core.open:$id"
         opens++
         val text = String(bytes)
         if (text in refused) throw MobileException.NotARecipient()
@@ -297,6 +298,7 @@ class FakeFileStores : FileStoresInterface {
     }
     override fun pending(id: String): ByteArray? = file(id).pending?.toByteArray()
     override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: KeyAgreement): StoreView {
+        events += "core.restore:$id"
         opens++
         keep(id, label, String(written))
         val store = open.getValue(id)
@@ -306,6 +308,7 @@ class FakeFileStores : FileStoresInterface {
         return view(id)
     }
     override fun refresh(id: String, current: ByteArray, identity: KeyAgreement): StoreView {
+        events += "core.refresh:$id"
         val store = file(id)
         val text = String(current)
         if (!store.edited && store.pending == null && store.base != text) keep(id, store.label, text)
@@ -322,6 +325,7 @@ class FakeFileStores : FileStoresInterface {
         file(id).secrets[to] = value
     }
     override fun save(id: String, current: ByteArray, identity: KeyAgreement?): SaveOutcome {
+        events += if (identity == null) "core.save:$id" else "core.merge:$id"
         val store = file(id)
         saves += identity != null
         store.pending = null
@@ -426,6 +430,9 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
     /** Runs just before each push the host accepts. */
     var beforePush: (String) -> Unit = {}
 
+    /** Runs as each save starts, before it fetches. */
+    var beforeSave: (String) -> Unit = {}
+
     private class Local(var fetched: String? = null, var unpushed: Pair<String, String>? = null)
     private class Repo(val host: FakeGitHost, val remote: GitRemote, val keys: SshKeys, val local: Local)
 
@@ -468,12 +475,15 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
     }
 
     override fun pull(id: String): ByteArray {
+        events += "git.pull:$id"
         val repo = repo(id)
         if (!fetch(repo)) throw GitException.Unreachable()
         return requireNotNull(repo.local.fetched).toByteArray()
     }
 
     override fun save(id: String, merge: StoreMerge): SyncOutcome {
+        events += "git.save:$id"
+        beforeSave(id)
         val repo = repo(id)
         saves += id
         val local = repo.local
@@ -569,12 +579,12 @@ val unusedIdentity = object : KeyAgreement {
  */
 open class FakePlatform(override var device: DeviceInterface?, vararg files: StoreFile) : Platform {
     val fake get() = device as FakeDevice
-    val core = FakeFileStores()
+    /** The authentications, the core's decryptions and merges, and the git calls, in the order they happened. */
+    val events = mutableListOf<String>()
+    val core = FakeFileStores(events)
     val fileList = FakeStoreFileList(*files)
 
     val docs = FakeDocuments()
-    /** The authentications, fetches and pushes, in the order they happened. */
-    val events = mutableListOf<String>()
     val git = FakeGitStores(events)
     val seeds = FakeDeployKeys()
 
@@ -618,6 +628,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         is MobileException.Password -> text(passwordRefusalText(error.refusal))
         // Mirrors Activity.describe, which words git errors through gitErrorText.
         is GitException -> gitErrorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
+        is NotFetchedException -> text(R.string.error_not_fetched)
         else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
     }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {

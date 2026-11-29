@@ -265,4 +265,6 @@
     <string name="action_close">Cerrar</string>
     <string name="key_share_title">Compartir la clave pública</string>
     <string name="key_qr_description">Código QR de la clave pública</string>
+    <string name="sync_moved_on">Otro dispositivo cambió el almacén mientras se sincronizaba. Tus cambios se quedan en este teléfono; vuelve a sincronizar para combinarlos.</string>
+    <string name="error_not_fetched">Este almacén se añadió mientras se abrían los almacenes. Bloquea y desbloquea para abrirlo.</string>
 </resources>
