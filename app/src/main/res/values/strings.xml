@@ -180,5 +180,7 @@
     <string name="refusal_not_last_save">The written file is not the last save.</string>
     <string name="refusal_not_a_store_file">The file holds no store.</string>
     <string name="refusal_encryption_failed">The store could not be encrypted.</string>
+    <string name="refusal_hotp_not_written">This code shows once its advanced counter is saved. The save is waiting; ask again once it is written.</string>
+    <string name="refusal_hotp_not_advanced">Another device advanced this counter further, so this code is not shown. Ask for the next code.</string>
     <string name="stores_add_heading">Add a store</string>
 </resources>

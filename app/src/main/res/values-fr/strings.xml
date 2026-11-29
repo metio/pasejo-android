@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">Le fichier écrit n’est pas la dernière sauvegarde.</string>
     <string name="refusal_not_a_store_file">Le fichier ne contient aucun coffre.</string>
     <string name="refusal_encryption_failed">Le coffre n’a pas pu être chiffré.</string>
+    <string name="refusal_hotp_not_written">Ce code s’affiche une fois le compteur avancé enregistré. L’enregistrement est en attente ; redemandez-le une fois qu’il est écrit.</string>
+    <string name="refusal_hotp_not_advanced">Un autre appareil a avancé ce compteur plus loin, ce code n’est donc pas affiché. Demandez le code suivant.</string>
     <string name="stores_add_heading">Ajouter un coffre</string>
 </resources>

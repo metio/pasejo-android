@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">Die geschriebene Datei ist nicht die letzte Speicherung.</string>
     <string name="refusal_not_a_store_file">Die Datei enthält keinen Speicher.</string>
     <string name="refusal_encryption_failed">Der Speicher konnte nicht verschlüsselt werden.</string>
+    <string name="refusal_hotp_not_written">Dieser Code erscheint, sobald der weitergezählte Zähler gespeichert ist. Die Speicherung wartet noch; frage erneut, wenn sie geschrieben ist.</string>
+    <string name="refusal_hotp_not_advanced">Ein anderes Gerät hat diesen Zähler weiter gezählt, daher wird dieser Code nicht angezeigt. Fordere den nächsten Code an.</string>
     <string name="stores_add_heading">Speicher hinzufügen</string>
 </resources>

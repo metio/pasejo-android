@@ -141,8 +141,11 @@ interface StoreEditor {
     fun removeSecret(store: String, name: String)
     fun renameSecret(store: String, from: String, to: String)
 
-    /** The HOTP code at the entry's counter; the advanced counter is an edit to save before the code is shown. */
-    fun hotp(store: String, name: String): String
+    /** Advances the HOTP entry's counter as an edit; its code is held back until a save of the counter is written. */
+    fun advanceHotp(store: String, name: String)
+
+    /** The code of the last advance, once a save holding its counter is written. */
+    fun hotpCode(store: String, name: String): String
 
     /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
     fun save(store: String, identity: KeyAgreement?): SaveResult
@@ -255,7 +258,8 @@ class FileSource(
     override fun setSecret(store: String, name: String, value: String) = core.setSecret(store, name, value)
     override fun removeSecret(store: String, name: String) = core.removeSecret(store, name)
     override fun renameSecret(store: String, from: String, to: String) = core.renameSecret(store, from, to)
-    override fun hotp(store: String, name: String) = core.hotp(store, name)
+    override fun advanceHotp(store: String, name: String) = core.advanceHotp(store, name)
+    override fun hotpCode(store: String, name: String) = core.hotpCode(store, name)
 
     /**
      * Reads the document, lets the core encrypt or merge the edits, and

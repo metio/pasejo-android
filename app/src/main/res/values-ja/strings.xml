@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">書き込まれたファイルは前回の保存ではありません。</string>
     <string name="refusal_not_a_store_file">このファイルにはストアが含まれていません。</string>
     <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
+    <string name="refusal_hotp_not_written">このコードは、進めたカウンターが保存されると表示されます。保存は待機中です。書き込まれたらもう一度要求してください。</string>
+    <string name="refusal_hotp_not_advanced">別のデバイスがこのカウンターをさらに進めたため、このコードは表示されません。次のコードを要求してください。</string>
     <string name="stores_add_heading">ストアを追加</string>
 </resources>

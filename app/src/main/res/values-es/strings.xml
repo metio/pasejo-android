@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">El archivo escrito no es el último guardado.</string>
     <string name="refusal_not_a_store_file">El archivo no contiene ningún almacén.</string>
     <string name="refusal_encryption_failed">No se pudo cifrar el almacén.</string>
+    <string name="refusal_hotp_not_written">Este código aparece cuando se guarde el contador avanzado. El guardado está en espera; vuelve a pedirlo cuando esté escrito.</string>
+    <string name="refusal_hotp_not_advanced">Otro dispositivo avanzó más este contador, así que este código no se muestra. Pide el siguiente código.</string>
     <string name="stores_add_heading">Añadir un almacén</string>
 </resources>

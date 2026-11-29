@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">Il file scritto non è l’ultimo salvataggio.</string>
     <string name="refusal_not_a_store_file">Il file non contiene alcun archivio.</string>
     <string name="refusal_encryption_failed">Impossibile cifrare l’archivio.</string>
+    <string name="refusal_hotp_not_written">Questo codice compare quando il contatore avanzato è salvato. Il salvataggio è in attesa; richiedilo quando è scritto.</string>
+    <string name="refusal_hotp_not_advanced">Un altro dispositivo ha fatto avanzare ulteriormente questo contatore, quindi questo codice non viene mostrato. Richiedi il codice successivo.</string>
     <string name="stores_add_heading">Aggiungi un archivio</string>
 </resources>
