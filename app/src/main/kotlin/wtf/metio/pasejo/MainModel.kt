@@ -1092,8 +1092,21 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    /** Opens the form that changes the value of secret `name`, filled with its current value. */
-    fun editSecret(store: StoreView, name: String) = read({ it.reveal(store.id, name) }) { result ->
+    /**
+     * Opens the form that changes the value of secret `name`, filled with
+     * its current value. The form's field offers copying its text, so
+     * while the managed configuration forbids copying, editing is refused
+     * and the entry says why.
+     */
+    fun editSecret(store: StoreView, name: String) {
+        if (!env.managed.allowCopy) {
+            ui = ui.copy(value = Shown.Message(env.text(R.string.edit_copy_forbidden)))
+            return
+        }
+        editAllowed(store, name)
+    }
+
+    private fun editAllowed(store: StoreView, name: String) = read({ it.reveal(store.id, name) }) { result ->
         result.onSuccess {
             draft = Draft(name, name, it)
             saveProblem = null

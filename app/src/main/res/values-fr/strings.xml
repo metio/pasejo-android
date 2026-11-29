@@ -119,6 +119,7 @@
     <string name="reset_message_files">Les clés de l’appareil sur ce téléphone sont supprimées et pasejo oublie les fichiers de coffre que vous avez ajoutés. Les fichiers eux-mêmes restent où ils sont.</string>
     <string name="reset_message_files_kept">pasejo oublie aussi les fichiers de coffre que vous avez ajoutés ; les fichiers eux-mêmes restent où ils sont.</string>
     <string name="reset_message_files_unreadable">Ensuite, ce téléphone ne peut plus ouvrir les fichiers de coffre, et un fichier de coffre dont ce téléphone est le seul destinataire ne peut plus être ouvert du tout.</string>
+    <string name="edit_copy_forbidden">Votre organisation n’autorise pas la copie. Le champ de modification permettrait de copier la valeur, les secrets ne peuvent donc pas être modifiés sur ce téléphone.</string>
     <string name="action_add_secret">Ajouter un secret</string>
     <string name="action_edit">Modifier</string>
     <string name="action_rename">Renommer</string>
