@@ -79,7 +79,7 @@ class FakeDevice : DeviceInterface {
     val queries = mutableListOf<FillRequest>()
 
     /** What [policy] returns; [allowCopy] refuses with [copyRefusal] while it is set. */
-    var policy = PolicyView(null, true, null, true, false, "any", null, false, emptyList())
+    var policy = PolicyView(null, true, null, true, true, false, "any", null, false, emptyList())
     var copyRefusal: Throwable? = null
     var tier: DeviceTier? = null
     var policyLayer = emptyList<PolicyEntry>()
@@ -157,6 +157,9 @@ class FakeDevice : DeviceInterface {
     override fun declareTier(tier: DeviceTier) {
         call("declareTier")
         this.tier = tier
+    }
+    override fun attest(signingChain: List<ByteArray>, agreementChain: List<ByteArray>) {
+        call("attest")
     }
     override fun setDevicePolicy(entries: List<PolicyEntry>) {
         call("setDevicePolicy")
@@ -302,6 +305,9 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
 
     override fun lock() = open.clear()
+    override fun setPolicy(organization: PolicyView?) {
+        events += "setPolicy"
+    }
     override fun close(id: String) {
         open.remove(id)
     }
