@@ -12,12 +12,16 @@ import org.junit.Test
 import wtf.metio.pasejo.git.GitException
 
 /** A store in a fake git repository, listed and with its deploy key accepted by the host. */
-fun FakePlatform.repositoryStore(text: String, url: String = "git@example.org:me/team.git"): Pair<StoreFile, FakeGitHost> {
+fun FakePlatform.repositoryStore(
+    text: String,
+    url: String = "git@example.org:me/team.git",
+    id: String = "git-1",
+    label: String = "Team",
+): Pair<StoreFile, FakeGitHost> {
     val host = FakeGitHost(text)
     git.hosts[url] = host
-    val id = "git-1"
     host.authorize(seeds.create(id))
-    val file = StoreFile(id, "", "Team", "team.age", GitSettings(url, "main", "team.age", "ssh-ed25519 AAAAdeploy pasejo", HOST_KEY, 500L))
+    val file = StoreFile(id, "", label, "team.age", GitSettings(url, "main", "team.age", "ssh-ed25519 AAAAdeploy pasejo", HOST_KEY, 500L))
     fileList.add(file)
     return file to host
 }

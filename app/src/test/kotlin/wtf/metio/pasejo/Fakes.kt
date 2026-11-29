@@ -420,8 +420,11 @@ class FakeGitHost(var bytes: String?, var hostKey: String = HOST_KEY) {
  * commit or commits what the merge returns, retries a rejected push, and
  * reports `committed` only after an accepted push.
  */
-class FakeGitStores : GitStoresInterface {
+class FakeGitStores(private val events: MutableList<String> = mutableListOf()) : GitStoresInterface {
     val hosts = mutableMapOf<String, FakeGitHost>()
+
+    /** Runs just before each push the host accepts. */
+    var beforePush: (String) -> Unit = {}
 
     private class Local(var fetched: String? = null, var unpushed: Pair<String, String>? = null)
     private class Repo(val host: FakeGitHost, val remote: GitRemote, val keys: SshKeys, val local: Local)
@@ -450,6 +453,7 @@ class FakeGitStores : GitStoresInterface {
     override fun open(id: String, remote: GitRemote, keys: SshKeys): GitHead {
         if (!remote.url.contains(':')) throw GitException.RemoteInvalid()
         val host = hosts[remote.url] ?: throw GitException.RepositoryFailed()
+        events += "git.open:$id"
         val repo = Repo(host, remote, SshKeys(keys.seed.copyOf(), keys.hostKey), locals.getOrPut(id) { Local() })
         val offline = !fetch(repo)
         val fetched = repo.local.fetched ?: throw GitException.Unreachable()
@@ -489,6 +493,8 @@ class FakeGitStores : GitStoresInterface {
                 repo.host.bytes = race
                 online = fetch(repo)
             } else {
+                beforePush(id)
+                events += "push:$id"
                 repo.host.bytes = bytes
                 repo.host.pushes++
                 local.fetched = bytes
@@ -567,7 +573,9 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     val fileList = FakeStoreFileList(*files)
 
     val docs = FakeDocuments()
-    val git = FakeGitStores()
+    /** The authentications, fetches and pushes, in the order they happened. */
+    val events = mutableListOf<String>()
+    val git = FakeGitStores(events)
     val seeds = FakeDeployKeys()
 
     /** The time the clock shows. */
@@ -613,6 +621,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
     }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
+        events += "authenticate"
         authentications++
         done(requireNotNull(authentication))
     }
