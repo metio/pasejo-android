@@ -39,18 +39,19 @@ interface Platform {
  * period. A lock while the request ran, such as the screen turning off,
  * wins: the stores close again and the unlock fails.
  */
-fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = authenticated(done) { identity -> vault.open(identity) }
+fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identity, fetched -> vault.open(identity, fetched) }
 
 /**
  * Authenticates, opens `file` and lists it once it opened. When the stores
  * were closed, the same authentication opens every other store too, so the
  * new file never stands alone in an unlock period.
  */
-fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
-    val open = unlocked()
-    vault.files.add(file, identity)
-    if (!open) vault.open(identity)
-}
+fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) =
+    prepared({ closedStores() + vault.files.fetch(listOf(file)) }, done) { identity, fetched ->
+        val open = unlocked()
+        vault.files.add(file, identity, fetched)
+        if (!open) vault.open(identity, fetched)
+    }
 
 /**
  * Authenticates, creates the store of `file` with this phone as its only
@@ -58,33 +59,63 @@ fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) = authe
  * it. The new store is open at once, and when the stores were closed the
  * same authentication opens every other store too.
  */
-fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
-    val open = unlocked()
-    vault.files.create(file, deviceName, identity)
-    if (!open) vault.open(identity)
-}
+fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) =
+    prepared({ closedStores() }, done) { identity, fetched ->
+        val open = unlocked()
+        vault.files.create(file, deviceName, identity)
+        if (!open) vault.open(identity, fetched)
+    }
 
 /**
  * Authenticates, opens the store of the repository set up in `file` and
  * lists it once it opened. When the stores were closed, the same
  * authentication opens every other store too.
  */
-fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
-    val open = unlocked()
-    vault.files.addRepository(file, identity)
-    if (!open) vault.open(identity)
+fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) =
+    prepared({ closedStores() + vault.files.fetch(listOf(file)) }, done) { identity, fetched ->
+        val open = unlocked()
+        vault.files.addRepository(file, identity, fetched)
+        if (!open) vault.open(identity, fetched)
+    }
+
+/**
+ * Connects with the key the host of `store` presented, then authenticates,
+ * pins that key and opens the store with it. When the stores were closed,
+ * the same authentication opens every other store too.
+ */
+fun Platform.trustHostKey(store: String, done: (Result<Unit>) -> Unit) {
+    val presented = vault.files.presentedKey(store) ?: return done(Result.success(Unit))
+    prepared({ closedStores(except = store) + vault.files.fetchTrusting(store, presented) }, done) { identity, fetched ->
+        val open = unlocked()
+        vault.files.trustPresentedKey(store, presented, identity, fetched)
+        if (!open) vault.open(identity, fetched)
+    }
 }
 
 /**
- * Authenticates, pins the key the host of `store` presented and opens the
- * store with it. When the stores were closed, the same authentication
- * opens every other store too.
+ * Runs `fetch` as one request, which reaches git hosts with keys that need
+ * no authentication, then authenticates and runs `open` with what it read,
+ * so a slow host never spends a hardware key's short window. A lock while
+ * either ran wins, since a lock closes the fetched repositories.
  */
-fun Platform.trustHostKey(store: String, done: (Result<Unit>) -> Unit) = authenticated(done) { identity ->
-    val open = unlocked()
-    vault.files.trustPresentedKey(store, identity)
-    if (!open) vault.open(identity)
+private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (KeyAgreement, F) -> Unit) {
+    val before = locks
+    background(fetch) { fetched ->
+        fetched.fold(
+            { read ->
+                authenticated(done) { identity ->
+                    if (locks != before) throw MobileException.Locked()
+                    open(identity, read)
+                }
+            },
+            { error -> done(Result.failure(error)) },
+        )
+    }
 }
+
+/** What opening the other stores needs when they are closed, so the same authentication opens them too. */
+private fun Platform.closedStores(except: String? = null): Fetched =
+    if (unlocked()) Fetched.NOTHING else vault.files.fetch(vault.files.listed().filter { it.id != except })
 
 /** Runs `open` with the authenticated identity as one request, then starts the unlock period. */
 private fun Platform.authenticated(done: (Result<Unit>) -> Unit, open: (KeyAgreement) -> Unit) =

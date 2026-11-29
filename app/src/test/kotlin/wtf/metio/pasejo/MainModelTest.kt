@@ -149,6 +149,7 @@ class MainModelTest {
         model.render()
         env.finishAll()
         model.unlock()
+        env.finishAll()
         assertEquals(Route.Failed("error cancelled"), model.ui.route)
     }
 

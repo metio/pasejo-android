@@ -18,6 +18,7 @@ import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.git.GitException
+import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitStoresInterface
 import wtf.metio.pasejo.git.SshKeys
 import wtf.metio.pasejo.git.SyncOutcome
@@ -201,22 +202,74 @@ class FileSource(
 
     fun failed(): List<FailedFile> = synchronized(failures) { failures.values.toList() }
 
-    /** Opens every listed file that is not open yet, recording each failure. */
-    fun open(identity: KeyAgreement) {
+    /**
+     * Reads what opening `files` needs, without the device's key: each
+     * document's bytes and each repository's fetched head. Files open in
+     * the core already are skipped. A failure is kept per file, and a host
+     * that cannot be reached yields the head fetched last time, so reading
+     * never fails as a whole. Fetching needs only the deploy keys, which
+     * need no authentication, so it runs before the person authenticates.
+     */
+    fun fetch(files: List<StoreFile> = list.all()): Fetched {
         val open = core.stores().map { it.id }.toSet()
+        return Fetched(files.filter { it.id !in open }.associate { file -> file.id to runCatching { read(file, file.git?.hostKey) } })
+    }
+
+    /** Fetches the repository of `store` trusting `hostKey`, open in the core or not. */
+    fun fetchTrusting(store: String, hostKey: String): Fetched =
+        Fetched(mapOf(store to runCatching { read(file(store), hostKey) }))
+
+    private fun read(file: StoreFile, hostKey: String?): Fetched.Read {
+        val settings = file.git ?: return Fetched.Read.Document(documents.read(file.uri))
+        val head = connected(file.id) {
+            git().open(file.id, settings.remote(), keys(file.id, requireNotNull(hostKey)))
+        }
+        return Fetched.Read.Head(head)
+    }
+
+    /**
+     * Opens every listed file that is not open yet from what [fetch] read,
+     * recording each failure; a file `fetched` lacks is read now. Returns
+     * the stores whose commit waits for a push to a host that answered,
+     * for [pushWaiting] once everything that needs the key is decrypted.
+     */
+    fun open(identity: KeyAgreement, fetched: Fetched): List<String> {
+        val open = core.stores().map { it.id }.toSet()
+        val waiting = mutableListOf<String>()
         for (file in list.all()) {
             if (file.id in open) continue
             try {
-                openOne(file, identity)
+                if (decrypt(file, fetched.of(file), identity)) waiting += file.id
             } catch (error: Exception) {
                 synchronized(failures) { failures[file.id] = FailedFile(file, error) }
             }
         }
+        return waiting
     }
 
+    /** Reads and opens every listed file, then pushes the waiting commits. */
+    fun open(identity: KeyAgreement) = pushWaiting(identity, open(identity, fetch()))
+
+    /**
+     * Pushes the commits of `stores` that wait. A push that fails, also one
+     * whose merge needs the device's key after a hardware key's window
+     * closed, stays pending and the store says so; the next save or
+     * background job tries again.
+     */
+    fun pushWaiting(identity: KeyAgreement, stores: List<String>) {
+        for (store in stores) {
+            try {
+                save(store, identity)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun Fetched.of(file: StoreFile): Fetched.Read = reads[file.id]?.getOrThrow() ?: read(file, file.git?.hostKey)
+
     /** Opens `file` and lists it only once it opened, so a file this phone cannot read is never kept. */
-    fun add(file: StoreFile, identity: KeyAgreement) {
-        openOne(file, identity)
+    fun add(file: StoreFile, identity: KeyAgreement, fetched: Fetched = Fetched.NOTHING) {
+        decrypt(file, fetched.of(file), identity)
         list.add(file)
     }
 
@@ -252,26 +305,27 @@ class FileSource(
         documents.release(uri)
     }
 
-    /** Opens `file`; for a store in a repository, returns whether the host was reached. */
-    private fun openOne(file: StoreFile, identity: KeyAgreement): Boolean {
-        val settings = file.git
-        val reached = if (settings == null) {
-            core.open(file.id, file.label, documents.read(file.uri), identity)
-            false
-        } else {
-            openRepository(file, settings, identity)
+    /**
+     * Opens `file` from bytes already read. Returns whether it is a store
+     * whose commit waits for a push to a host that answered.
+     */
+    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: KeyAgreement): Boolean {
+        val waiting = when (read) {
+            is Fetched.Read.Document -> {
+                core.open(file.id, file.label, read.bytes, identity)
+                false
+            }
+            is Fetched.Read.Head -> openHead(file, read.head, identity)
         }
         synchronized(failures) { failures.remove(file.id) }
-        return reached
+        return waiting
     }
 
     /**
-     * Fetches the store's repository and opens the file at its head. A
-     * commit an earlier save could not push opens as that save, still
-     * pending, and is pushed at once where the host can be reached.
+     * Opens the file at a repository's fetched head. A commit an earlier
+     * save could not push opens as that save, still pending.
      */
-    private fun openRepository(file: StoreFile, settings: GitSettings, identity: KeyAgreement): Boolean {
-        val head = connected(file.id) { git().open(file.id, settings.remote(), keys(file.id, settings.hostKey)) }
+    private fun openHead(file: StoreFile, head: GitHead, identity: KeyAgreement): Boolean {
         val unpushed = head.unpushed
         if (unpushed == null) {
             core.open(file.id, file.label, head.bytes, identity)
@@ -279,23 +333,18 @@ class FileSource(
             core.restore(file.id, file.label, unpushed.parent, unpushed.bytes, identity)
         }
         record(file.id, reached = !head.offline, waiting = unpushed != null)
-        if (unpushed != null && !head.offline) {
-            try {
-                save(file.id, identity)
-            } catch (_: Exception) {
-                // The save stays pending and the store says so; the next
-                // save or background job tries again.
-            }
-        }
-        return !head.offline
+        return unpushed != null && !head.offline
     }
 
     /**
-     * Opens the store of a repository the person set up and lists it once
-     * it opened, so a repository this phone cannot read is never kept.
+     * Opens the store of a repository the person set up from its fetched
+     * head and lists it once it opened, so a repository this phone cannot
+     * read is never kept.
      */
-    fun addRepository(file: StoreFile, identity: KeyAgreement) {
-        val reached = openOne(file, identity)
+    fun addRepository(file: StoreFile, identity: KeyAgreement, fetched: Fetched = Fetched.NOTHING) {
+        val read = fetched.of(file)
+        decrypt(file, read, identity)
+        val reached = read is Fetched.Read.Head && !read.head.offline
         list.add(if (reached) file.copy(git = file.git?.copy(lastSync = clock())) else file)
         repositoriesChanged()
     }
@@ -345,24 +394,28 @@ class FileSource(
         return result
     }
 
+    /** The key the host of `store` presented instead of the pinned one, if it did. */
+    fun presentedKey(store: String): String? = repository(store)?.presented
+
     /**
-     * Takes the key the host presented instead of the pinned one as the
-     * host's key, confirmed now, and connects again with it. A store that
-     * is open keeps its edits; one that is not opens.
+     * Takes `presented`, the key the host presented instead of the pinned
+     * one, as the host's key, confirmed now, after [fetchTrusting] connected
+     * with it. A store that is open keeps its edits; one that is not opens
+     * from what that fetch read.
      */
-    fun trustPresentedKey(store: String, identity: KeyAgreement) {
+    fun trustPresentedKey(store: String, presented: String, identity: KeyAgreement, fetched: Fetched) {
+        val read = fetched.of(file(store))
         list.update(store) { file ->
             val settings = file.git ?: return@update file
-            val presented = settings.presented ?: return@update file
             file.copy(git = settings.copy(hostKey = presented, hostKeyConfirmed = clock(), presented = null))
         }
-        val file = file(store)
-        val settings = file.git ?: return
-        if (core.stores().any { it.id == store }) {
-            connected(store) { git().open(store, settings.remote(), keys(store, settings.hostKey)) }
-        } else {
-            openOne(file, identity)
-        }
+        if (core.stores().none { it.id == store }) decrypt(file(store), read, identity)
+    }
+
+    /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does. */
+    fun trustPresentedKey(store: String, identity: KeyAgreement) {
+        val presented = presentedKey(store) ?: return
+        trustPresentedKey(store, presented, identity, fetchTrusting(store, presented))
     }
 
     /**
@@ -510,7 +563,7 @@ class FileSource(
     override fun reopen(store: String, identity: KeyAgreement) {
         val file = file(store)
         if (file.git != null) git().remove(store)
-        openOne(file, identity)
+        decrypt(file, read(file, file.git?.hostKey), identity)
         if (file.git != null) record(store, reached = false, waiting = false)
     }
 
@@ -577,14 +630,19 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     /** Whether the server device's stores are open from its offline copy. */
     fun offline(): Boolean = device()?.let { it.unlocked() && it.offline() } == true
 
+    /** Reads what opening the stores needs before the authentication; see [FileSource.fetch]. */
+    fun fetch(): Fetched = files.fetch()
+
     /**
-     * Opens the store files, then the stores of a device that joined its
-     * organization. Files open first because they need no network, while a
-     * hardware key agrees only for a short window after authentication.
-     * Fails only when nothing opened.
+     * Opens the store files from what [fetch] read, then the stores of a
+     * device that joined its organization, and only then pushes the
+     * commits that wait. A hardware key agrees only for a short window
+     * after authentication, so no decryption of a file `fetched` holds
+     * waits on a git host; before the last one, the device's own unlock is
+     * the only network call in that window. Fails only when nothing opened.
      */
-    fun open(identity: KeyAgreement) {
-        files.open(identity)
+    fun open(identity: KeyAgreement, fetched: Fetched) {
+        val waiting = files.open(identity, fetched)
         deviceError = null
         val joined = device()?.takeIf { it.signedIn() && it.organization() != null }
         if (joined != null) {
@@ -596,7 +654,11 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
             }
         }
         if (!unlocked()) files.failed().firstOrNull()?.let { throw it.error }
+        files.pushWaiting(identity, waiting)
     }
+
+    /** Reads and opens every store; for callers outside an authentication window. */
+    fun open(identity: KeyAgreement) = open(identity, fetch())
 
     /** The rows of the stores screen: the device's stores, the open files, then the files that failed. */
     fun listed(): List<ListedStore> {
@@ -619,5 +681,23 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun forget() {
         files.forget()
         deviceError = null
+    }
+}
+
+/**
+ * What opening store files needs, read before the authentication: each
+ * document's bytes or each repository's fetched head, or why reading
+ * failed, by store id.
+ */
+class Fetched(internal val reads: Map<String, Result<Read>>) {
+    sealed interface Read {
+        class Document(val bytes: ByteArray) : Read
+        class Head(val head: GitHead) : Read
+    }
+
+    operator fun plus(other: Fetched) = Fetched(reads + other.reads)
+
+    companion object {
+        val NOTHING = Fetched(emptyMap())
     }
 }
