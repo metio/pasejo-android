@@ -179,6 +179,12 @@ interface StoreEditor {
     fun reopen(store: String, identity: KeyAgreement, read: Reread)
 }
 
+/**
+ * A commit of [store] that waits for a push, with the merge [FileSource.open]
+ * did of it: the fetched branch and the bytes it wrote.
+ */
+class WaitingPush(val store: String, internal val merged: Pair<ByteArray, ByteArray>?)
+
 /** A store's current file as [StoreEditor.reread] read it. */
 class Reread(internal val bytes: ByteArray)
 
@@ -249,16 +255,16 @@ class FileSource(
     /**
      * Opens every listed file that is not open yet from what [fetch] read,
      * recording each failure; a file `fetched` lacks is read now. Returns
-     * the stores whose commit waits for a push to a host that answered,
-     * for [pushWaiting] once everything that needs the key is decrypted.
+     * the commits that wait for a push to a host that answered, for
+     * [pushWaiting] once everything that needs the key is decrypted.
      */
-    fun open(identity: KeyAgreement, fetched: Fetched): List<String> {
+    fun open(identity: KeyAgreement, fetched: Fetched): List<WaitingPush> {
         val open = core.stores().map { it.id }.toSet()
-        val waiting = mutableListOf<String>()
+        val waiting = mutableListOf<WaitingPush>()
         for (file in list.all()) {
             if (file.id in open) continue
             try {
-                if (decrypt(file, fetched.of(file), identity)) waiting += file.id
+                decrypt(file, fetched.of(file), identity)?.let(waiting::add)
             } catch (error: Exception) {
                 synchronized(failures) { failures[file.id] = FailedFile(file, error) }
             }
@@ -267,18 +273,19 @@ class FileSource(
     }
 
     /** Reads and opens every listed file, then pushes the waiting commits. */
-    fun open(identity: KeyAgreement) = pushWaiting(identity, open(identity, fetch()))
+    fun open(identity: KeyAgreement) = pushWaiting(open(identity, fetch()))
 
     /**
-     * Pushes the commits of `stores` that wait. A push that fails, also one
-     * whose merge needs the device's key after a hardware key's window
-     * closed, stays pending and the store says so; the next save or
-     * background job tries again.
+     * Pushes the commits that wait, without the device's key, so no
+     * decryption follows a git call: a commit [open] merged with the
+     * fetched branch pushes that merge, and a branch that moved on since
+     * the fetch leaves the commit pending. A push that fails stays pending
+     * and the store says so; the next save or background job tries again.
      */
-    fun pushWaiting(identity: KeyAgreement, stores: List<String>) {
-        for (store in stores) {
+    fun pushWaiting(pushes: List<WaitingPush>) {
+        for (push in pushes) {
             try {
-                save(store, identity)
+                saveRepository(push.store, FileStoreMerge(core, push.store, identity = null, merged = push.merged))
             } catch (_: Exception) {
             }
         }
@@ -330,14 +337,14 @@ class FileSource(
     }
 
     /**
-     * Opens `file` from bytes already read. Returns whether it is a store
-     * whose commit waits for a push to a host that answered.
+     * Opens `file` from bytes already read. Returns the commit of a store
+     * that waits for a push to a host that answered.
      */
-    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: KeyAgreement): Boolean {
+    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: KeyAgreement): WaitingPush? {
         val waiting = when (read) {
             is Fetched.Read.Document -> {
                 core.open(file.id, file.label, read.bytes, identity)
-                false
+                null
             }
             is Fetched.Read.Head -> openHead(file, read.head, identity)
         }
@@ -348,9 +355,11 @@ class FileSource(
 
     /**
      * Opens the file at a repository's fetched head. A commit an earlier
-     * save could not push opens as that save, still pending.
+     * save could not push opens as that save, still pending, and when the
+     * branch moved on past its parent, it is merged with the fetched branch
+     * now, while the device's key is at hand, for [pushWaiting] to push.
      */
-    private fun openHead(file: StoreFile, head: GitHead, identity: KeyAgreement): Boolean {
+    private fun openHead(file: StoreFile, head: GitHead, identity: KeyAgreement): WaitingPush? {
         val unpushed = head.unpushed
         if (unpushed == null) {
             core.open(file.id, file.label, head.bytes, identity)
@@ -358,7 +367,14 @@ class FileSource(
             core.restore(file.id, file.label, unpushed.parent, unpushed.bytes, identity)
         }
         record(file.id, reached = !head.offline, waiting = unpushed != null)
-        return unpushed != null && !head.offline
+        if (unpushed == null || head.offline) return null
+        if (unpushed.onHead) return WaitingPush(file.id, merged = null)
+        return when (val outcome = core.save(file.id, head.bytes, identity)) {
+            is SaveOutcome.Write -> WaitingPush(file.id, merged = head.bytes to outcome.bytes)
+            // Conflicts and recipients this phone cannot encrypt to show at
+            // the next save, which keeps the commit pending until then.
+            else -> null
+        }
     }
 
     /**
@@ -733,7 +749,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
             }
         }
         if (!unlocked()) files.failed().firstOrNull()?.let { throw it.error }
-        files.pushWaiting(identity, waiting)
+        files.pushWaiting(waiting)
     }
 
     /** Reads and opens every store; for callers outside an authentication window. */

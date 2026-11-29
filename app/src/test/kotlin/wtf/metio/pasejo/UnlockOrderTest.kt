@@ -150,4 +150,16 @@ class UnlockOrderTest {
         platform.finishAll()
         assertEquals(HOST_KEY, platform.vault.files.repository("git-1")!!.hostKey)
     }
+
+    @Test
+    fun aWaitingCommitWhoseBranchMovedOnIsMergedBeforeAnyPush() {
+        val platform = waitingStores()
+        val team = platform.git.hosts.getValue("git@example.org:me/team.git")
+        team.bytes = "mail=pw;bank=laptop;"
+        assertTrue(platform.unlock().isSuccess)
+        assertNoGitCallWhileDecrypting(platform.events)
+        assertEquals(listOf("git.open:git-1", "git.open:git-2", "authenticate", "push:git-1", "push:git-2"), platform.events.network())
+        assertEquals("mail=new;bank=laptop;", team.bytes)
+        assertFalse(platform.vault.files.repository("git-1")!!.waiting)
+    }
 }
