@@ -155,6 +155,7 @@
     <string name="create_file_label">Name des Speichers</string>
     <string name="action_choose_location">Speicherort auswählen</string>
     <string name="create_file_creating">Die Speicherdatei wird erstellt…</string>
+    <string name="create_file_listed">Diese Datei enthält bereits den Speicher %1$s. Wähle einen anderen Namen oder Ort für den neuen Speicher.</string>
     <string name="action_recipients">Empfänger</string>
     <string name="recipients_title">Empfänger von %1$s</string>
     <string name="recipients_this_phone">Dieses Telefon</string>

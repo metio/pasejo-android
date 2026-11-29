@@ -155,6 +155,7 @@
     <string name="create_file_label">Nome dell’archivio</string>
     <string name="action_choose_location">Scegli dove salvare</string>
     <string name="create_file_creating">Creazione del file di archivio…</string>
+    <string name="create_file_listed">Quel file contiene già l’archivio %1$s. Scegli un altro nome o un’altra posizione per il nuovo archivio.</string>
     <string name="action_recipients">Destinatari</string>
     <string name="recipients_title">Destinatari di %1$s</string>
     <string name="recipients_this_phone">Questo telefono</string>

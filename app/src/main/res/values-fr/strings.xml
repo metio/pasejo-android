@@ -155,6 +155,7 @@
     <string name="create_file_label">Nom du coffre</string>
     <string name="action_choose_location">Choisir l’emplacement</string>
     <string name="create_file_creating">Création du fichier de coffre…</string>
+    <string name="create_file_listed">Ce fichier contient déjà le coffre %1$s. Choisissez un autre nom ou un autre emplacement pour le nouveau coffre.</string>
     <string name="action_recipients">Destinataires</string>
     <string name="recipients_title">Destinataires de %1$s</string>
     <string name="recipients_this_phone">Ce téléphone</string>

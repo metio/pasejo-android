@@ -155,6 +155,7 @@
     <string name="create_file_label">存储库名称</string>
     <string name="action_choose_location">选择保存位置</string>
     <string name="create_file_creating">正在创建存储库文件…</string>
+    <string name="create_file_listed">该文件已包含存储库 %1$s。请为新存储库选择其他名称或位置。</string>
     <string name="action_recipients">接收者</string>
     <string name="recipients_title">%1$s 的接收者</string>
     <string name="recipients_this_phone">这部手机</string>

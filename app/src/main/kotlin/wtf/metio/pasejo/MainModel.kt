@@ -678,6 +678,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
+    /** The listed store file that reads the document at `uri`. */
+    private fun listedAt(uri: String) = env.vault.files.listed().firstOrNull { it.git == null && it.uri == uri }
+
     /**
      * Opens and lists the document the person chose. A file that does not
      * open keeps the screen with the reason; one not encrypted to this
@@ -687,7 +690,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     fun fileChosen(uri: String, label: String) {
         if (working) return
-        val listed = env.vault.files.listed().firstOrNull { it.git == null && it.uri == uri }
+        val listed = listedAt(uri)
         if (listed != null) {
             adding = false
             addProblem = null
@@ -1001,11 +1004,21 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * `fileName`, and lists it, after an authentication: the store's only
      * recipient is this phone. The new store opens at once on its entries.
      * A store that was not created or not written lists nothing and gives
-     * up the new document.
+     * up the new document. A document a listed store file reads, which the
+     * picker returns when the person confirms overwriting it, is refused
+     * and left as it is: an empty store written over it would replace that
+     * store's secrets and list one document twice.
      */
     fun documentCreated(uri: String, fileName: String) {
         // A recreated screen has lost the label; the file name stands in.
         val label = createLabel.ifEmpty { fileName.removeSuffix(".age") }
+        val listed = listedAt(uri)
+        if (listed != null) {
+            creating = true
+            createLabel = label
+            createProblem = env.text(R.string.create_file_listed, listed.label)
+            return render()
+        }
         val file = StoreFile("file-${UUID.randomUUID()}", uri, label, fileName)
         busy(R.string.create_file_creating)
         env.createStoreFile(file, env.deviceName) { result ->
@@ -1023,7 +1036,11 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
-    /** Shows why the created document cannot be kept, such as a provider that grants no lasting access, and gives it up. */
+    /**
+     * Shows why the created document cannot be kept, such as a provider
+     * that grants no lasting access, and gives it up unless a listed store
+     * file reads it.
+     */
     fun createRefused(uri: String, error: Throwable) {
         creating = true
         createProblem = env.describe(error)
@@ -1032,15 +1049,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /**
      * Keeps the create screen with the reason, and gives up the new
-     * document unless its store got listed, as when a lock while the
-     * request ran is the failure.
+     * document unless a listed store file reads it, as when the store got
+     * listed and a lock while the request ran is the failure.
      */
     private fun createFailed(file: StoreFile, label: String, error: Throwable) {
         creating = true
         createLabel = label
         createProblem = env.describe(error)
         val files = env.vault.files
-        work({ if (files.listed().none { it.id == file.id }) files.abandon(file.uri) }) { render() }
+        work({ files.abandon(file.uri) }) { render() }
     }
 
     fun openStore(open: StoreView) {

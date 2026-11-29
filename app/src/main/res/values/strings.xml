@@ -157,6 +157,7 @@
     <string name="create_file_label">Name of the store</string>
     <string name="action_choose_location">Choose where to save</string>
     <string name="create_file_creating">Creating the store file…</string>
+    <string name="create_file_listed">That file holds the store %1$s already. Choose another name or place for the new store.</string>
     <string name="action_recipients">Recipients</string>
     <string name="recipients_title">Recipients of %1$s</string>
     <string name="recipients_this_phone">This phone</string>

@@ -155,6 +155,7 @@
     <string name="create_file_label">저장소 이름</string>
     <string name="action_choose_location">저장 위치 선택</string>
     <string name="create_file_creating">저장소 파일을 만드는 중…</string>
+    <string name="create_file_listed">이 파일에는 이미 저장소 %1$s이(가) 들어 있습니다. 새 저장소에 다른 이름이나 위치를 선택하세요.</string>
     <string name="action_recipients">수신자</string>
     <string name="recipients_title">%1$s의 수신자</string>
     <string name="recipients_this_phone">이 휴대전화</string>

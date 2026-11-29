@@ -146,6 +146,45 @@ class StoreCreationTest {
     }
 
     @Test
+    fun aCreateOverAListedDocumentIsRefusedAndLeavesThatStoreAsItIs() {
+        val (model, env) = model(personal)
+        model.named(env)
+        // The picker's overwrite confirmation hands back the listed document.
+        model.documentCreated(personal.uri, "Personal.age")
+        env.finishAll()
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.create_file_listed} [Personal]"), model.ui.route)
+        assertEquals("one document listed twice opens as two stores that save over each other", listOf(personal), env.fileList.files)
+        assertEquals("the listed store's secrets are not replaced by an empty store", "mail=pw", env.documents[personal.uri])
+        assertEquals(emptyList<String>(), env.core.created)
+        assertEquals(emptyList<String>(), env.docs.deleted)
+        assertEquals(emptyList<String>(), env.docs.released)
+    }
+
+    @Test
+    fun aCancelledCreateOverAListedDocumentKeepsThatDocument() {
+        val (model, env) = model(personal)
+        model.named(env)
+        env.authentication = Result.failure(SecurityException("cancelled"))
+        model.documentCreated(personal.uri, "Personal.age")
+        env.finishAll()
+        assertEquals("the listed store's document is not deleted", emptyList<String>(), env.docs.deleted)
+        assertEquals("the listed store keeps its access", emptyList<String>(), env.docs.released)
+        assertEquals("mail=pw", env.documents[personal.uri])
+    }
+
+    @Test
+    fun aRefusedCreateKeepsADocumentAListedStoreReads() {
+        val (model, env) = model(personal)
+        model.named(env)
+        model.createRefused(personal.uri, SecurityException("no lasting access"))
+        env.finishAll()
+        assertEquals("the listed store's document is not deleted", emptyList<String>(), env.docs.deleted)
+        assertEquals("the listed store keeps its access", emptyList<String>(), env.docs.released)
+        assertEquals(listOf(personal), env.fileList.files)
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.error_unexpected} []"), model.ui.route)
+    }
+
+    @Test
     fun aPhoneWithoutKeysCreatesNoStore() {
         val (model, env) = model()
         env.keysError = NoScreenLockException()
