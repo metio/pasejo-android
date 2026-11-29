@@ -155,6 +155,7 @@
     <string name="create_file_label">Nombre del almacén</string>
     <string name="action_choose_location">Elegir dónde guardar</string>
     <string name="create_file_creating">Creando el archivo de almacén…</string>
+    <string name="create_file_listed">Ese archivo ya contiene el almacén %1$s. Elige otro nombre u otra ubicación para el almacén nuevo.</string>
     <string name="action_recipients">Destinatarios</string>
     <string name="recipients_title">Destinatarios de %1$s</string>
     <string name="recipients_this_phone">Este teléfono</string>

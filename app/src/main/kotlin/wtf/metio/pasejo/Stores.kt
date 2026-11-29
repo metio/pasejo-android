@@ -334,17 +334,20 @@ class FileSource(
 
     /**
      * Gives up a document created for a store that was never listed: it is
-     * deleted where its provider allows, and its access released. The
-     * document holds at most the new, empty store, so nothing is lost.
+     * deleted where its provider allows, and its access released. Such a
+     * document holds at most the new, empty store, so nothing is lost. A
+     * document a listed store file reads is kept with its access, since it
+     * holds that store.
      */
     fun abandon(uri: String) {
+        if (reads(uri)) return
         try {
             documents.delete(uri)
         } catch (_: Exception) {
             // A provider that refuses keeps an empty or partial document,
             // which no store lists.
         }
-        documents.release(uri)
+        release(uri)
     }
 
     /**
@@ -610,8 +613,11 @@ class FileSource(
      * released only while no listed file reads that document.
      */
     fun release(uri: String) {
-        if (list.all().none { it.git == null && it.uri == uri }) documents.release(uri)
+        if (!reads(uri)) documents.release(uri)
     }
+
+    /** Whether a listed store file reads the document at `uri`. */
+    private fun reads(uri: String) = list.all().any { it.git == null && it.uri == uri }
 
     /**
      * Gives up the set-up of store `id`, a store in a repository that was

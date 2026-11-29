@@ -155,6 +155,7 @@
     <string name="create_file_label">ストアの名前</string>
     <string name="action_choose_location">保存先を選択</string>
     <string name="create_file_creating">ストアファイルを作成しています…</string>
+    <string name="create_file_listed">このファイルにはすでにストア %1$s が入っています。新しいストアには別の名前か保存先を選んでください。</string>
     <string name="action_recipients">受信者</string>
     <string name="recipients_title">%1$s の受信者</string>
     <string name="recipients_this_phone">このスマートフォン</string>
