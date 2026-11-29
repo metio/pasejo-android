@@ -129,6 +129,8 @@ class FakeFileStores : FileStoresInterface {
     ) {
         var edited = false
         var pending: String? = null
+        val held = mutableMapOf<String, String>()
+        val released = mutableMapOf<String, String>()
     }
 
     private val open = linkedMapOf<String, Open>()
@@ -185,6 +187,22 @@ class FakeFileStores : FileStoresInterface {
         val text = String(bytes)
         if (text in refused) throw MobileException.NotARecipient()
         keep(id, label, text)
+        return view(id)
+    }
+    override fun pending(id: String): ByteArray? = file(id).pending?.toByteArray()
+    override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: KeyAgreement): StoreView {
+        opens++
+        keep(id, label, String(written))
+        val store = open.getValue(id)
+        store.base = String(base)
+        store.pending = String(written)
+        store.edited = true
+        return view(id)
+    }
+    override fun refresh(id: String, current: ByteArray, identity: KeyAgreement): StoreView {
+        val store = file(id)
+        val text = String(current)
+        if (!store.edited && store.pending == null && store.base != text) keep(id, store.label, text)
         return view(id)
     }
     override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
@@ -254,15 +272,26 @@ class FakeFileStores : FileStoresInterface {
         val written = String(bytes)
         if (store.pending != written) throw MobileException.File(FileRefusal.NOT_LAST_SAVE)
         onCommit()
+        val counters = parse(written).hotp
+        store.held.filter { (name, _) -> store.hotp[name] == counters[name] }.forEach { (name, code) -> store.released[name] = code }
+        store.held.clear()
         store.base = written
         store.pending = null
         store.edited = false
         commits += id
     }
-    override fun hotp(id: String, name: String): String {
+    override fun advanceHotp(id: String, name: String) {
         val counter = file(id).hotp[name] ?: throw MobileException.NotFound()
-        edit(id).hotp[name] = counter + 1
-        return "code-$counter"
+        val store = edit(id)
+        store.hotp[name] = counter + 1
+        store.released.remove(name)
+        store.held[name] = "code-$counter"
+    }
+    override fun hotpCode(id: String, name: String): String {
+        val store = file(id)
+        store.released[name]?.let { return it }
+        if (name in store.held) throw MobileException.File(FileRefusal.HOTP_NOT_WRITTEN)
+        throw MobileException.File(FileRefusal.HOTP_NOT_ADVANCED)
     }
     override fun removeSecret(id: String, name: String) {
         secret(id, name)

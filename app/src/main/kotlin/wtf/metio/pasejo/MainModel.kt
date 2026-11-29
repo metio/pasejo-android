@@ -552,9 +552,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * document holds the advanced counter; a code whose counter was not
      * written could be handed out twice.
      */
-    fun nextHotp(store: StoreView, name: String) = change(store, { it.hotp(store.id, name) }) { code ->
-        render()
-        if ((ui.route as? Route.Entry)?.name == name) ui = ui.copy(code = Shown.Value(code), liveCode = null)
+    fun nextHotp(store: StoreView, name: String) = change(store, { it.advanceHotp(store.id, name) }) {
+        work({ editorOf(store).hotpCode(store.id, name) }) { result ->
+            render()
+            if ((ui.route as? Route.Entry)?.name == name) {
+                ui = ui.copy(code = result.fold({ Shown.Value(it) }, { Shown.Message(env.describe(it)) }), liveCode = null)
+            }
+        }
     }
 
     /** Saves the unsaved edits of `store` again. */

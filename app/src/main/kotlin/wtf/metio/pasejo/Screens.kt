@@ -149,6 +149,8 @@ fun refusalText(refusal: FileRefusal): Int = when (refusal) {
     FileRefusal.NOT_LAST_SAVE -> R.string.refusal_not_last_save
     FileRefusal.NOT_A_STORE_FILE -> R.string.refusal_not_a_store_file
     FileRefusal.ENCRYPTION_FAILED -> R.string.refusal_encryption_failed
+    FileRefusal.HOTP_NOT_WRITTEN -> R.string.refusal_hotp_not_written
+    FileRefusal.HOTP_NOT_ADVANCED -> R.string.refusal_hotp_not_advanced
 }
 
 /** The text naming one conflicting entry by its kind: `recipient`, `otp` or `secret`. */

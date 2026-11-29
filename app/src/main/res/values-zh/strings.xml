@@ -178,5 +178,7 @@
     <string name="refusal_not_last_save">写入的文件不是上次保存的内容。</string>
     <string name="refusal_not_a_store_file">该文件不包含存储库。</string>
     <string name="refusal_encryption_failed">无法加密存储库。</string>
+    <string name="refusal_hotp_not_written">计数器前进后的值保存后才会显示此验证码。保存正在等待；写入后请再次请求。</string>
+    <string name="refusal_hotp_not_advanced">另一台设备已将此计数器推进得更远，因此不显示此验证码。请请求下一个验证码。</string>
     <string name="stores_add_heading">添加存储库</string>
 </resources>
