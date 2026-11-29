@@ -250,8 +250,8 @@ class PasejoApp : Application() {
 
     /**
      * Runs the background sync as one of the app's tasks on its worker, so
-     * it never runs beside a request of the screens. Returns whether a host
-     * could not be reached.
+     * it never runs beside a request of the screens. Returns whether the
+     * job runs again; see [FileSource.syncInBackground].
      */
     fun syncInBackground(): Boolean = worker.submit<Boolean> { vault.files.syncInBackground() }.get()
 
