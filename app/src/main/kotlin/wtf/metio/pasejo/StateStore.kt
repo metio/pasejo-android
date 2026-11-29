@@ -31,9 +31,7 @@ class StateStore(private val file: File, private val alias: String = "pasejo.sta
                 updateAAD(AAD)
             }
             val sealed = cipher.iv + cipher.doFinal(plain)
-            val temporary = File(file.parentFile, "${file.name}.tmp")
-            temporary.writeBytes(sealed)
-            check(temporary.renameTo(file)) { "cannot replace ${file.name}" }
+            atomicWrite(file, sealed)
         } finally {
             plain.fill(0)
         }
