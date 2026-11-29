@@ -278,8 +278,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Hands a sign-in redirect to the model; one replayed from recents answers no sign-in in progress. */
     private fun handleRedirect(intent: Intent?) {
         val data = intent?.data ?: return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (data.scheme != REDIRECT_SCHEME) return
         setIntent(Intent(this, MainActivity::class.java))
         model.finishSignIn(data.toString())

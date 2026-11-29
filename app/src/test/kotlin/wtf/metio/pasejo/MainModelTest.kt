@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.MobileException
 
 class MainModelTest {
@@ -565,5 +566,50 @@ class MainModelTest {
         env.periodOpen = false
         model.render()
         assertEquals(Route.FilesLocked(Tier.HARDWARE, signIn = true), model.ui.route)
+    }
+
+    /** A device that, as the core does, refuses a redirect when no sign-in is in progress. */
+    private class CoreLikeSignIn(val fake: FakeDevice) : DeviceInterface by fake {
+        var pending = false
+        override fun startSignIn(redirectUri: String) = fake.startSignIn(redirectUri).also { pending = true }
+        override fun finishSignIn(redirect: String) {
+            if (!pending) throw MobileException.Invalid(InvalidReasons.NO_SIGN_IN)
+            pending = false
+            fake.finishSignIn(redirect)
+            fake.signedIn = true
+        }
+    }
+
+    @Test
+    fun aRedirectWithoutASignInInProgressLeavesTheOpenStoresAlone() {
+        val device = CoreLikeSignIn(FakeDevice())
+        val env = FakeEnvironment(device)
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        assertTrue(model.ui.route is Route.Stores)
+        // The activity, recreated from recents with its launching redirect, or any
+        // app sending a VIEW intent to the exported redirect, hands it to the model.
+        model.finishSignIn("wtf.metio.pasejo:/auth?code=old&state=old")
+        env.finishAll()
+        assertTrue("the stores stay on screen, not ${model.ui.route}", model.ui.route is Route.Stores)
+    }
+
+    @Test
+    fun aRedirectForTheSignInInProgressFinishesIt() {
+        val device = CoreLikeSignIn(FakeDevice().apply {
+            signedIn = false
+            unlocked = false
+        })
+        val env = FakeEnvironment(device)
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        model.signIn()
+        env.finishAll()
+        model.finishSignIn("wtf.metio.pasejo:/auth?code=new&state=new")
+        env.finishAll()
+        assertEquals(false, device.pending)
+        assertTrue("the locked screen, got ${model.ui.route}", model.ui.route is Route.Locked)
     }
 }
