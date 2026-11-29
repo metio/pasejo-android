@@ -82,8 +82,12 @@ data class SetupField(val value: String, val managed: Boolean = false)
 /** What a person enters to set up a device, as the set-up screen hands it on. */
 data class SetupValues(val server: String, val org: String, val genesis: String, val checkpoint: String)
 
-/** The approval check on the locked screen; [canUnlock] only for an active device. */
-data class LockStatus(val text: String, val canUnlock: Boolean, val tone: Tone = Tone.INFO)
+/**
+ * The approval check on the locked screen; [canUnlock] only for an active
+ * device. [approval] shows how an admin approves the device, which only a
+ * device the server has not made active needs.
+ */
+data class LockStatus(val text: String, val canUnlock: Boolean, val tone: Tone = Tone.INFO, val approval: Boolean = false)
 
 /** What the entry screen shows in place of a value or a code. */
 sealed interface Shown {
@@ -540,7 +544,9 @@ fun LockedScreen(
     } else {
         Notice(status.text, status.tone, icon = if (status.tone == Tone.INFO) Icons.Filled.Info else Icons.Filled.Warning)
     }
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    // Until the check answers, the device may be active or unknown to the
+    // server, and neither needs an approval.
+    if (status?.approval == true) ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.locked_fingerprint), style = MaterialTheme.typography.bodyMedium)
             Grouped(fingerprint, Modifier.testTag("fingerprint"))
@@ -568,8 +574,9 @@ fun LockedScreen(
 /**
  * The locked screen with only store files to open: no approval to show.
  * A server device whose session ended offers its sign-in through
- * [onSignIn]; one whose join failed names why in [deviceProblem] and
- * offers the join again through [onJoin].
+ * [onSignIn]; one whose join failed names why in [deviceProblem],
+ * offers the join again through [onJoin] and forgetting the device
+ * through [onForget].
  */
 @Composable
 fun FilesLockedScreen(
@@ -578,22 +585,57 @@ fun FilesLockedScreen(
     onSignIn: (() -> Unit)? = null,
     deviceProblem: String? = null,
     onJoin: (() -> Unit)? = null,
+    onForget: (() -> Unit)? = null,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title), stringResource(R.string.files_locked_explanation))
     if (tier != null) TierNotice(tier)
-    if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
     }
+    ServerProblem(deviceProblem, onSignIn, onJoin, onForget)
+    ResetButton(onReset)
+}
+
+/**
+ * What a server device that is not usable shows: why, in [deviceProblem],
+ * its sign-in through [onSignIn], another attempt through [onRetry], and
+ * forgetting the device through [onForget] after a confirmation, which
+ * keeps the keys and the store files.
+ */
+@Composable
+private fun ServerProblem(
+    deviceProblem: String?,
+    onSignIn: (() -> Unit)?,
+    onRetry: (() -> Unit)?,
+    onForget: (() -> Unit)?,
+) {
+    if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     if (onSignIn != null) {
         OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
     }
-    if (onJoin != null) {
-        OutlinedButton(onClick = onJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+    if (onRetry != null) {
+        OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
     }
-    ResetButton(onReset)
+    if (onForget != null) {
+        var confirming by remember { mutableStateOf(false) }
+        TextButton(onClick = { confirming = true }, modifier = Modifier.fillMaxWidth().testTag("forget-server")) {
+            Text(stringResource(R.string.action_forget_server))
+        }
+        if (confirming) {
+            ConfirmDialog(
+                stringResource(R.string.forget_server_title),
+                stringResource(R.string.forget_server_explanation),
+                stringResource(R.string.action_forget_server),
+                onConfirm = {
+                    confirming = false
+                    onForget()
+                },
+                onDismiss = { confirming = false },
+            )
+        }
+    }
 }
 
 /** Where this phone keeps, or will keep, the device keys. */
@@ -624,6 +666,7 @@ fun StoresScreen(
     onSignIn: (() -> Unit)? = null,
     onRetryRestore: (() -> Unit)? = null,
     onRetryJoin: (() -> Unit)? = null,
+    onForgetServer: (() -> Unit)? = null,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
@@ -653,16 +696,7 @@ fun StoresScreen(
         },
     ) {
         if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
-        if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
-        if (onSignIn != null) {
-            OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
-        }
-        if (onRetryRestore != null) {
-            OutlinedButton(onClick = onRetryRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
-        }
-        if (onRetryJoin != null) {
-            OutlinedButton(onClick = onRetryJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
-        }
+        ServerProblem(deviceProblem, onSignIn, onRetryRestore ?: onRetryJoin, onForgetServer)
         if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
         var removing by remember { mutableStateOf<StoreRow?>(null) }
         var deleting by remember { mutableStateOf<StoreRow?>(null) }
@@ -981,6 +1015,7 @@ fun EditSecretScreen(
     saveProblem: String?,
     onSave: (name: String, value: String) -> Unit,
     onBack: () -> Unit,
+    allowCopy: Boolean = true,
     generateProblem: String? = null,
     onGenerate: (name: String, value: String, options: PasswordOptions) -> Unit = { _, _, _ -> },
 ) = Page(title = if (new) stringResource(R.string.edit_title_new) else name, onBack = onBack) {
@@ -998,16 +1033,18 @@ fun EditSecretScreen(
             modifier = Modifier.fillMaxWidth().testTag("edit-name"),
         )
     }
-    OutlinedTextField(
-        value = secretValue,
-        onValueChange = { secretValue = it },
-        label = { Text(stringResource(R.string.entry_secret)) },
-        supportingText = { Text(stringResource(R.string.edit_value_hint)) },
-        minLines = 4,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-        modifier = Modifier.fillMaxWidth().testTag("edit-value"),
-    )
+    NoCopy(forbidden = !allowCopy) {
+        OutlinedTextField(
+            value = secretValue,
+            onValueChange = { secretValue = it },
+            label = { Text(stringResource(R.string.entry_secret)) },
+            supportingText = { Text(stringResource(R.string.edit_value_hint)) },
+            minLines = 4,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+            modifier = Modifier.fillMaxWidth().testTag("edit-value"),
+        )
+    }
     PasswordGenerator(options, generateProblem, onChange = { options = it }) { onGenerate(nameValue, secretValue, options) }
     Button(
         onClick = { onSave(nameValue, secretValue) },

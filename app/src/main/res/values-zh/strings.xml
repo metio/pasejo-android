@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">在这部手机或云端硬盘上</string>
     <string name="action_open_existing">打开现有文件</string>
     <string name="action_new_file">新建</string>
+    <string name="action_forget_server">忘记服务器</string>
+    <string name="forget_server_title">忘记此服务器？</string>
+    <string name="forget_server_explanation">应用会从服务器注销并忘记其设备。密钥和存储文件会保留，你可以通过“添加存储库”重新设置服务器。</string>
 </resources>

@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
                 onSignIn = if (current.signIn) model::signIn else null,
                 deviceProblem = current.deviceProblem,
                 onJoin = if (current.join) model::retryJoin else null,
+                onForget = if (current.join) model::forgetServer else null,
             ) { confirmingReset = true }
             is Route.Setup -> SetupScreen(current.server, current.org, current.genesis, current.checkpoint, current.tier, model::create)
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
+                onForgetServer = if (current.join || current.restoreFailed) model::forgetServer else null,
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -223,6 +225,7 @@ class MainActivity : ComponentActivity() {
                 current.saveProblem,
                 onSave = model::saveSecret,
                 onBack = model::back,
+                allowCopy = current.allowCopy,
                 generateProblem = current.generateProblem,
                 onGenerate = model::generatePassword,
             )

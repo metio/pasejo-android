@@ -59,6 +59,9 @@ class FakeDevice : DeviceInterface {
     /** The server's enrollment of this device; `null` while the server knows none. */
     var enrollment: Enrollment? = Enrollment(pending = false, active = true)
 
+    /** Whether the refreshed organization counts this device as active. */
+    var orgActive = true
+
     /** What [state] returns; a test changes it to stand for the core changing the device state. */
     var state = "{}"
 
@@ -123,7 +126,7 @@ class FakeDevice : DeviceInterface {
     override fun refresh(): OrgInfo {
         call("refresh")
         refreshError?.let { throw it }
-        return OrgInfo("acme", active = true, offlineReads = false)
+        return OrgInfo("acme", active = orgActive, offlineReads = false)
     }
     override fun reveal(store: String, name: String) = secrets.getValue(name).also { call("reveal") }
     override fun serverUrl() = "https://pasejo.example".also { call("serverUrl") }
@@ -389,7 +392,14 @@ class FakeDocuments(val texts: MutableMap<String, String> = mutableMapOf()) : St
     val released = mutableListOf<String>()
     val deleted = mutableListOf<String>()
 
-    override fun read(uri: String) = texts[uri]?.toByteArray() ?: throw java.io.FileNotFoundException(uri)
+    /** Runs once after the next read, as another device writing the document right after it. */
+    var afterRead: (() -> Unit)? = null
+
+    override fun read(uri: String): ByteArray {
+        val bytes = texts[uri]?.toByteArray() ?: throw java.io.FileNotFoundException(uri)
+        afterRead?.also { afterRead = null }?.invoke()
+        return bytes
+    }
     override fun write(uri: String, bytes: ByteArray) {
         writeError?.let { throw it }
         texts[uri] = String(bytes)

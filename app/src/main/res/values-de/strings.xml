@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">Auf diesem Telefon oder in einem Cloud-Speicher</string>
     <string name="action_open_existing">Vorhandene öffnen</string>
     <string name="action_new_file">Neu</string>
+    <string name="action_forget_server">Server vergessen</string>
+    <string name="forget_server_title">Diesen Server vergessen?</string>
+    <string name="forget_server_explanation">Die App meldet sich vom Server ab und vergisst ihr Gerät dort. Die Schlüssel und die Speicherdateien bleiben, und über „Speicher hinzufügen“ kannst du erneut einen Server einrichten.</string>
 </resources>

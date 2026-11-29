@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">En este teléfono o en una nube</string>
     <string name="action_open_existing">Abrir existente</string>
     <string name="action_new_file">Nuevo</string>
+    <string name="action_forget_server">Olvidar servidor</string>
+    <string name="forget_server_title">¿Olvidar este servidor?</string>
+    <string name="forget_server_explanation">La aplicación cierra la sesión en el servidor y olvida su dispositivo. Las claves y los archivos de almacén se conservan, y puedes volver a configurar un servidor con «Añadir almacén».</string>
 </resources>

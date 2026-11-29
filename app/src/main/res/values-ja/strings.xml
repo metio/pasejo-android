@@ -290,4 +290,7 @@
     <string name="add_store_file_detail">このスマートフォンまたはクラウドドライブ上</string>
     <string name="action_open_existing">既存のファイルを開く</string>
     <string name="action_new_file">新規作成</string>
+    <string name="action_forget_server">サーバーを削除</string>
+    <string name="forget_server_title">このサーバーを削除しますか？</string>
+    <string name="forget_server_explanation">アプリはサーバーからサインアウトし、そのデバイスを削除します。鍵とストアファイルは残り、「ストアを追加」からもう一度サーバーを設定できます。</string>
 </resources>
