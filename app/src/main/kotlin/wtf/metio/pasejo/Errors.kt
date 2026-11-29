@@ -5,13 +5,20 @@ package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PolicyDenial
+import wtf.metio.pasejo.core.PolicyReason
+import wtf.metio.pasejo.core.PolicySource
 import wtf.metio.pasejo.git.GitException
+
+/** A string resource and its arguments; an argument may be a phrase itself, worded before it is put in. */
+data class Phrase(val text: Int, val args: List<Any> = emptyList())
 
 /**
  * The text saying what went wrong, as a string resource and its
- * arguments. An exception's own text is English, may name file paths, and
- * means nothing to the person, so an error without a text of its own gets
- * [R.string.error_unexpected] and its text stays out of the result.
+ * arguments, which may be [Phrase]s. An exception's own text is English,
+ * may name file paths, and means nothing to the person, so an error
+ * without a text of its own gets [R.string.error_unexpected] and its text
+ * stays out of the result.
  */
 fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Network -> R.string.error_network to listOf(error.reason)
@@ -27,6 +34,8 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.File -> refusalText(error.refusal) to emptyList()
     is MobileException.Password -> passwordRefusalText(error.refusal) to emptyList()
     is MobileException.Invalid -> invalidText(error.reason) to emptyList()
+    is MobileException.Outdated -> R.string.error_outdated to emptyList()
+    is MobileException.Policy -> policyText(error.denial)
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -56,4 +65,37 @@ fun invalidText(reason: InvalidReason): Int = when (reason) {
     InvalidReason.APP_LINKS, InvalidReason.NOT_A_HOST_NAME -> R.string.invalid_app_links
     // The core never refuses a request of this app for this reason.
     InvalidReason.UNSUPPORTED -> R.string.error_unexpected
+}
+
+/**
+ * The text of a policy refusal: why, naming the policy's key, followed by
+ * the layer that set the value, when the core knows it. A refusal by the
+ * server names no layer.
+ */
+fun policyText(denial: PolicyDenial): Pair<Int, List<Any>> {
+    val reason = policyReasonText(denial)
+    val source = when (denial.source) {
+        PolicySource.ORGANIZATION -> R.string.policy_source_organization
+        PolicySource.DEVICE -> R.string.policy_source_device
+        PolicySource.OPERATOR -> R.string.policy_source_operator
+        null -> return reason.text to reason.args
+    }
+    return R.string.policy_denied to listOf(reason, Phrase(source))
+}
+
+private fun policyReasonText(denial: PolicyDenial): Phrase = when (val reason = denial.reason) {
+    PolicyReason.Forbidden -> Phrase(R.string.policy_forbidden, listOf(denial.key))
+    is PolicyReason.Limit -> Phrase(R.string.policy_limit, listOf(denial.key, reason.max.toInt()))
+    PolicyReason.Unsupported -> Phrase(R.string.policy_unsupported, listOf(denial.key))
+    is PolicyReason.Outdated -> Phrase(R.string.policy_outdated, listOf(reason.minimum))
+    is PolicyReason.Protection -> Phrase(R.string.policy_protection, listOf(denial.key, protectionText(reason.required)))
+    PolicyReason.NotCompared -> Phrase(R.string.policy_not_compared, listOf(denial.key))
+    PolicyReason.Server -> if (denial.key.isEmpty()) Phrase(R.string.policy_server_unnamed) else Phrase(R.string.policy_server, listOf(denial.key))
+}
+
+/** The words for a level of `key_protection`; a level this release does not word stays as the policy names it. */
+private fun protectionText(level: String): Any = when (level) {
+    "hardware" -> Phrase(R.string.protection_hardware)
+    "verified" -> Phrase(R.string.protection_verified)
+    else -> level
 }

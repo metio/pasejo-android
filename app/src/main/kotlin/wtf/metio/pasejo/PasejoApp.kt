@@ -17,7 +17,9 @@ import android.os.Looper
 import java.io.File
 import java.util.concurrent.Executors
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.verifyAppDomain
 import wtf.metio.pasejo.git.GitStores
 
@@ -65,6 +67,15 @@ class PasejoApp : Application() {
 
     /** Why the saved device could not be restored, if it could not; the screens word it. */
     var restoreError: Throwable? = null
+        private set
+
+    /**
+     * The policy in force on the server device as the last request left
+     * it, read on the worker so the main thread never waits for the core's
+     * lock; `null` without a device.
+     */
+    @Volatile
+    var policy: PolicyView? = null
         private set
 
     val managed: ManagedConfig
@@ -122,7 +133,8 @@ class PasejoApp : Application() {
      */
     fun restore() {
         try {
-            device = states.load()?.let { Device.restore(it, keys.signer(), TrustAnchors.system()) }
+            device = states.load()?.let { Device.restore(it, keys.signer(), TrustAnchors.system()).also(::configure) }
+            policy = device?.policy()
             restoreError = null
         } catch (error: Exception) {
             restoreError = error
@@ -141,9 +153,22 @@ class PasejoApp : Application() {
     fun create(serverUrl: String): Device {
         ensureKeys()
         val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.agreementPublicKey(), TrustAnchors.system())
+        configure(created)
         device = created
+        policy = created.policy()
         restoreError = null
         return created
+    }
+
+    /**
+     * Declares the keys' tier, which a join carries into the enrollment,
+     * and hands the managed configuration to `device` as its policy layer.
+     * The core keeps neither in the device state, so every created or
+     * restored device gets both.
+     */
+    private fun configure(device: Device) {
+        keys.tier?.let { device.declareTier(if (it == Tier.HARDWARE) DeviceTier.HARDWARE else DeviceTier.SEALED) }
+        device.setDevicePolicy(managed.policyEntries())
     }
 
     @Synchronized
@@ -163,11 +188,14 @@ class PasejoApp : Application() {
         get() = getSharedPreferences("unlock", MODE_PRIVATE).getInt("seconds", ManagedConfig.DEFAULT_UNLOCK_SECONDS)
         set(seconds) {
             getSharedPreferences("unlock", MODE_PRIVATE).edit().putInt("seconds", seconds).apply()
-            shortenTo(managed.unlockSeconds(seconds))
+            shortenTo(unlockSeconds())
         }
 
-    /** The unlock period that applies: the person's choice, capped by the policy. */
-    fun unlockSeconds(): Int = managed.unlockSeconds(chosenUnlockSeconds)
+    /**
+     * The unlock period that applies: the person's choice, capped by the
+     * managed configuration and by the server device's policy.
+     */
+    fun unlockSeconds(): Int = managed.unlockSeconds(chosenUnlockSeconds, policy?.unlockMaxSeconds?.toInt())
 
     /** Ends a running unlock period after `seconds` at the latest. */
     private fun shortenTo(seconds: Int) {
@@ -177,11 +205,12 @@ class PasejoApp : Application() {
         }
     }
 
-    /** Applies a new managed configuration to a running unlock period. */
-    fun policyChanged() {
-        shortenTo(unlockSeconds())
-        changed()
-    }
+    /**
+     * Hands a new managed configuration to the device as its policy layer
+     * and applies it to a running unlock period. Setting the layer takes
+     * the core's lock, so it runs as a request on the worker.
+     */
+    fun policyChanged() = background({ device?.setDevicePolicy(managed.policyEntries()) }) { changed() }
 
     fun opened(seconds: Int) {
         clock.unlock(seconds)
@@ -225,6 +254,7 @@ class PasejoApp : Application() {
         lock()
         runCatching { device?.signOut() }
         device = null
+        policy = null
         restoreError = null
         states.delete()
     }
@@ -257,13 +287,20 @@ class PasejoApp : Application() {
 
     /**
      * Runs `work` off the main thread and hands its result to `done` on it;
-     * a redraw a screen asked for meanwhile follows once nothing runs.
+     * a redraw a screen asked for meanwhile follows once nothing runs. A
+     * request may have fetched a log with another policy, so the policy is
+     * read again on the worker, and a running unlock period ends no later
+     * than the new cap allows before `done` sees the result.
      */
     fun <T> background(work: () -> T, done: (Result<T>) -> Unit) {
         requests.started()
         worker.execute {
             val result = runCatching(work)
-            main.post { requests.finished({ done(result) }) { onChange?.invoke() } }
+            runCatching { device?.policy() }.onSuccess { policy = it }
+            main.post {
+                shortenTo(unlockSeconds())
+                requests.finished({ done(result) }) { onChange?.invoke() }
+            }
         }
     }
 }

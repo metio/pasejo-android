@@ -28,8 +28,12 @@ fun Activity.secure() {
 fun Activity.describe(error: Throwable): String {
     val (text, args) = errorText(error)
     if (text == R.string.error_unexpected) Log.w("pasejo", "unexpected error", error)
-    return getString(text, *args.toTypedArray())
+    return getString(text, *args.map(::worded).toTypedArray())
 }
+
+/** `arg` with a [Phrase] worded, its own arguments first. */
+private fun Activity.worded(arg: Any): Any =
+    if (arg is Phrase) getString(arg.text, *arg.args.map { worded(it) }.toTypedArray()) else arg
 
 /**
  * Runs the clear of the latest copy after its delay. A newer copy cancels
@@ -50,22 +54,21 @@ class ClearSchedule(private val post: (Runnable, Long) -> Unit, private val canc
 }
 
 /**
- * Copies `value` as sensitive and clears it after [CLEAR_SECONDS], unless
+ * Copies `value` as sensitive and clears it after `seconds`, unless
  * another app's copy replaced it. In the background the app cannot read the
  * clipboard, so it clears whatever is there.
  */
 object Clipboard {
-    const val CLEAR_SECONDS = 45
     private val main = Handler(Looper.getMainLooper())
     private val schedule = ClearSchedule(main::postDelayed, main::removeCallbacks)
 
-    fun copy(activity: Activity, label: String, value: String) {
+    fun copy(activity: Activity, label: String, value: String, seconds: Int = ManagedConfig.DEFAULT_CLIPBOARD_SECONDS) {
         val manager = activity.getSystemService(ClipboardManager::class.java)
         val clip = ClipData.newPlainText(label, value).apply {
             description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
         }
         manager.setPrimaryClip(clip)
-        schedule.copied(CLEAR_SECONDS * 1000L) {
+        schedule.copied(seconds * 1000L) {
             runCatching {
                 val current = manager.primaryClip
                 if (current == null || current.description.label == label) manager.clearPrimaryClip()

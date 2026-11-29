@@ -662,6 +662,7 @@ fun StoresScreen(
     onAutofill: () -> Unit,
     onLock: () -> Unit,
     deviceProblem: String? = null,
+    outdated: String? = null,
     canConnect: Boolean = false,
     onSignIn: (() -> Unit)? = null,
     onRetryRestore: (() -> Unit)? = null,
@@ -696,6 +697,7 @@ fun StoresScreen(
         },
     ) {
         if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
+        if (outdated != null) Notice(stringResource(R.string.policy_outdated, outdated), Tone.WARNING, Icons.Filled.Warning)
         ServerProblem(deviceProblem, onSignIn, onRetryRestore ?: onRetryJoin, onForgetServer)
         if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
         var removing by remember { mutableStateOf<StoreRow?>(null) }
