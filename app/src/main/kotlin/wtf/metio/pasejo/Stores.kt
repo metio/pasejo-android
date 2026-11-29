@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
@@ -248,6 +249,9 @@ class FileSource(
     private val fetchedRepositories = HashSet<String>()
 
     fun listed(): List<StoreFile> = list.all()
+
+    /** Hands the policy in force to the core, which locks store files an organization forbids. */
+    fun setPolicy(policy: PolicyView?) = core.setPolicy(policy)
 
     fun failed(): List<FailedFile> = synchronized(failures) { failures.values.toList() }
 

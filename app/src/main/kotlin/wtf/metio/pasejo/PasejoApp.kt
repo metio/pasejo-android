@@ -76,7 +76,12 @@ class PasejoApp : Application() {
      */
     @Volatile
     var policy: PolicyView? = null
-        private set
+        private set(value) {
+            field = value
+            // The organization's file_stores_allowed also holds for store
+            // files, which the core refuses to open, create or save under it.
+            if (::vault.isInitialized) vault.files.setPolicy(value)
+        }
 
     val managed: ManagedConfig
         get() {

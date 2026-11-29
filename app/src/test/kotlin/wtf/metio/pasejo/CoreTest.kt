@@ -31,6 +31,22 @@ class CoreTest {
         Device.create(server, "test", signer, softwareAgreement(generateSecret()).publicKey(), emptyList())
 
     @Test
+    fun anOrganizationForbiddingFileStoresStopsStoreFilesThroughTheSource() {
+        val core = wtf.metio.pasejo.core.FileStores()
+        val source = FileSource(core, FakeStoreFileList(), FakeDocuments())
+        val identity = softwareAgreement(generateSecret())
+        source.setPolicy(device().policy().copy(fileStoresAllowed = false))
+        try {
+            core.create("work", "Work", "test", identity)
+            fail("created a store file under a policy forbidding them")
+        } catch (error: MobileException.Policy) {
+            assertEquals("file_stores_allowed", error.denial.key)
+        }
+        source.setPolicy(null)
+        core.create("work", "Work", "test", identity)
+    }
+
+    @Test
     fun agreementsMeet() {
         val alice = softwareAgreement(generateSecret())
         val bob = softwareAgreement(generateSecret())
