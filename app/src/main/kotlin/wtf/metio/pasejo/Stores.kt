@@ -490,6 +490,23 @@ class FileSource(
         if (core.stores().none { it.id == store }) decrypt(file(store), read, identity)
     }
 
+    /**
+     * Leaves no repository of `store` trusting a key the person did not
+     * pin, after [fetchTrusting] connected with one and the trust did not
+     * finish. An open store reconnects with the pinned key; when that
+     * fails, as it does while the host presents the other key, its
+     * repository closes, so a save fails instead of connecting trusting
+     * that key. A store that is not open closes its repository, and the
+     * next unlock fetches it with the pinned key.
+     */
+    fun untrust(store: String) {
+        synchronized(fetchedRepositories) { fetchedRepositories -= store }
+        val file = file(store)
+        val settings = file.git ?: return
+        if (core.stores().none { it.id == store }) return git().close(store)
+        runCatching { openRepository(file, settings.hostKey) }.onFailure { git().close(store) }
+    }
+
     /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does; for callers outside an authentication window. */
     fun trustPresentedKey(store: String, identity: KeyAgreement) {
         val presented = presentedKey(store) ?: return

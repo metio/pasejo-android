@@ -63,11 +63,15 @@ fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) =
  * authenticates, pins that key and opens the store with it; see
  * [joining]. A host that presents another key by now fails the connection
  * and nothing is pinned; the store records the key it presented instead.
+ * A trust that does not finish leaves no repository trusting `shown`.
  * A store whose host presents the pinned key again needs nothing.
  */
 fun Platform.trustHostKey(store: String, shown: String, done: (Result<Unit>) -> Unit) {
     if (vault.files.presentedKey(store) == null) return done(Result.success(Unit))
-    joining({ vault.files.fetchTrusting(store, shown) }, done, except = store) { identity, fetched ->
+    joining({ vault.files.fetchTrusting(store, shown) }, { result ->
+        if (result.isSuccess) return@joining done(result)
+        background({ vault.files.untrust(store) }) { done(result) }
+    }, except = store) { identity, fetched ->
         vault.files.trustPresentedKey(store, shown, identity, fetched)
     }
 }
