@@ -293,4 +293,6 @@
     <string name="action_forget_server">サーバーを削除</string>
     <string name="forget_server_title">このサーバーを削除しますか？</string>
     <string name="forget_server_explanation">アプリはサーバーからサインアウトし、そのデバイスを削除します。鍵とストアファイルは残り、「ストアを追加」からもう一度サーバーを設定できます。</string>
+    <string name="invalid_store_epoch_keys">この電話にはこのストアの一部の鍵がありません。管理者にストアをこのデバイスともう一度共有するよう依頼してください。</string>
+    <string name="invalid_app_links">アプリのウェブサイトがこのアプリを確認していないため、パスワードは表示されません。</string>
 </resources>

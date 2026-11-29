@@ -6,25 +6,23 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 
 class ErrorsTest {
     @Test
-    fun everyKnownInvalidReasonHasATextOfItsOwn() {
-        for (reason in InvalidReasons.TEXTS.keys) {
-            assertNotEquals(reason, R.string.error_unexpected, invalidText(reason))
+    fun everyReasonThisAppCanMeetHasATextOfItsOwn() {
+        for (reason in InvalidReason.entries - InvalidReason.UNSUPPORTED) {
+            assertNotEquals(reason.name, R.string.error_unexpected, invalidText(reason))
         }
     }
 
     @Test
-    fun theCoresInvalidReasonsAreNotShownAsTheyCame() {
-        val reason = InvalidReasons.SERVER_NOT_HTTPS
-        assertEquals(R.string.invalid_server_https to emptyList<Any>(), errorText(MobileException.Invalid(reason)))
-    }
-
-    @Test
-    fun anUnknownInvalidReasonIsUnexpectedAndStaysOffTheScreen() {
-        assertEquals(R.string.error_unexpected to emptyList<Any>(), errorText(MobileException.Invalid("a reason no one mapped")))
+    fun theCoresInvalidReasonsAreWordedByTheApp() {
+        assertEquals(
+            R.string.invalid_server_https to emptyList<Any>(),
+            errorText(MobileException.Invalid(InvalidReason.SERVER_NOT_HTTPS)),
+        )
     }
 
     @Test

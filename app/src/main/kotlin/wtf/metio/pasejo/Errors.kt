@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.git.GitException
 
@@ -35,48 +36,24 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     else -> R.string.error_unexpected to emptyList()
 }
 
-/**
- * The text of a reason the core gave in [MobileException.Invalid]. The
- * core words its reasons for developers, in English, so each reason a
- * person can cause is matched exactly and every other one is unexpected.
- */
-fun invalidText(reason: String): Int = InvalidReasons.TEXTS[reason] ?: R.string.error_unexpected
-
-/** The reasons of [MobileException.Invalid] the core and its server client give, as they spell them. */
-object InvalidReasons {
-    const val NOT_A_URL = "not a URL"
-    const val SERVER_NOT_HTTPS = "the server URL must use https"
-    const val SERVER_WITH_PATH = "the server URL must not carry a path"
-    const val NOT_AN_IDENTIFIER = "not an identifier"
-    const val NOT_A_FINGERPRINT = "not an organization fingerprint"
-    const val OTHER_ORGANIZATION = "this device belongs to another organization"
-    const val NOT_JOINED = "the device has not joined an organization"
-    const val NOT_APPROVED = "the organization has not approved this device"
-    const val NO_SIGN_IN = "no sign-in is in progress"
-    const val MALFORMED_STATE = "malformed device state"
-    const val UNSUPPORTED_STATE = "unsupported device state"
-    const val ONLY_TOTP = "only TOTP codes can be shown on this device"
-    const val UNKNOWN_ALGORITHM = "unknown one-time password algorithm"
-    const val INVALID_OTP = "invalid one-time password"
-    const val STORE_WITHOUT_KEYS = "the store has no keys yet"
-    const val NO_WRAPPING = "this device holds no wrapping of the store's keys"
-
-    val TEXTS = mapOf(
-        NOT_A_URL to R.string.invalid_server_url,
-        SERVER_NOT_HTTPS to R.string.invalid_server_https,
-        SERVER_WITH_PATH to R.string.invalid_server_path,
-        NOT_AN_IDENTIFIER to R.string.invalid_organization,
-        NOT_A_FINGERPRINT to R.string.invalid_genesis,
-        OTHER_ORGANIZATION to R.string.invalid_other_organization,
-        NOT_JOINED to R.string.invalid_not_joined,
-        NOT_APPROVED to R.string.invalid_not_approved,
-        NO_SIGN_IN to R.string.invalid_no_sign_in,
-        MALFORMED_STATE to R.string.invalid_device_state,
-        UNSUPPORTED_STATE to R.string.invalid_device_state,
-        ONLY_TOTP to R.string.invalid_only_totp,
-        UNKNOWN_ALGORITHM to R.string.refusal_one_time_password_invalid,
-        INVALID_OTP to R.string.refusal_one_time_password_invalid,
-        STORE_WITHOUT_KEYS to R.string.invalid_store_no_keys,
-        NO_WRAPPING to R.string.invalid_store_not_shared,
-    )
+/** The text of a reason the core gave in [MobileException.Invalid]. */
+fun invalidText(reason: InvalidReason): Int = when (reason) {
+    InvalidReason.NOT_A_URL -> R.string.invalid_server_url
+    InvalidReason.SERVER_NOT_HTTPS -> R.string.invalid_server_https
+    InvalidReason.SERVER_WITH_PATH -> R.string.invalid_server_path
+    InvalidReason.NOT_AN_IDENTIFIER -> R.string.invalid_organization
+    InvalidReason.NOT_A_FINGERPRINT -> R.string.invalid_genesis
+    InvalidReason.OTHER_ORGANIZATION -> R.string.invalid_other_organization
+    InvalidReason.NOT_JOINED -> R.string.invalid_not_joined
+    InvalidReason.NOT_APPROVED -> R.string.invalid_not_approved
+    InvalidReason.NO_SIGN_IN -> R.string.invalid_no_sign_in
+    InvalidReason.MALFORMED_STATE, InvalidReason.UNSUPPORTED_STATE -> R.string.invalid_device_state
+    InvalidReason.ONLY_TOTP -> R.string.invalid_only_totp
+    InvalidReason.INVALID_ONE_TIME_PASSWORD -> R.string.refusal_one_time_password_invalid
+    InvalidReason.STORE_WITHOUT_KEYS -> R.string.invalid_store_no_keys
+    InvalidReason.NOT_SHARED -> R.string.invalid_store_not_shared
+    InvalidReason.EPOCH_KEYS -> R.string.invalid_store_epoch_keys
+    InvalidReason.APP_LINKS, InvalidReason.NOT_A_HOST_NAME -> R.string.invalid_app_links
+    // The core never refuses a request of this app for this reason.
+    InvalidReason.UNSUPPORTED -> R.string.error_unexpected
 }

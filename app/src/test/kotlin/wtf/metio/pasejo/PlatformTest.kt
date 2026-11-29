@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 
 class PlatformTest {
@@ -21,7 +22,7 @@ class PlatformTest {
             unlocked = false
             state = "{\"offline\":[\"copy\"],\"journal\":[\"read\"]}"
             onUnlock = { state = "{\"offline\":[],\"journal\":[]}" }
-            unlockError = MobileException.Invalid(InvalidReasons.NOT_APPROVED)
+            unlockError = MobileException.Invalid(InvalidReason.NOT_APPROVED)
         }
         val env = FakePlatform(device)
         env.periodOpen = false

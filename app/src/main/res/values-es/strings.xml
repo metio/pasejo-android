@@ -293,4 +293,6 @@
     <string name="action_forget_server">Olvidar servidor</string>
     <string name="forget_server_title">¿Olvidar este servidor?</string>
     <string name="forget_server_explanation">La aplicación cierra la sesión en el servidor y olvida su dispositivo. Las claves y los archivos de almacén se conservan, y puedes volver a configurar un servidor con «Añadir almacén».</string>
+    <string name="invalid_store_epoch_keys">A este teléfono le faltan las claves de parte de este almacén. Pide a un administrador que vuelva a compartir el almacén con este dispositivo.</string>
+    <string name="invalid_app_links">El sitio web de la aplicación no confirma esta aplicación, así que no se ofrecen sus contraseñas.</string>
 </resources>
