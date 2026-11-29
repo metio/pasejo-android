@@ -101,13 +101,30 @@ private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit,
  * with the identity and starts the unlock period.
  */
 private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (KeyAgreement, F) -> Unit) =
-    withIdentityAfter(fetch, { identity, read ->
-        open(identity, read)
-        save()
-    }) { result ->
+    withIdentityAfter(fetch, { identity, read -> persisting { open(identity, read) } }) { result ->
         result.onSuccess { opened() }
         done(result)
     }
+
+/**
+ * Runs `work` and saves the device state whatever its outcome. The core
+ * changes the state before some failures, as when an unlock fetches a log
+ * that removed this device and clears its offline copy before it refuses,
+ * so a save only after success would bring the old state back at the next
+ * start. A failing save is reported, behind the failure of `work` if both
+ * fail.
+ */
+fun <T> Platform.persisting(work: () -> T): T {
+    val outcome = runCatching(work)
+    try {
+        save()
+    } catch (error: Exception) {
+        val failure = outcome.exceptionOrNull() ?: throw error
+        failure.addSuppressed(error)
+        throw failure
+    }
+    return outcome.getOrThrow()
+}
 
 /**
  * Runs `fetch` as one request, which reaches git hosts with keys that need

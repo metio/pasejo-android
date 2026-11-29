@@ -111,7 +111,7 @@ class FillModel<Id>(
         if (env.requests.busy) return
         env.background({
             if (!env.unlocked()) throw MobileException.Locked()
-            stores.fill(request, match.store, match.name).also { env.save() }
+            env.persisting { stores.fill(request, match.store, match.name) }
         }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
             result.onSuccess { credential ->
