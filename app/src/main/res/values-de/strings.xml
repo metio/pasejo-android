@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">Dieses Telefon hat noch keine Schlüssel. pasejo erzeugt sie, wenn du eine Speicherdatei hinzufügst oder erstellst oder dich mit einem Server verbindest.</string>
     <string name="this_phone_reading">Die Schlüssel dieses Telefons werden gelesen…</string>
     <string name="recipients_computer">Auf einem Computer</string>
-    <string name="refusal_hotp_not_written">Dieser Code erscheint, sobald der weitergezählte Zähler gespeichert ist. Die Speicherung wartet noch; frage erneut, wenn sie geschrieben ist.</string>
-    <string name="refusal_hotp_not_advanced">Ein anderes Gerät hat diesen Zähler weiter gezählt, daher wird dieser Code nicht angezeigt. Fordere den nächsten Code an.</string>
     <string name="git_unreachable">Der Git-Server ist nicht erreichbar.</string>
     <string name="git_remote_invalid">Das ist keine SSH-Adresse eines Repositorys. Verwende ssh://git@host/owner/repo.git oder git@host:owner/repo.git.</string>
     <string name="git_key_invalid">Ein SSH-Schlüssel dieses Speichers ist nicht verwendbar.</string>

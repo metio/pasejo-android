@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">このスマートフォンにはまだ鍵がありません。ストアファイルを追加または作成するか、サーバーに接続すると pasejo が鍵を作成します。</string>
     <string name="this_phone_reading">このスマートフォンの鍵を読み込んでいます…</string>
     <string name="recipients_computer">コンピューターで</string>
-    <string name="refusal_hotp_not_written">このコードは、進めたカウンターが保存されると表示されます。保存は待機中です。書き込まれたらもう一度要求してください。</string>
-    <string name="refusal_hotp_not_advanced">別のデバイスがこのカウンターをさらに進めたため、このコードは表示されません。次のコードを要求してください。</string>
     <string name="git_unreachable">Git サーバーに接続できません。</string>
     <string name="git_remote_invalid">これはリポジトリの SSH アドレスではありません。ssh://git@host/owner/repo.git または git@host:owner/repo.git を使ってください。</string>
     <string name="git_key_invalid">このストアの SSH キーは使用できません。</string>

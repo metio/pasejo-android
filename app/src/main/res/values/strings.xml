@@ -203,8 +203,6 @@
     <string name="this_phone_no_keys">This phone has no keys yet. pasejo creates them when you add or create a store file or connect to a server.</string>
     <string name="this_phone_reading">Reading this phone\'s keys…</string>
     <string name="recipients_computer">On a computer</string>
-    <string name="refusal_hotp_not_written">This code shows once its advanced counter is saved. The save is waiting; ask again once it is written.</string>
-    <string name="refusal_hotp_not_advanced">Another device advanced this counter further, so this code is not shown. Ask for the next code.</string>
     <string name="git_unreachable">The git host cannot be reached.</string>
     <string name="git_remote_invalid">This is not an SSH repository address. Use ssh://git@host/owner/repo.git or git@host:owner/repo.git.</string>
     <string name="git_key_invalid">An SSH key of this store is not usable.</string>

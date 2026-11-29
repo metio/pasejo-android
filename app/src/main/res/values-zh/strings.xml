@@ -201,8 +201,6 @@
     <string name="this_phone_no_keys">这部手机还没有密钥。添加或新建存储库文件或连接到服务器时，pasejo 会创建密钥。</string>
     <string name="this_phone_reading">正在读取这部手机的密钥…</string>
     <string name="recipients_computer">在电脑上</string>
-    <string name="refusal_hotp_not_written">计数器前进后的值保存后才会显示此验证码。保存正在等待；写入后请再次请求。</string>
-    <string name="refusal_hotp_not_advanced">另一台设备已将此计数器推进得更远，因此不显示此验证码。请请求下一个验证码。</string>
     <string name="git_unreachable">无法连接到 Git 服务器。</string>
     <string name="git_remote_invalid">这不是仓库的 SSH 地址。请使用 ssh://git@host/owner/repo.git 或 git@host:owner/repo.git。</string>
     <string name="git_key_invalid">此存储库的某个 SSH 密钥不可用。</string>
