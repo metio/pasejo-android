@@ -233,4 +233,53 @@ class RepositorySetupTest {
         assertEquals(Route.Welcome, model.ui.route)
         assertEquals(1, env.seeds.seeds.size)
     }
+
+    /**
+     * A lock while the repository's store opens fails the request after the
+     * store got listed: the set-up is done, and Start over leaves the
+     * store's deploy key.
+     */
+    @Test
+    fun aSetUpWhoseStoreGotListedBeforeALockKeepsTheStoresDeployKey() {
+        val device = FakeDevice().apply { unlocked = false }
+        val env = FakeEnvironment(device)
+        env.git.hosts[url] = FakeGitHost("mail=pw")
+        env.periodOpen = false
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        env.finishAll()
+        model.addRepository()
+        model.submitRepository("Team", url, "main", "team.age")
+        env.finishAll()
+        val id = env.pendingRepositories.load()!!.id
+        env.git.hosts.getValue(url).authorize(env.seeds.seed(id))
+        model.connectRepository()
+        env.finishAll()
+        // The screen turns off while the stores open.
+        device.onUnlock = { env.locks++ }
+        model.confirmHostKey()
+        env.finishAll()
+        assertTrue("the store is listed", env.vault.files.listed().any { it.id == id })
+        assertNull(env.pendingRepositories.load())
+        model.cancelRepository()
+        env.finishAll()
+        assertTrue("a listed store lost its deploy key", id in env.seeds.seeds)
+    }
+
+    /** A set-up kept beside the store it listed, as when the app ended in between, gives up without the store's deploy key. */
+    @Test
+    fun startingOverASetUpWhoseStoreIsListedKeepsTheStoresDeployKey() {
+        val env = FakeEnvironment(null)
+        val (file, _) = env.repositoryStore("mail=pw")
+        env.pendingRepositories.save(PendingRepository(file.id, "Team", url, "main", "team.age", "ssh-ed25519 AAAAdeploy", HOST_KEY, 500L))
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        model.addRepository()
+        model.cancelRepository()
+        env.finishAll()
+        assertNull(env.pendingRepositories.load())
+        assertTrue(file.id in env.seeds.seeds)
+    }
 }
