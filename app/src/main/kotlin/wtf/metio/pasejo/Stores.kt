@@ -613,6 +613,20 @@ class FileSource(
         if (list.all().none { it.git == null && it.uri == uri }) documents.release(uri)
     }
 
+    /**
+     * Gives up the set-up of store `id`, a store in a repository that was
+     * never listed: its local repository, fetched before the store failed
+     * to open, and its deploy key are deleted. A listed store keeps both.
+     * A directory that cannot be deleted stays, as with [forget], so giving
+     * up never keeps the set-up or the deploy key.
+     */
+    fun abandonRepository(id: String) {
+        if (list.all().any { it.id == id }) return
+        runCatching { git?.remove(id) }
+        synchronized(fetchedRepositories) { fetchedRepositories -= id }
+        deployKeys?.delete(id)
+    }
+
     override fun unwritable(store: String) = core.unwritable(store)
     override fun edited(store: String) = core.edited(store)
 
@@ -850,6 +864,16 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun forget() {
         files.forget()
         deviceError = null
+    }
+
+    /**
+     * Forgets what [forget] forgets and the repository set-up `pending`
+     * keeps, with the local repository and the deploy key of its store.
+     */
+    fun forget(pending: PendingRepositories) {
+        pending.load()?.let { files.abandonRepository(it.id) }
+        forget()
+        pending.clear()
     }
 }
 

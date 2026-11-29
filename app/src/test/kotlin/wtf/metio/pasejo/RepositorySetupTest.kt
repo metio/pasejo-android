@@ -282,4 +282,37 @@ class RepositorySetupTest {
         assertNull(env.pendingRepositories.load())
         assertTrue(file.id in env.seeds.seeds)
     }
+
+    /** A set-up whose repository was cloned, but whose store is not encrypted to this phone and did not open. */
+    private fun storeNotOpened(): Pair<MainModel, FakeEnvironment> {
+        val (model, env) = hostKeyShown()
+        env.authorize()
+        env.core.refused += "mail=pw"
+        model.confirmHostKey()
+        env.finishAll()
+        val id = env.pendingRepositories.load()!!.id
+        assertTrue("the store did not open", env.vault.files.listed().isEmpty())
+        assertTrue("the repository was cloned", env.git.kept(id))
+        return model to env
+    }
+
+    @Test
+    fun startingOverASetUpWhoseStoreDidNotOpenRemovesItsLocalRepository() {
+        val (model, env) = storeNotOpened()
+        val id = env.pendingRepositories.load()!!.id
+        model.cancelRepository()
+        env.finishAll()
+        assertTrue("the deploy key is gone", id !in env.seeds.seeds)
+        assertTrue("the local clone of the given-up set-up is gone", !env.git.kept(id))
+    }
+
+    @Test
+    fun resetRemovesTheLocalRepositoryOfAPendingSetUp() {
+        val (model, env) = storeNotOpened()
+        val id = env.pendingRepositories.load()!!.id
+        model.reset()
+        env.finishAll()
+        assertNull(env.pendingRepositories.load())
+        assertTrue("the local clone of the pending set-up is gone", !env.git.kept(id))
+    }
 }

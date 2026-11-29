@@ -233,14 +233,13 @@ class PasejoApp : Application() {
     fun ageRecipient(): String = wtf.metio.pasejo.core.recipient(keys.agreementPublicKey())
 
     /**
-     * Forgets the server device, the store files and the repositories'
-     * local copies and deletes the keys, the deploy keys included; the
+     * Forgets the server device, the store files, the repository set-up
+     * and the repositories' local copies and deletes the keys, the deploy keys included; the
      * documents and the repositories on their hosts stay.
      */
     fun reset() {
         forgetServer()
-        vault.forget()
-        pendingRepositories.clear()
+        vault.forget(pendingRepositories)
         deployKeys.destroy()
         keys.destroy()
         SyncWork.schedule(this, repositories = false)

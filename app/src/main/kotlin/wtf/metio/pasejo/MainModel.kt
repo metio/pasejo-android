@@ -825,18 +825,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Gives up the set-up and deletes its deploy key, which the repository
-     * then no longer needs, unless its store got listed, as when a lock
-     * while the store opened is what failed the set-up; that store keeps
-     * the key.
+     * Gives up the set-up with its deploy key, which the repository then
+     * no longer needs, and its local repository, unless its store got
+     * listed, as when a lock while the store opened is what failed the
+     * set-up; that store keeps both.
      */
     fun cancelRepository() {
         if (working) return
         val files = env.vault.files
         work({
-            env.pendingRepositories.load()?.let { pending ->
-                if (files.listed().none { it.id == pending.id }) env.deployKeys.delete(pending.id)
-            }
+            env.pendingRepositories.load()?.let { files.abandonRepository(it.id) }
             env.pendingRepositories.clear()
         }) {
             closeRepositorySetUp()

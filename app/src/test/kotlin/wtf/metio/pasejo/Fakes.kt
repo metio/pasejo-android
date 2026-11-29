@@ -707,8 +707,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override fun reset() {
         keysDeleted = true
         device = null
-        vault.forget()
-        pendingRepositories.clear()
+        vault.forget(pendingRepositories)
     }
     var keysEnsured = 0
     var keysError: Throwable? = null
