@@ -612,4 +612,23 @@ class MainModelTest {
         assertEquals(false, device.pending)
         assertTrue("the locked screen, got ${model.ui.route}", model.ui.route is Route.Locked)
     }
+
+    @Test
+    fun choosingAListedDocumentAgainDoesNotListItTwice() {
+        val env = FakeEnvironment(null)
+        val model = MainModel(env)
+        env.redraw = model::render
+        env.documents["content://personal"] = "bank=s3cret"
+        model.render()
+        model.addFile()
+        env.finishAll()
+        model.fileChosen("content://personal", "Personal")
+        env.finishAll()
+        model.addFile()
+        env.finishAll()
+        model.fileChosen("content://personal", "Personal")
+        env.finishAll()
+        val listed = env.vault.files.listed()
+        assertEquals("one document, one store: ${listed.map { it.id to it.uri }}", 1, listed.size)
+    }
 }

@@ -193,4 +193,16 @@ class StoresTest {
         assertThrows(NothingOpenedException::class.java) { vault(FakeDevice().apply { organization = null; unlocked = false }).open(unusedIdentity) }
         assertThrows(MobileException.NotSignedIn::class.java) { vault(FakeDevice().apply { signedIn = false; unlocked = false }).open(unusedIdentity) }
     }
+
+    @Test
+    fun removingOneOfTwoEntriesOfADocumentKeepsTheOthersAccess() {
+        list.add(personal)
+        list.add(personal.copy(id = "file-2"))
+        documents[personal.uri] = "bank=s3cret"
+        files.remove("file-1")
+        assertEquals(listOf("file-2"), files.listed().map { it.id })
+        assertEquals("the access the other entry reads with stays", emptyList<String>(), docs.released)
+        files.remove("file-2")
+        assertEquals(listOf(personal.uri), docs.released)
+    }
 }

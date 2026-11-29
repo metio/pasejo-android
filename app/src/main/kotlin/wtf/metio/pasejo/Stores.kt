@@ -601,7 +601,12 @@ class FileSource(
         synchronized(failures) { failures.remove(store) }
         synchronized(fetchedRepositories) { fetchedRepositories -= store }
         list.remove(store)
-        if (repository) repositoriesChanged() else documents.release(file.uri)
+        // The system keeps one grant per document, so it is released only
+        // once no other listed file reads that document.
+        when {
+            repository -> repositoriesChanged()
+            list.all().none { it.git == null && it.uri == file.uri } -> documents.release(file.uri)
+        }
     }
 
     override fun unwritable(store: String) = core.unwritable(store)
