@@ -100,7 +100,6 @@
 
     <string name="welcome_title">Willkommen bei pasejo</string>
     <string name="welcome_explanation">Verbinde dich mit dem pasejo-Server deiner Organisation oder öffne eine Speicherdatei, die die pasejo-Kommandozeile auf deinem Computer führt.</string>
-    <string name="action_connect">Mit einem Server verbinden</string>
     <string name="action_open_file">Speicherdatei öffnen</string>
     <string name="add_file_title">Speicherdatei hinzufügen</string>
     <string name="add_file_explanation">Führe den Befehl unten auf deinem Computer aus. Er fügt dieses Telefon als Empfänger hinzu und verschlüsselt den Speicher neu. Mache die Speicherdatei dann auf diesem Telefon erreichbar, etwa über eine Sync-App oder einen Cloud-Ordner, und wähle sie aus.</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">Entsperre, um deine Speicherdateien zu öffnen.</string>
     <string name="stores_file">Speicherdatei</string>
     <string name="stores_device_problem">Die Speicher des Servers wurden nicht geöffnet: %1$s</string>
-    <string name="action_add_file">Speicherdatei hinzufügen</string>
     <string name="error_not_a_recipient">Die Speicherdatei ist nicht für dieses Telefon verschlüsselt.</string>
     <string name="reset_message_files">Die Geräteschlüssel auf diesem Telefon werden gelöscht, und pasejo vergisst die hinzugefügten Speicherdateien. Die Dateien selbst bleiben, wo sie sind.</string>
     <string name="reset_message_files_kept">pasejo vergisst auch die hinzugefügten Speicherdateien; die Dateien selbst bleiben, wo sie sind.</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">Der Speicher konnte nicht verschlüsselt werden.</string>
     <string name="refusal_hotp_not_written">Dieser Code erscheint, sobald der weitergezählte Zähler gespeichert ist. Die Speicherung wartet noch; frage erneut, wenn sie geschrieben ist.</string>
     <string name="refusal_hotp_not_advanced">Ein anderes Gerät hat diesen Zähler weiter gezählt, daher wird dieser Code nicht angezeigt. Fordere den nächsten Code an.</string>
-    <string name="stores_add_heading">Speicher hinzufügen</string>
     <string name="action_generate">Erzeugen</string>
     <string name="generate_title">Passwort erzeugen</string>
     <string name="generate_explanation">Das Erzeugen ersetzt die erste Zeile, das Passwort, und behält alle anderen Zeilen.</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">Das Repository hat einen Fehler gemeldet, zum Beispiel weil es auf dem Server nicht existiert.</string>
     <string name="git_merge_failed">Der Speicher konnte nicht zusammengeführt werden.</string>
     <string name="repository_title">Speicher aus einem Git-Repository</string>
-    <string name="action_add_repository">Aus einem Git-Repository</string>
     <string name="repository_explanation">pasejo legt die Speicherdatei in einem Git-Repository ab und synchronisiert sie über SSH, mit einem Schlüssel, den nur dieses Repository annimmt.</string>
     <string name="repository_url">Repository (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git oder git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">Dieser Speicher hat noch keine Schlüssel.</string>
     <string name="invalid_store_not_shared">Die Schlüssel dieses Speichers wurden noch nicht mit diesem Gerät geteilt.</string>
     <string name="error_nothing_opened">Es gibt noch keinen Speicher zum Öffnen. Füge eine Speicherdatei hinzu oder schließe die Einrichtung des Servers ab.</string>
+    <string name="action_add_store">Speicher hinzufügen</string>
+    <string name="add_store_title">Wo liegt der Speicher?</string>
+    <string name="add_store_server">Auf dem Server deiner Organisation</string>
+    <string name="add_store_server_detail">Einmal anmelden, Speicher werden automatisch synchronisiert</string>
+    <string name="add_store_repository">In einem Git-Repository</string>
+    <string name="add_store_repository_detail">Synchronisiert über SSH mit einem Deploy-Schlüssel</string>
+    <string name="add_store_file">In einer Datei</string>
+    <string name="add_store_file_detail">Auf diesem Telefon oder in einem Cloud-Speicher</string>
+    <string name="action_open_existing">Vorhandene öffnen</string>
+    <string name="action_new_file">Neu</string>
 </resources>

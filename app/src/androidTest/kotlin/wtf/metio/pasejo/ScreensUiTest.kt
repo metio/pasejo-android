@@ -5,6 +5,9 @@ package wtf.metio.pasejo
 
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.isHeading
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,14 +105,82 @@ class ScreensUiTest {
     }
 
     @Test
-    fun theWelcomeOffersBothWaysIn() {
-        var connect = false
-        var file = false
-        compose.setContent { PasejoTheme { WelcomeScreen(onConnect = { connect = true }, onOpenFile = { file = true }) } }
-        compose.onNodeWithText(text(R.string.action_connect)).performClick()
-        compose.onNodeWithText(text(R.string.action_open_file)).performClick()
-        assertEquals(true, connect)
-        assertEquals(true, file)
+    fun theWelcomeSheetReachesEveryWayToAddAStore() {
+        val chosen = mutableListOf<String>()
+        compose.setContent {
+            PasejoTheme {
+                WelcomeScreen(
+                    onConnect = { chosen += "connect" },
+                    onOpenFile = { chosen += "open" },
+                    onCreateFile = { chosen += "create" },
+                    onAddRepository = { chosen += "repository" },
+                )
+            }
+        }
+        chooseEachPlace()
+        assertEquals(listOf("connect", "repository", "open", "create"), chosen)
+    }
+
+    @Test
+    fun theStoresSheetReachesEveryWayToAddAStore() {
+        val chosen = mutableListOf<String>()
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow("Personal", null, file = true)), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    canConnect = true,
+                    onConnect = { chosen += "connect" },
+                    onAddFile = { chosen += "open" },
+                    onCreateFile = { chosen += "create" },
+                    onAddRepository = { chosen += "repository" },
+                )
+            }
+        }
+        chooseEachPlace()
+        assertEquals(listOf("connect", "repository", "open", "create"), chosen)
+    }
+
+    /** Opens the add-store sheet once per place and picks it; each choice closes the sheet. */
+    private fun chooseEachPlace() {
+        for (place in listOf("add-store-server", "add-store-repository", "add-store-open-file", "add-store-create-file")) {
+            compose.onNodeWithText(text(R.string.action_add_store)).performClick()
+            compose.onNode(isHeading() and hasText(text(R.string.add_store_title))).assertIsDisplayed()
+            compose.onNodeWithTag(place).performClick()
+            compose.onNodeWithText(text(R.string.add_store_title)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun theAddStoreSheetNamesEachPlaceAndItsFileActions() {
+        compose.setContent {
+            PasejoTheme { AddStoreSheet(canConnect = true, onConnect = {}, onAddRepository = {}, onOpenFile = {}, onCreateFile = {}, onDismiss = {}) }
+        }
+        compose.onNodeWithTag("add-store-server").assertTextContains(text(R.string.add_store_server))
+            .assertTextContains(text(R.string.add_store_server_detail))
+        compose.onNodeWithTag("add-store-repository").assertTextContains(text(R.string.add_store_repository))
+        compose.onNode(isHeading() and hasText(text(R.string.add_store_file))).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_open_file)).assertTextContains(text(R.string.action_open_existing))
+        compose.onNodeWithContentDescription(text(R.string.action_create_file)).assertTextContains(text(R.string.action_new_file))
+    }
+
+    @Test
+    fun theStoresSheetHidesTheServerWithoutAWayToConnect() {
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    emptyList(), offline = false, offerAutofill = false,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    canConnect = false,
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.action_add_store)).performClick()
+        compose.onNodeWithTag("add-store-repository").assertIsDisplayed()
+        compose.onNodeWithTag("add-store-server").assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.add_store_server)).assertDoesNotExist()
     }
 
     @Test
@@ -150,21 +221,21 @@ class ScreensUiTest {
     }
 
     @Test
-    fun theButtonsToAddAStoreSitUnderTheirOwnHeading() {
+    fun theAddStoreButtonLeavesTheLastCardReachable() {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(StoreRow("Personal", null, file = true)), offline = false, offerAutofill = false,
+                    List(12) { StoreRow("Store $it", null, file = true) }, offline = false, offerAutofill = true,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
                 )
             }
         }
-        compose.onNode(isHeading() and hasText(text(R.string.stores_add_heading))).assertIsDisplayed()
-        val heading = compose.onNodeWithText(text(R.string.stores_add_heading)).fetchSemanticsNode().boundsInRoot
-        val store = compose.onNodeWithText("Personal").fetchSemanticsNode().boundsInRoot
-        val add = compose.onNodeWithText(text(R.string.action_add_file)).fetchSemanticsNode().boundsInRoot
-        assertTrue(store.bottom <= heading.top && heading.bottom <= add.top)
+        repeat(4) { compose.onNode(hasScrollAction()).performTouchInput { swipeUp() } }
+        val autofill = compose.onNodeWithText(text(R.string.action_autofill))
+        autofill.assertIsDisplayed()
+        val button = compose.onNodeWithTag("add-store").fetchSemanticsNode().boundsInRoot
+        assertTrue(autofill.fetchSemanticsNode().boundsInRoot.bottom <= button.top)
     }
 
     @Test
@@ -455,32 +526,6 @@ class ScreensUiTest {
         compose.onNodeWithText(text(R.string.delete_file_message)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_delete)).performClick()
         assertEquals(listOf(false, true), removed)
-    }
-
-    @Test
-    fun theWelcomeScreenOffersCreatingAStoreFile() {
-        var creating = false
-        compose.setContent { PasejoTheme { WelcomeScreen(onConnect = {}, onOpenFile = {}, onCreateFile = { creating = true }) } }
-        compose.onNodeWithText(text(R.string.action_create_file)).performScrollTo().performClick()
-        assertEquals(true, creating)
-    }
-
-    @Test
-    fun theStoresScreenOffersCreatingAStoreFile() {
-        var creating = false
-        compose.setContent {
-            PasejoTheme {
-                StoresScreen(
-                    emptyList(), offline = false, offerAutofill = false,
-                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
-                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
-                    onCreateFile = { creating = true },
-                )
-            }
-        }
-        compose.onNodeWithText(text(R.string.action_add_file)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.action_create_file)).performScrollTo().performClick()
-        assertEquals(true, creating)
     }
 
     @Test

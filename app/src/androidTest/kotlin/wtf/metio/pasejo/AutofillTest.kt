@@ -120,13 +120,17 @@ class AutofillTest {
             Intent(instrumentation.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         val pasejo = instrumentation.targetContext.packageName
-        val connect = instrumentation.targetContext.getString(R.string.action_connect)
-        val welcome = ui.wait(Until.findObject(By.pkg(pasejo).text(connect)), TIMEOUT)
+        val add = instrumentation.targetContext.getString(R.string.action_add_store)
+        val welcome = ui.wait(Until.findObject(By.pkg(pasejo).text(add)), TIMEOUT)
         assertNotNull("no welcome screen", welcome)
         welcome.click()
-        val server = ui.wait(Until.findObject(By.pkg(pasejo).clazz("android.widget.EditText")), TIMEOUT)
-        assertNotNull(server)
+        val connect = instrumentation.targetContext.getString(R.string.add_store_server)
+        val server = ui.wait(Until.findObject(By.pkg(pasejo).text(connect)), TIMEOUT)
+        assertNotNull("no add-store sheet", server)
         server.click()
+        val field = ui.wait(Until.findObject(By.pkg(pasejo).clazz("android.widget.EditText")), TIMEOUT)
+        assertNotNull(field)
+        field.click()
         assertNull(ui.wait(Until.findObject(By.text(entry)), ABSENCE))
     }
 

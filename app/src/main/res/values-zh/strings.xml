@@ -100,7 +100,6 @@
 
     <string name="welcome_title">欢迎使用 pasejo</string>
     <string name="welcome_explanation">连接到你所在组织的 pasejo 服务器，或打开 pasejo 命令行在你电脑上保存的存储库文件。</string>
-    <string name="action_connect">连接到服务器</string>
     <string name="action_open_file">打开存储库文件</string>
     <string name="add_file_title">添加存储库文件</string>
     <string name="add_file_explanation">在你的电脑上运行下面的命令。它会把这部手机添加为接收者，并重新加密存储库。然后让这部手机能够访问该存储库文件，例如通过同步应用或云文件夹，再选择它。</string>
@@ -114,7 +113,6 @@
     <string name="files_locked_explanation">解锁以打开你的存储库文件。</string>
     <string name="stores_file">存储库文件</string>
     <string name="stores_device_problem">服务器的存储库未能打开：%1$s</string>
-    <string name="action_add_file">添加存储库文件</string>
     <string name="error_not_a_recipient">此存储库文件未为这部手机加密。</string>
     <string name="reset_message_files">这部手机上的设备密钥将被删除，pasejo 会忘记你添加的存储库文件。文件本身保留在原处。</string>
     <string name="reset_message_files_kept">pasejo 也会忘记你添加的存储库文件；文件本身保留在原处。</string>
@@ -182,7 +180,6 @@
     <string name="refusal_encryption_failed">无法加密存储库。</string>
     <string name="refusal_hotp_not_written">计数器前进后的值保存后才会显示此验证码。保存正在等待；写入后请再次请求。</string>
     <string name="refusal_hotp_not_advanced">另一台设备已将此计数器推进得更远，因此不显示此验证码。请请求下一个验证码。</string>
-    <string name="stores_add_heading">添加存储库</string>
     <string name="action_generate">生成</string>
     <string name="generate_title">生成密码</string>
     <string name="generate_explanation">生成会替换第一行（即密码），其余各行保持不变。</string>
@@ -214,7 +211,6 @@
     <string name="git_repository_failed">仓库出错，例如它在服务器上不存在。</string>
     <string name="git_merge_failed">无法合并存储库。</string>
     <string name="repository_title">来自 Git 仓库的存储库</string>
-    <string name="action_add_repository">来自 Git 仓库</string>
     <string name="repository_explanation">pasejo 将存储库文件放在 Git 仓库中，并通过 SSH 同步，所用密钥只被这个仓库接受。</string>
     <string name="repository_url">仓库 (SSH)</string>
     <string name="repository_url_hint">ssh://git@host/owner/repo.git 或 git@host:owner/repo.git</string>
@@ -283,4 +279,14 @@
     <string name="invalid_store_no_keys">此存储库还没有密钥。</string>
     <string name="invalid_store_not_shared">此存储库的密钥尚未与此设备共享。</string>
     <string name="error_nothing_opened">还没有可打开的存储库。请添加存储库文件，或完成服务器设置。</string>
+    <string name="action_add_store">添加存储库</string>
+    <string name="add_store_title">存储库在哪里？</string>
+    <string name="add_store_server">在你所在组织的服务器上</string>
+    <string name="add_store_server_detail">登录一次，存储库会自动同步</string>
+    <string name="add_store_repository">在 Git 仓库中</string>
+    <string name="add_store_repository_detail">通过 SSH 使用部署密钥同步</string>
+    <string name="add_store_file">在文件中</string>
+    <string name="add_store_file_detail">在这部手机或云端硬盘上</string>
+    <string name="action_open_existing">打开现有文件</string>
+    <string name="action_new_file">新建</string>
 </resources>
