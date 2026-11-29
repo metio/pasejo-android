@@ -1296,7 +1296,21 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    fun retryRestore() = work({ env.restore() }) { render() }
+    fun retryRestore() = work({ env.restore() }) {
+        deviceArrived()
+        render()
+    }
+
+    /**
+     * Locks the store files open while a server device came into the app,
+     * by a set-up, a sign-in, a restore or a join, so the next unlock
+     * opens them and the device's stores with one authentication; the
+     * running period would otherwise list the files alone and offer no
+     * unlock for the server's stores.
+     */
+    private fun deviceArrived() {
+        if (env.device != null && env.unlocked()) env.lock()
+    }
 
     /**
      * Draws the screen as it comes to the front. A restore that failed is
@@ -1323,10 +1337,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onFailure(::failed)
             result.onSuccess {
                 connecting = false
-                // Open store files lock, so the next unlock opens them and
-                // the new device's stores with one authentication, and the
-                // locked screen shows the device for approval.
-                env.lock()
+                deviceArrived()
                 render()
             }
         }
@@ -1358,10 +1369,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 if (error is MobileException.Invalid && error.reason == InvalidReasons.NO_SIGN_IN) render() else failed(error)
             }
             result.onSuccess {
-                // Store files open while the session was over lock, so the
-                // next unlock opens them and the server's stores with one
-                // authentication.
-                if (env.unlocked()) env.lock()
+                deviceArrived()
                 render()
             }
         }
