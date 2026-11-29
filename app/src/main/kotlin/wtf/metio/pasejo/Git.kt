@@ -70,12 +70,18 @@ interface DeployKeys {
     /** Creates a random 32-byte seed for `store`, keeps it and returns it. */
     fun create(store: String): ByteArray
 
-    /** The seed of `store`; the caller overwrites it once used. */
+    /**
+     * The seed of `store`; the caller overwrites it once used. Fails with
+     * [DeployKeyMissingException] when the seed or the key sealing it is gone.
+     */
     fun seed(store: String): ByteArray
 
     /** Deletes the seed of `store`; a store without one needs nothing. */
     fun delete(store: String)
 }
+
+/** A store's deploy key is gone from this phone, so the store neither opens nor syncs until it is added again. */
+class DeployKeyMissingException : Exception()
 
 /** The comment of a store's deploy key, naming the phone and the store as the git host lists it. */
 fun deployKeyComment(deviceName: String, label: String) = "pasejo $deviceName / $label"

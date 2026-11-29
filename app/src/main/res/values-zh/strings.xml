@@ -265,4 +265,6 @@
     <string name="key_qr_description">公钥的二维码</string>
     <string name="sync_moved_on">同步期间另一台设备更改了存储库。你的更改保留在这部手机上；请再次同步以合并。</string>
     <string name="error_not_fetched">此存储库是在打开存储库期间添加的。锁定后再解锁即可打开。</string>
+    <string name="error_deploy_key_missing">此存储库的部署密钥已不在这部手机上。请移除该存储库后重新添加。</string>
+    <string name="error_unexpected">发生了意外错误。请重试。</string>
 </resources>

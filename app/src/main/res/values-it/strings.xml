@@ -265,4 +265,6 @@
     <string name="key_qr_description">Codice QR della chiave pubblica</string>
     <string name="sync_moved_on">Un altro dispositivo ha modificato l’archivio durante la sincronizzazione. Le tue modifiche restano su questo telefono; sincronizza di nuovo per unirle.</string>
     <string name="error_not_fetched">Questo archivio è stato aggiunto mentre gli archivi si aprivano. Blocca e sblocca per aprirlo.</string>
+    <string name="error_deploy_key_missing">La chiave di deploy di questo archivio non è più su questo telefono. Rimuovi l’archivio e aggiungilo di nuovo.</string>
+    <string name="error_unexpected">Si è verificato un errore imprevisto. Riprova.</string>
 </resources>

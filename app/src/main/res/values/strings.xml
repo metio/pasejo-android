@@ -267,4 +267,6 @@
     <string name="key_qr_description">QR code of the public key</string>
     <string name="sync_moved_on">Another device changed the store while it synced. Your changes stay on this phone; sync again to merge them.</string>
     <string name="error_not_fetched">This store was added while the stores were opening. Lock and unlock to open it.</string>
+    <string name="error_deploy_key_missing">The deploy key of this store is gone from this phone. Remove the store and add it again.</string>
+    <string name="error_unexpected">Something unexpected went wrong. Try again.</string>
 </resources>

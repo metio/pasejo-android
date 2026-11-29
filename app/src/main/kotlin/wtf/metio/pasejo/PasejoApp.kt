@@ -33,7 +33,7 @@ class PasejoApp : Application() {
         private set
     lateinit var vault: Vault
         private set
-    lateinit var deployKeys: KeyStoreDeployKeys
+    lateinit var deployKeys: SealedDeployKeys
         private set
     lateinit var pendingRepositories: PendingRepositories
         private set
@@ -78,7 +78,7 @@ class PasejoApp : Application() {
         super.onCreate()
         keys = DeviceKeys(File(noBackupFilesDir, "keys"), DeviceKeys.APP_ALIAS_PREFIX)
         states = StateStore(File(noBackupFilesDir, "device.state"))
-        deployKeys = KeyStoreDeployKeys(File(noBackupFilesDir, "deploy-keys"), DeviceKeys.APP_ALIAS_PREFIX)
+        deployKeys = SealedDeployKeys(File(noBackupFilesDir, "deploy-keys"), KeyStoreSealer.deployKeys(DeviceKeys.APP_ALIAS_PREFIX))
         pendingRepositories = JsonPendingRepositories(File(noBackupFilesDir, "repository-setup.json"))
         val repositories = File(noBackupFilesDir, "repositories").apply { mkdirs() }
         val list = JsonStoreFileList(File(noBackupFilesDir, "files.json"))
