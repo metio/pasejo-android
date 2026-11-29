@@ -1321,6 +1321,11 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
+    /**
+     * Finishes the sign-in that `redirect` answers. A redirect while no
+     * sign-in is in progress, such as one the browser delivers again or
+     * another app sends, leaves the screen as it was.
+     */
     fun finishSignIn(redirect: String) {
         val device = env.device ?: return
         busy(R.string.sign_in_finishing)
@@ -1328,7 +1333,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             device.finishSignIn(redirect)
             env.save()
         }) { result ->
-            result.onFailure(::failed)
+            result.onFailure { error ->
+                if (error is MobileException.Invalid && error.reason == InvalidReasons.NO_SIGN_IN) render() else failed(error)
+            }
             result.onSuccess {
                 // Store files open while the session was over lock, so the
                 // next unlock opens them and the server's stores with one
