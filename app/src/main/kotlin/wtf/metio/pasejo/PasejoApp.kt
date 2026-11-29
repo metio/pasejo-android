@@ -68,7 +68,7 @@ class PasejoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        keys = DeviceKeys(File(noBackupFilesDir, "keys"))
+        keys = DeviceKeys(File(noBackupFilesDir, "keys"), DeviceKeys.APP_ALIAS_PREFIX)
         states = StateStore(File(noBackupFilesDir, "device.state"))
         registerReceiver(
             object : BroadcastReceiver() {

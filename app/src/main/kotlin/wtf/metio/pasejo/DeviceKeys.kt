@@ -56,10 +56,17 @@ class NoScreenLockException : GeneralSecurityException("the phone has no secure 
  */
 class DeviceKeys(
     private val dir: File,
+    /** Prefix of every key store alias; keys under different prefixes never touch each other. */
+    aliasPrefix: String,
     private val requireAuthentication: Boolean = true,
     private val requireHardware: Boolean = true,
 ) {
     private val store: KeyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+    val signingAlias = "$aliasPrefix.signing"
+    val agreementAlias = "$aliasPrefix.agreement"
+    val sealSigningAlias = "$aliasPrefix.seal.signing"
+    val sealAgreementAlias = "$aliasPrefix.seal.agreement"
+    private val allAliases = listOf(signingAlias, agreementAlias, sealSigningAlias, sealAgreementAlias)
     private val tierFile = File(dir, "tier")
     private val agreementPublicFile = File(dir, "agreement.pub")
     private val sealedSigningFile = File(dir, "signing.sealed")
@@ -87,7 +94,7 @@ class DeviceKeys(
 
     /** Deletes every key and sealed blob. */
     fun destroy() {
-        for (alias in ALL_ALIASES) {
+        for (alias in allAliases) {
             if (store.containsAlias(alias)) store.deleteEntry(alias)
         }
         listOf(tierFile, agreementPublicFile, sealedSigningFile, sealedAgreementFile).forEach(File::delete)
@@ -95,9 +102,9 @@ class DeviceKeys(
 
     /** The signing key, usable without authentication. */
     fun signer(): DeviceSigner = when (tier) {
-        Tier.HARDWARE -> KeyStoreSigner(privateKey(SIGNING), Spki.raw(store.getCertificate(SIGNING).publicKey.encoded))
+        Tier.HARDWARE -> KeyStoreSigner(privateKey(signingAlias), Spki.raw(store.getCertificate(signingAlias).publicKey.encoded))
         Tier.SEALED -> {
-            val seed = unsealGcm(secretKey(SEAL_SIGNING), sealedSigningFile.readBytes())
+            val seed = unsealGcm(secretKey(sealSigningAlias), sealedSigningFile.readBytes())
             try {
                 softwareSigner(seed)
             } finally {
@@ -109,7 +116,7 @@ class DeviceKeys(
 
     /** The raw X25519 public key of the age identity. */
     fun agreementPublicKey(): ByteArray = when (tier) {
-        Tier.HARDWARE -> Spki.raw(store.getCertificate(AGREEMENT).publicKey.encoded)
+        Tier.HARDWARE -> Spki.raw(store.getCertificate(agreementAlias).publicKey.encoded)
         Tier.SEALED -> agreementPublicFile.readBytes()
         null -> throw IllegalStateException("no device keys")
     }
@@ -121,14 +128,14 @@ class DeviceKeys(
      */
     fun unsealCipher(): Cipher? = when (tier) {
         Tier.SEALED -> Cipher.getInstance(RSA_OAEP).apply {
-            init(Cipher.DECRYPT_MODE, privateKey(SEAL_AGREEMENT), OAEP)
+            init(Cipher.DECRYPT_MODE, privateKey(sealAgreementAlias), OAEP)
         }
         else -> null
     }
 
     /** The age identity, after the person authenticated (with `cipher` in the sealed tier). */
     fun agreement(cipher: Cipher?): KeyAgreement = when (tier) {
-        Tier.HARDWARE -> KeyStoreAgreement(privateKey(AGREEMENT), agreementPublicKey())
+        Tier.HARDWARE -> KeyStoreAgreement(privateKey(agreementAlias), agreementPublicKey())
         Tier.SEALED -> {
             val unsealer = requireNotNull(cipher) { "the sealed tier needs the authenticated cipher" }
             val secret = unsealer.doFinal(sealedAgreementFile.readBytes())
@@ -148,21 +155,21 @@ class DeviceKeys(
     }
 
     private fun aliases(tier: Tier) = when (tier) {
-        Tier.HARDWARE -> listOf(SIGNING, AGREEMENT)
-        Tier.SEALED -> listOf(SEAL_SIGNING, SEAL_AGREEMENT)
+        Tier.HARDWARE -> listOf(signingAlias, agreementAlias)
+        Tier.SEALED -> listOf(sealSigningAlias, sealAgreementAlias)
     }
 
     private fun createHardware() {
         generatePair(
             "EC",
-            KeyGenParameterSpec.Builder(SIGNING, KeyProperties.PURPOSE_SIGN)
+            KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
                 .setDigests(KeyProperties.DIGEST_NONE)
                 .unlockedDeviceRequired(),
         )
         generatePair(
             "XDH",
-            KeyGenParameterSpec.Builder(AGREEMENT, KeyProperties.PURPOSE_AGREE_KEY)
+            KeyGenParameterSpec.Builder(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
                 .setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
                 .authenticated(AUTHENTICATION_WINDOW_SECONDS),
         )
@@ -170,7 +177,7 @@ class DeviceKeys(
 
     private fun createSealed() {
         val sealing = generateSecretKey(
-            KeyGenParameterSpec.Builder(SEAL_SIGNING, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(sealSigningAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -187,7 +194,7 @@ class DeviceKeys(
         // enrollment asks for no authentication.
         generatePair(
             "RSA",
-            KeyGenParameterSpec.Builder(SEAL_AGREEMENT, KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(sealAgreementAlias, KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(3072)
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
@@ -199,7 +206,7 @@ class DeviceKeys(
             agreementPublicFile.writeBytes(softwareAgreement(secret.copyOf()).publicKey())
             val sealer = Cipher.getInstance(RSA_OAEP)
             val public = KeyFactory.getInstance("RSA")
-                .generatePublic(X509EncodedKeySpec(store.getCertificate(SEAL_AGREEMENT).publicKey.encoded))
+                .generatePublic(X509EncodedKeySpec(store.getCertificate(sealAgreementAlias).publicKey.encoded))
             sealer.init(Cipher.ENCRYPT_MODE, public, OAEP)
             sealedAgreementFile.writeBytes(sealer.doFinal(secret))
         } finally {
@@ -258,11 +265,8 @@ class DeviceKeys(
 
     companion object {
         const val ANDROID_KEY_STORE = "AndroidKeyStore"
-        const val SIGNING = "pasejo.signing"
-        const val AGREEMENT = "pasejo.agreement"
-        const val SEAL_SIGNING = "pasejo.seal.signing"
-        const val SEAL_AGREEMENT = "pasejo.seal.agreement"
-        private val ALL_ALIASES = listOf(SIGNING, AGREEMENT, SEAL_SIGNING, SEAL_AGREEMENT)
+        /** The aliases of the app's own keys. Tests use another prefix, since they share the app's key store. */
+        const val APP_ALIAS_PREFIX = "pasejo"
 
         /** How long one authentication opens the hardware tier's age identity. */
         const val AUTHENTICATION_WINDOW_SECONDS = 15

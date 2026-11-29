@@ -40,7 +40,7 @@ class BiometricTest {
         )
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         dir = File(context.noBackupFilesDir, "biometric-keys").apply { deleteRecursively() }
-        keys = DeviceKeys(dir)
+        keys = DeviceKeys(dir, TEST_ALIAS_PREFIX)
     }
 
     @After

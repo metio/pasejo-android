@@ -39,7 +39,7 @@ class DeviceKeysTest {
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         dir = File(context.noBackupFilesDir, "test-keys").apply { deleteRecursively() }
-        keys = DeviceKeys(dir, requireAuthentication = false, requireHardware = false)
+        keys = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false, requireHardware = false)
     }
 
     @After
@@ -53,7 +53,7 @@ class DeviceKeysTest {
 
     @Test
     fun everyKeyIsInSecureHardware() {
-        val strict = DeviceKeys(dir, requireAuthentication = false)
+        val strict = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         for (tier in Tier.entries) {
             try {
                 strict.create(tier)
@@ -70,7 +70,7 @@ class DeviceKeysTest {
     fun softwareKeysAreRefused() {
         keys.create(Tier.SEALED)
         org.junit.Assume.assumeFalse(keys.securityLevels().values.all(::secure))
-        val strict = DeviceKeys(dir, requireAuthentication = false)
+        val strict = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         for (tier in Tier.entries) {
             try {
                 strict.create(tier)
@@ -134,16 +134,16 @@ class DeviceKeysTest {
         val rsa = strongBoxTakesRsa3072()
         keys.create(Tier.SEALED)
         val levels = keys.securityLevels()
-        assertEquals(KeyProperties.SECURITY_LEVEL_STRONGBOX, levels[DeviceKeys.SEAL_SIGNING])
+        assertEquals(KeyProperties.SECURITY_LEVEL_STRONGBOX, levels[keys.sealSigningAlias])
         val expected = if (rsa) KeyProperties.SECURITY_LEVEL_STRONGBOX else KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT
-        assertEquals("StrongBox takes RSA-3072: $rsa", expected, levels[DeviceKeys.SEAL_AGREEMENT])
+        assertEquals("StrongBox takes RSA-3072: $rsa", expected, levels[keys.sealAgreementAlias])
     }
 
     @Test
     fun sealedKeysSurviveANewInstance() {
         keys.create(Tier.SEALED)
         val first = keys.signer().publicKey()
-        val reopened = DeviceKeys(dir, requireAuthentication = false)
+        val reopened = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         assertEquals(Tier.SEALED, reopened.tier)
         assertArrayEquals(first, reopened.signer().publicKey())
         Device.create("https://pasejo.example", "phone", reopened.signer(), reopened.agreementPublicKey(), emptyList())
@@ -202,12 +202,27 @@ class DeviceKeysTest {
     }
 
     @Test
+    fun testKeysLeaveTheAppsKeysAlone() {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val app = DeviceKeys(File(dir, "app-view"), DeviceKeys.APP_ALIAS_PREFIX)
+        val appAliases = listOf(app.signingAlias, app.agreementAlias, app.sealSigningAlias, app.sealAgreementAlias)
+        fun snapshot() = appAliases.associateWith { store.getCertificate(it)?.encoded?.toList() }
+        val before = snapshot()
+        keys.create(Tier.HARDWARE)
+        assertEquals(before, snapshot())
+        keys.create(Tier.SEALED)
+        assertEquals(before, snapshot())
+        keys.destroy()
+        assertEquals(before, snapshot())
+    }
+
+    @Test
     fun destroyRemovesEveryKey() {
         keys.create(Tier.HARDWARE)
         keys.destroy()
         assertNull(keys.tier)
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        for (alias in listOf(DeviceKeys.SIGNING, DeviceKeys.AGREEMENT, DeviceKeys.SEAL_SIGNING, DeviceKeys.SEAL_AGREEMENT)) {
+        for (alias in listOf(keys.signingAlias, keys.agreementAlias, keys.sealSigningAlias, keys.sealAgreementAlias)) {
             assertFalse(alias, store.containsAlias(alias))
         }
         assertTrue(dir.listFiles().orEmpty().isEmpty())
