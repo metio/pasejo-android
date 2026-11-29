@@ -181,4 +181,24 @@ class CoreTest {
             }
         }
     }
+
+    /**
+     * The sealed tier's restore hands the core only the signing key: the age
+     * identity stays sealed to a key that needs an authentication per use. A
+     * restored device holds no store keys and opens nothing until an unlock
+     * passes it the age identity, so a restore while the phone is locked
+     * leaves no key material open.
+     */
+    @Test
+    fun aRestoredSealedDeviceOpensNothingWithoutTheAgeIdentity() {
+        val seed = generateSecret()
+        val created = Device.create("https://pasejo.example", "test", softwareSigner(seed.copyOf()), softwareAgreement(generateSecret()).publicKey(), emptyList())
+        val restored = Device.restore(created.state(), softwareSigner(seed), emptyList())
+        assertEquals(false, restored.unlocked())
+        assertEquals(emptyList<Any>(), restored.stores())
+        val refused = runCatching { restored.reveal("s1", "mail") }.exceptionOrNull()
+        assertTrue("a read without an unlock is refused, got $refused", refused is MobileException)
+        val foreign = runCatching { Device.restore(created.state(), softwareSigner(generateSecret()), emptyList()) }.exceptionOrNull()
+        assertTrue("another signing key restores nothing, got $foreign", foreign is MobileException.Key)
+    }
 }
