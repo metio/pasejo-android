@@ -59,8 +59,9 @@ private val FabClearance = 56.dp
 
 /**
  * One screen: a top bar with the title, a back arrow when [onBack] is set,
- * and [content] in a column below it. Without a [title] there is no top bar,
- * for the screens before the stores open, which show the mark instead. With
+ * and [content] in a column below it. Without a [title] the bar holds only
+ * the back arrow, and without either there is no bar, for the screens
+ * before the stores open, which show the mark instead. With
  * [scroll] the column scrolls; without it, [content] fills the space and
  * scrolls by itself. A [floatingActionButton] floats over the bottom end,
  * and a scrolling column ends with room for it, so its last content can
@@ -82,9 +83,9 @@ fun Page(
     Scaffold(
         modifier = if (title != null) Modifier.nestedScroll(bar.nestedScrollConnection) else Modifier,
         topBar = {
-            if (title != null) {
+            if (title != null || onBack != null) {
                 TopAppBar(
-                    title = { Text(title, maxLines = 1) },
+                    title = { if (title != null) Text(title, maxLines = 1) },
                     navigationIcon = {
                         if (onBack != null) {
                             IconButton(onClick = onBack) {
@@ -93,7 +94,7 @@ fun Page(
                         }
                     },
                     actions = actions,
-                    scrollBehavior = bar,
+                    scrollBehavior = if (title != null) bar else null,
                 )
             }
         },

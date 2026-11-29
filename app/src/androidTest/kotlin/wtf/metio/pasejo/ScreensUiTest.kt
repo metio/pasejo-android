@@ -91,6 +91,28 @@ class ScreensUiTest {
     }
 
     @Test
+    fun aSetupChosenFromAddStoreOffersTheWayBack() {
+        var back = 0
+        compose.setContent {
+            PasejoTheme {
+                SetupScreen(SetupField(""), SetupField(""), SetupField(""), SetupField(""), Tier.HARDWARE, onBack = { back++ }) {}
+            }
+        }
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertIsDisplayed().performClick()
+        assertEquals(1, back)
+    }
+
+    @Test
+    fun aSetupWithoutAnotherWayOffersNoBackArrow() {
+        compose.setContent {
+            PasejoTheme {
+                SetupScreen(SetupField(""), SetupField(""), SetupField(""), SetupField(""), Tier.HARDWARE) {}
+            }
+        }
+        compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+    }
+
+    @Test
     fun aShortScreenScrollsTheSetupToItsButton() {
         compose.setContent {
             PasejoTheme {
