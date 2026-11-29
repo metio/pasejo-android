@@ -8,3 +8,10 @@ path = "fastlane/**"
 precedence = "override"
 SPDX-FileCopyrightText = "The pasejo Authors"
 SPDX-License-Identifier = "0BSD"
+
+# The "smartphone" glyph of Google's Material Symbols.
+[[annotations]]
+path = "app/src/main/res/drawable/ic_smartphone.xml"
+precedence = "override"
+SPDX-FileCopyrightText = "Google LLC"
+SPDX-License-Identifier = "Apache-2.0"

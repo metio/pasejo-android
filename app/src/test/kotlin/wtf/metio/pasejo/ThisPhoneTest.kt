@@ -61,6 +61,20 @@ class ThisPhoneTest {
     }
 
     @Test
+    fun thisPhoneListsTheRepositoriesWithTheirDeployKeys() {
+        val (model, env) = stores()
+        val (file, _) = env.repositoryStore("mail=pw")
+        model.openPhone()
+        env.finishAll()
+        val phone = model.ui.route as Route.ThisPhone
+        assertEquals(listOf(RepositoryRow(file.id, "Team", KeyFingerprints.short("ssh-ed25519 AAAAdeploy pasejo"))), phone.repositories)
+        model.openSync(file.id)
+        assertEquals(file.id, (model.ui.route as Route.Sync).store)
+        model.back()
+        assertTrue("back leads to this phone", model.ui.route is Route.ThisPhone)
+    }
+
+    @Test
     fun aLockLeadsToTheLockedScreen() {
         val (model, env) = stores()
         model.openPhone()

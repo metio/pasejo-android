@@ -607,12 +607,14 @@ class ScreensUiTest {
             PasejoTheme { ThisPhoneScreen("age1phone", "Pixel 9a", command, onCopy = { copied += it }, onBack = {}) }
         }
         compose.onNodeWithTag("device-name").assertTextEquals("Pixel 9a")
-        compose.onNodeWithTag("recipient").assertTextEquals("age1phone")
+        compose.onNodeWithText(text(R.string.this_phone_key_purpose)).assertIsDisplayed()
+        compose.onNodeWithTag("key-fingerprint").assertTextEquals(KeyFingerprints.short("age1phone"))
         compose.onNodeWithTag("command").assertTextEquals(command)
-        compose.onNodeWithTag("copy-recipient").performScrollTo().performClick()
+        compose.onNodeWithTag("key-copy").performScrollTo().performClick()
         compose.onNodeWithTag("copy-command").performScrollTo().performClick()
         assertEquals(listOf("age1phone", command), copied)
         compose.onNodeWithText(text(R.string.this_phone_no_keys)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.this_phone_no_repositories)).performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -622,8 +624,22 @@ class ScreensUiTest {
         }
         compose.onNodeWithText(text(R.string.this_phone_no_keys)).assertIsDisplayed()
         compose.onNodeWithTag("device-name").assertTextEquals("Pixel 9a")
-        compose.onNodeWithTag("copy-recipient").assertDoesNotExist()
+        compose.onNodeWithTag("key-card").assertDoesNotExist()
         compose.onNodeWithTag("copy-command").assertDoesNotExist()
+    }
+
+    @Test
+    fun thisPhoneListsItsRepositoriesAndOpensTheirSyncSection() {
+        var opened: String? = null
+        val row = RepositoryRow("git-1", "Team", KeyFingerprints.short("ssh-ed25519 AAAAdeploy"))
+        compose.setContent {
+            PasejoTheme {
+                ThisPhoneScreen("age1phone", "Pixel 9a", null, onCopy = {}, onBack = {}, repositories = listOf(row), onRepository = { opened = it })
+            }
+        }
+        compose.onNodeWithText(row.fingerprint).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("repository-Team").performClick()
+        assertEquals("git-1", opened)
     }
 
     @Test

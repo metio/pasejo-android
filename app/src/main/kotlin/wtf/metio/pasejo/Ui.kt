@@ -40,6 +40,7 @@ fun Activity.describe(error: Throwable): String = when (error) {
     is InsecureKeyStoreException -> getString(R.string.error_insecure_key_store)
     is NoScreenLockException -> getString(R.string.error_no_screen_lock)
     is DocumentNotDeletedException -> getString(R.string.error_delete_refused)
+    is wtf.metio.pasejo.git.GitException -> gitErrorText(error).let { (text, args) -> getString(text, *args.toTypedArray()) }
     is android.content.ActivityNotFoundException -> getString(R.string.error_no_browser)
     else -> error.message ?: error.javaClass.simpleName
 }

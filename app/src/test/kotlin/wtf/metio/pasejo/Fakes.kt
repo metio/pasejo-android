@@ -23,6 +23,15 @@ import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.git.GitException
+import wtf.metio.pasejo.git.GitHead
+import wtf.metio.pasejo.git.GitRemote
+import wtf.metio.pasejo.git.GitStoresInterface
+import wtf.metio.pasejo.git.MergeOutcome
+import wtf.metio.pasejo.git.SshKeys
+import wtf.metio.pasejo.git.StoreMerge
+import wtf.metio.pasejo.git.SyncOutcome
+import wtf.metio.pasejo.git.Unpushed
 
 val teamStore = StoreView("s1", "Team", listOf("mail", "bank"), listOf("mail"))
 
@@ -118,7 +127,10 @@ const val PHONE_KEY = "age1phone"
  * Documents in [refused] are not encrypted to this phone. Edits, saves and
  * commits follow the core's contract: a save of an unchanged document
  * writes, a changed one needs an identity and merges (conflicting on the
- * names in [conflicting]), and edits wait while a save is not committed.
+ * names in [conflicting], and keeping the higher of two HOTP counters),
+ * and edits wait while a save is not committed. A HOTP code is held from
+ * its advance until the commit of a save that wrote its counter, and
+ * dropped when the commit wrote another device's higher counter.
  */
 class FakeFileStores : FileStoresInterface {
     private class Open(
@@ -191,22 +203,6 @@ class FakeFileStores : FileStoresInterface {
         keep(id, label, text)
         return view(id)
     }
-    override fun pending(id: String): ByteArray? = file(id).pending?.toByteArray()
-    override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: KeyAgreement): StoreView {
-        opens++
-        keep(id, label, String(written))
-        val store = open.getValue(id)
-        store.base = String(base)
-        store.pending = String(written)
-        store.edited = true
-        return view(id)
-    }
-    override fun refresh(id: String, current: ByteArray, identity: KeyAgreement): StoreView {
-        val store = file(id)
-        val text = String(current)
-        if (!store.edited && store.pending == null && store.base != text) keep(id, store.label, text)
-        return view(id)
-    }
     override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
         created += deviceName
         val text = "!$deviceName=$PHONE_KEY;"
@@ -274,9 +270,13 @@ class FakeFileStores : FileStoresInterface {
         val written = String(bytes)
         if (store.pending != written) throw MobileException.File(FileRefusal.NOT_LAST_SAVE)
         onCommit()
-        val counters = parse(written).hotp
-        store.held.filter { (name, _) -> store.hotp[name] == counters[name] }.forEach { (name, code) -> store.released[name] = code }
+        val parsed = parse(written)
+        store.held.filter { (name, _) -> store.hotp[name] == parsed.hotp[name] }.forEach { (name, code) -> store.released[name] = code }
         store.held.clear()
+        store.secrets.clear()
+        store.secrets.putAll(parsed.secrets)
+        store.hotp.clear()
+        store.hotp.putAll(parsed.hotp)
         store.base = written
         store.pending = null
         store.edited = false
@@ -294,6 +294,22 @@ class FakeFileStores : FileStoresInterface {
         store.released[name]?.let { return it }
         if (name in store.held) throw MobileException.File(FileRefusal.HOTP_NOT_WRITTEN)
         throw MobileException.File(FileRefusal.HOTP_NOT_ADVANCED)
+    }
+    override fun pending(id: String): ByteArray? = file(id).pending?.toByteArray()
+    override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: KeyAgreement): StoreView {
+        opens++
+        keep(id, label, String(written))
+        val store = open.getValue(id)
+        store.base = String(base)
+        store.pending = String(written)
+        store.edited = true
+        return view(id)
+    }
+    override fun refresh(id: String, current: ByteArray, identity: KeyAgreement): StoreView {
+        val store = file(id)
+        val text = String(current)
+        if (!store.edited && store.pending == null && store.base != text) keep(id, store.label, text)
+        return view(id)
     }
     override fun removeSecret(id: String, name: String) {
         secret(id, name)
@@ -317,7 +333,8 @@ class FakeFileStores : FileStoresInterface {
             if (identity == null) return SaveOutcome.NeedsIdentity
             if (conflicting.isNotEmpty()) return SaveOutcome.Conflicts(conflicting.toList())
             val theirs = parse(text)
-            text(store, theirs.secrets + store.secrets, theirs.hotp + store.hotp)
+            val counters = (theirs.hotp.keys + store.hotp.keys).associateWith { maxOf(theirs.hotp[it] ?: 0, store.hotp[it] ?: 0) }
+            text(store, theirs.secrets + store.secrets, counters)
         }
         unwritable[id]?.let { return SaveOutcome.Unwritable(it) }
         store.pending = target
@@ -368,6 +385,170 @@ class FakeStoreFileList(vararg files: StoreFile) : StoreFileList {
         files.removeAll { it.id == id }
     }
     override fun clear() = files.clear()
+    override fun update(id: String, change: (StoreFile) -> StoreFile) {
+        val index = files.indexOfFirst { it.id == id }
+        if (index >= 0) files[index] = change(files[index])
+    }
+}
+
+/** The host key every fake git host presents unless a test changes it. */
+const val HOST_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHostKeyOfTheFakeGitHost"
+
+/**
+ * A git host with one repository: its branch, the store file at [path]
+ * on it (`null` for none), the seeds it accepts as deploy keys, and the
+ * key it presents. [racing] lists files other devices push just before
+ * each of this device's pushes, which the host then rejects.
+ */
+class FakeGitHost(var bytes: String?, var hostKey: String = HOST_KEY) {
+    var branch = "main"
+    var path = "team.age"
+    var offline = false
+    val authorized = mutableListOf<List<Byte>>()
+    val racing = ArrayDeque<String>()
+    var pushes = 0
+
+    fun authorize(seed: ByteArray) {
+        authorized += seed.toList()
+    }
+}
+
+/**
+ * The git library over [FakeGitHost]s by URL, following its contract: a
+ * repository's fetched head and unpushed commit outlive [close] and
+ * [lock] and go with [remove]; a save fetches, pushes a ready unpushed
+ * commit or commits what the merge returns, retries a rejected push, and
+ * reports `committed` only after an accepted push.
+ */
+class FakeGitStores : GitStoresInterface {
+    val hosts = mutableMapOf<String, FakeGitHost>()
+
+    private class Local(var fetched: String? = null, var unpushed: Pair<String, String>? = null)
+    private class Repo(val host: FakeGitHost, val remote: GitRemote, val keys: SshKeys, val local: Local)
+
+    private val locals = mutableMapOf<String, Local>()
+    private val open = mutableMapOf<String, Repo>()
+    val opens = mutableListOf<String>()
+    val saves = mutableListOf<String>()
+
+    /** Fetches; `false` when the host cannot be reached. */
+    private fun fetch(repo: Repo): Boolean {
+        val host = repo.host
+        if (host.offline) return false
+        if (host.hostKey != repo.keys.hostKey) throw GitException.HostKeyMismatch(host.hostKey)
+        if (repo.keys.seed.toList() !in host.authorized) throw GitException.AuthenticationFailed()
+        if (host.branch != repo.remote.branch) throw GitException.BranchMissing()
+        if (host.path != repo.remote.path || host.bytes == null) throw GitException.FileMissing()
+        repo.local.fetched = host.bytes
+        return true
+    }
+
+    private fun unpushed(local: Local) = local.unpushed?.let { (parent, bytes) ->
+        Unpushed(parent.toByteArray(), bytes.toByteArray(), onHead = parent == local.fetched)
+    }
+
+    override fun open(id: String, remote: GitRemote, keys: SshKeys): GitHead {
+        if (!remote.url.contains(':')) throw GitException.RemoteInvalid()
+        val host = hosts[remote.url] ?: throw GitException.RepositoryFailed()
+        val repo = Repo(host, remote, SshKeys(keys.seed.copyOf(), keys.hostKey), locals.getOrPut(id) { Local() })
+        val offline = !fetch(repo)
+        val fetched = repo.local.fetched ?: throw GitException.Unreachable()
+        open[id] = repo
+        opens += id
+        return GitHead(fetched.toByteArray(), unpushed(repo.local), offline)
+    }
+
+    private fun repo(id: String): Repo {
+        if (open.isEmpty()) throw GitException.Locked()
+        return open[id] ?: throw GitException.NotFound()
+    }
+
+    override fun pull(id: String): ByteArray {
+        val repo = repo(id)
+        if (!fetch(repo)) throw GitException.Unreachable()
+        return requireNotNull(repo.local.fetched).toByteArray()
+    }
+
+    override fun save(id: String, merge: StoreMerge): SyncOutcome {
+        val repo = repo(id)
+        saves += id
+        val local = repo.local
+        var online = fetch(repo)
+        repeat(4) {
+            val ready = unpushed(local)?.takeIf { it.onHead && merge.pending()?.contentEquals(it.bytes) == true }
+            val bytes = ready?.let { String(it.bytes) } ?: when (val outcome = merge.merge(requireNotNull(local.fetched).toByteArray())) {
+                is MergeOutcome.Write -> String(outcome.bytes).also { local.unpushed = requireNotNull(local.fetched) to it }
+                MergeOutcome.Unchanged -> return SyncOutcome.UNCHANGED
+                MergeOutcome.NeedsIdentity -> return SyncOutcome.NEEDS_IDENTITY
+                MergeOutcome.Conflicts -> return SyncOutcome.CONFLICTS
+                MergeOutcome.Unwritable -> return SyncOutcome.UNWRITABLE
+            }
+            if (!online || repo.host.offline) return SyncOutcome.PENDING
+            val race = repo.host.racing.removeFirstOrNull()
+            if (race != null) {
+                repo.host.bytes = race
+                online = fetch(repo)
+            } else {
+                repo.host.bytes = bytes
+                repo.host.pushes++
+                local.fetched = bytes
+                local.unpushed = null
+                merge.committed(bytes.toByteArray())
+                return SyncOutcome.PUSHED
+            }
+        }
+        throw GitException.PushRejected()
+    }
+
+    override fun pending(id: String) = repo(id).local.unpushed != null
+
+    override fun close(id: String) {
+        open.remove(id)
+    }
+
+    override fun lock() = open.clear()
+
+    override fun remove(id: String) {
+        open.remove(id)
+        locals.remove(id)
+    }
+
+    /** Whether store `id` has a local repository. */
+    fun kept(id: String) = id in locals
+
+    /** Whether store `id` is open. */
+    fun isOpen(id: String) = id in open
+}
+
+/** Deploy key seeds in memory: each new seed is 32 bytes of the next number. */
+class FakeDeployKeys : DeployKeys {
+    val seeds = mutableMapOf<String, ByteArray>()
+    private var next: Byte = 1
+
+    override fun create(store: String): ByteArray {
+        val seed = ByteArray(32) { next }
+        next++
+        seeds[store] = seed.copyOf()
+        return seed
+    }
+
+    override fun seed(store: String): ByteArray = seeds[store]?.copyOf() ?: throw IllegalStateException("no deploy key for $store")
+
+    override fun delete(store: String) {
+        seeds.remove(store)
+    }
+}
+
+/** The kept repository set-up, in memory. */
+class FakePendingRepositories : PendingRepositories {
+    var pending: PendingRepository? = null
+    override fun load() = pending
+    override fun save(pending: PendingRepository) {
+        this.pending = pending
+    }
+    override fun clear() {
+        pending = null
+    }
 }
 
 /** An age identity the fake device never uses. */
@@ -386,10 +567,18 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     val fileList = FakeStoreFileList(*files)
 
     val docs = FakeDocuments()
+    val git = FakeGitStores()
+    val seeds = FakeDeployKeys()
+
+    /** The time the clock shows. */
+    var time = 1_000L
+
+    /** How often a save waited for a repository. */
+    var waits = 0
 
     /** The documents' text by URI; a missing one fails to read, as a deleted document does. */
     val documents get() = docs.texts
-    override val vault = Vault({ device }, FileSource(core, fileList, docs))
+    override val vault = Vault({ device }, FileSource(core, fileList, docs, git, seeds, { time }, { waits++ }))
     override val requests = InFlight()
     val queue = ArrayDeque<() -> Unit>()
     var authentication: Result<() -> KeyAgreement>? = Result.success { unusedIdentity }
@@ -419,6 +608,8 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
         // Mirrors Activity.describe, which words the core's refusals through refusalText and passwordRefusalText.
         is MobileException.File -> text(refusalText(error.refusal))
         is MobileException.Password -> text(passwordRefusalText(error.refusal))
+        // Mirrors Activity.describe, which words git errors through gitErrorText.
+        is GitException -> gitErrorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
         else -> "error ${error.message?.takeIf(String::isNotEmpty) ?: error.javaClass.simpleName}"
     }
     override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
@@ -484,6 +675,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         keysDeleted = true
         device = null
         vault.forget()
+        pendingRepositories.clear()
     }
     var keysEnsured = 0
     var keysError: Throwable? = null
@@ -528,6 +720,26 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         excludeSimilarCharacters = true,
         strict = true,
     )
+
+    override val pendingRepositories = FakePendingRepositories()
+    override val deployKeys: DeployKeys get() = seeds
+
+    /** The URLs whose host keys were fetched, in order. */
+    val hostKeyFetches = mutableListOf<String>()
+
+    /** The host key of the fake host at `url`, as the git library fetches it. */
+    override fun sshHostKey(url: String): String {
+        hostKeyFetches += url
+        if (!url.contains(':')) throw GitException.RemoteInvalid()
+        val host = git.hosts[url] ?: throw GitException.Unreachable()
+        if (host.offline) throw GitException.Unreachable()
+        return host.hostKey
+    }
+
+    /** An OpenSSH-shaped key whose data spells the seed's first byte. */
+    override fun sshPublicKey(seed: ByteArray, comment: String) = "ssh-ed25519 AAAAseed${seed.first()} $comment"
+
+    override fun now() = time
 
     /** The options of every generated password, in order. */
     val generated = mutableListOf<PasswordOptions>()

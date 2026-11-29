@@ -105,7 +105,30 @@ class MainActivity : ComponentActivity() {
                 stringResource(R.string.action_retry),
                 onAction = model::retryRestore,
             ) { confirmingReset = true }
-            Route.Welcome -> WelcomeScreen(onConnect = model::connect, onOpenFile = model::addFile, onCreateFile = model::newFile)
+            Route.Welcome -> WelcomeScreen(
+                onConnect = model::connect,
+                onOpenFile = model::addFile,
+                onCreateFile = model::newFile,
+                onAddRepository = model::addRepository,
+            )
+            is Route.AddRepository -> AddRepositoryScreen(
+                current,
+                onSubmit = model::submitRepository,
+                onEdit = model::editRepository,
+                onConnect = model::connectRepository,
+                onConfirm = model::confirmHostKey,
+                onReject = model::rejectHostKey,
+                onCancel = model::cancelRepository,
+                onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
+                onBack = model::back,
+            )
+            is Route.Sync -> SyncScreen(
+                current,
+                onSyncNow = model::syncNow,
+                onTrust = model::trustHostKey,
+                onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
+                onBack = model::back,
+            )
             is Route.CreateFile -> CreateFileScreen(current.label, current.problem, onChoose = model::chooseLocation, onBack = model::back)
             is Route.AddFile -> AddFileScreen(
                 current.recipient,
@@ -140,6 +163,8 @@ class MainActivity : ComponentActivity() {
                 onRemove = model::removeFile,
                 onCreateFile = model::newFile,
                 onThisPhone = model::openPhone,
+                onAddRepository = model::addRepository,
+                onSync = model::openSync,
             )
             is Route.ThisPhone -> ThisPhoneScreen(
                 current.recipient,
@@ -147,6 +172,8 @@ class MainActivity : ComponentActivity() {
                 current.command,
                 onCopy = { Clipboard.copy(this, CLIP_LABEL, it) },
                 onBack = model::back,
+                repositories = current.repositories,
+                onRepository = model::openSync,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
@@ -157,6 +184,9 @@ class MainActivity : ComponentActivity() {
                 onAdd = model::addSecret,
                 onRetry = { model.retrySave(current.store) },
                 onRecipients = model::openRecipients,
+                repository = current.repository,
+                waiting = current.waiting,
+                onSync = model::openSync,
             )
             is Route.Recipients -> RecipientsScreen(
                 current.store.label,
@@ -222,6 +252,7 @@ class MainActivity : ComponentActivity() {
                     onRename = { model.renameSecret(current.store, current.name, it) },
                     onRemove = { model.removeSecret(current.store, current.name) },
                     onRetry = { model.retrySave(current.store) },
+                    waiting = current.waiting,
                 )
             }
         }
@@ -322,6 +353,12 @@ class MainActivity : ComponentActivity() {
 
         override fun passwordDefaults() = wtf.metio.pasejo.core.passwordDefaults()
         override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options)
+
+        override val deployKeys: DeployKeys get() = app.deployKeys
+        override val pendingRepositories: PendingRepositories get() = app.pendingRepositories
+        override fun sshHostKey(url: String) = wtf.metio.pasejo.git.sshHostKey(url)
+        override fun sshPublicKey(seed: ByteArray, comment: String) = wtf.metio.pasejo.git.sshPublicKey(seed, comment)
+        override fun now() = System.currentTimeMillis()
     }
 
     companion object {
