@@ -41,56 +41,47 @@ interface Platform {
  */
 fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identity, fetched -> vault.open(identity, fetched) }
 
-/**
- * Authenticates, opens `file` and lists it once it opened. When the stores
- * were closed, the same authentication opens every other store too, so the
- * new file never stands alone in an unlock period.
- */
+/** Authenticates, opens `file` and lists it once it opened; see [joining]. */
 fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) =
-    prepared({ closedStores() + vault.files.fetch(listOf(file)) }, done) { identity, fetched ->
-        val open = unlocked()
-        vault.files.add(file, identity, fetched)
-        if (!open) vault.open(identity, fetched)
-    }
+    joining({ vault.files.fetch(listOf(file)) }, done) { identity, fetched -> vault.files.add(file, identity, fetched) }
 
 /**
  * Authenticates, creates the store of `file` with this phone as its only
  * recipient, named `deviceName`, writes it to the new document and lists
- * it. The new store is open at once, and when the stores were closed the
- * same authentication opens every other store too.
+ * it. The new store is open at once; see [joining].
  */
 fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) =
-    prepared({ closedStores() }, done) { identity, fetched ->
-        val open = unlocked()
-        vault.files.create(file, deviceName, identity)
-        if (!open) vault.open(identity, fetched)
-    }
+    joining({ Fetched.NOTHING }, done) { identity, _ -> vault.files.create(file, deviceName, identity) }
 
-/**
- * Authenticates, opens the store of the repository set up in `file` and
- * lists it once it opened. When the stores were closed, the same
- * authentication opens every other store too.
- */
+/** Authenticates, opens the store of the repository set up in `file` and lists it once it opened; see [joining]. */
 fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) =
-    prepared({ closedStores() + vault.files.fetch(listOf(file)) }, done) { identity, fetched ->
-        val open = unlocked()
-        vault.files.addRepository(file, identity, fetched)
-        if (!open) vault.open(identity, fetched)
-    }
+    joining({ vault.files.fetch(listOf(file)) }, done) { identity, fetched -> vault.files.addRepository(file, identity, fetched) }
 
 /**
- * Connects with the key the host of `store` presented, then authenticates,
- * pins that key and opens the store with it. When the stores were closed,
- * the same authentication opens every other store too.
+ * Connects with the key the host of `store` presented instead of the
+ * pinned one, then authenticates, pins that key and opens the store with
+ * it; see [joining].
  */
 fun Platform.trustHostKey(store: String, done: (Result<Unit>) -> Unit) {
     val presented = vault.files.presentedKey(store) ?: return done(Result.success(Unit))
-    prepared({ closedStores(except = store) + vault.files.fetchTrusting(store, presented) }, done) { identity, fetched ->
-        val open = unlocked()
+    joining({ vault.files.fetchTrusting(store, presented) }, done, except = store) { identity, fetched ->
         vault.files.trustPresentedKey(store, presented, identity, fetched)
-        if (!open) vault.open(identity, fetched)
     }
 }
+
+/**
+ * Reads with `fetch`, then authenticates and runs `work` through
+ * [prepared]. When the stores were closed, the same authentication opens
+ * every other store too, except the store `except` that `fetch` reads
+ * itself, so a store added or trusted now never stands alone in an
+ * unlock period.
+ */
+private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (KeyAgreement, Fetched) -> Unit) =
+    prepared({ closedStores(except) + fetch() }, done) { identity, fetched ->
+        val open = unlocked()
+        work(identity, fetched)
+        if (!open) vault.open(identity, fetched)
+    }
 
 /**
  * Reads what opening needs through [withIdentityAfter], then runs `open`
