@@ -385,4 +385,39 @@ class FileEditingTest {
         assertTrue("the secret stays out of the copyable edit field: ${model.ui.route}", model.ui.route is Route.Entry)
         assertEquals(Shown.Message("text ${R.string.edit_copy_forbidden} []"), model.ui.value)
     }
+
+    @Test
+    fun aPolicyForbiddingCopyWhileTheEditFormLoadsKeepsTheSecretOutOfIt() {
+        val (model, env) = unlocked("mail=hunter2")
+        val view = model.openFileEntry("mail")
+        model.editSecret(view, "mail")
+        env.managed = ManagedConfig(allowCopy = false)
+        env.finishAll()
+        assertTrue("the value reached the copyable edit field after copying was forbidden: ${model.ui.route}", model.ui.route is Route.Entry)
+        assertEquals(Shown.Message("text ${R.string.edit_copy_forbidden} []"), model.ui.value)
+    }
+
+    @Test
+    fun aPolicyForbiddingCopyClosesAnOpenEditForm() {
+        val (model, env) = unlocked("mail=hunter2")
+        val view = model.openFileEntry("mail")
+        model.editSecret(view, "mail")
+        env.finishAll()
+        assertEquals("hunter2", (model.ui.route as Route.EditSecret).value)
+        env.managed = ManagedConfig(allowCopy = false)
+        // A new policy redraws the open screen.
+        model.render()
+        assertTrue("the secret stays in the copyable edit field after copying was forbidden: ${model.ui.route}", model.ui.route is Route.Entry)
+        assertEquals(Shown.Message("text ${R.string.edit_copy_forbidden} []"), model.ui.value)
+    }
+
+    @Test
+    fun aPolicyForbiddingCopyKeepsANewSecretsForm() {
+        val (model, env) = unlocked("mail=hunter2")
+        model.openStore(model.fileView())
+        model.addSecret()
+        env.managed = ManagedConfig(allowCopy = false)
+        model.render()
+        assertTrue("a new secret holds only what was typed: ${model.ui.route}", model.ui.route is Route.EditSecret)
+    }
 }
