@@ -15,7 +15,7 @@ data class FillUi(
     val text: String = "",
     val found: QueryResult? = null,
     val offline: Boolean = false,
-    /** Why the server's stores are missing from [found], such as a saved device that could not be restored. */
+    /** Why the server's stores are missing from [found]; see [deviceProblem]. */
     val notice: String? = null,
     val confirming: FillMatch? = null,
 )
@@ -99,9 +99,11 @@ class FillModel<Id>(
 
     private fun query(request: FillRequest) {
         val stores = env.vault
-        env.background({ stores.query(request, verifier) to stores.offline() }) { result ->
+        env.background({ Triple(stores.query(request, verifier), stores.offline(), env.deviceProblem()) }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
-            result.onSuccess { (found, offline) -> ui = FillUi(found = found, offline = offline, notice = notice()) }
+            result.onSuccess { (found, offline, problem) ->
+                ui = FillUi(found = found, offline = offline, notice = problem?.let { env.text(R.string.stores_device_problem, it) })
+            }
         }
     }
 
@@ -120,8 +122,6 @@ class FillModel<Id>(
             }
         }
     }
-
-    private fun notice(): String? = env.restoreError?.let { env.text(R.string.stores_device_problem, env.describe(it)) }
 
     private fun message(text: Int, vararg args: Any) {
         ui = FillUi(text = env.text(text, *args))
