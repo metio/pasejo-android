@@ -4,6 +4,7 @@
 package wtf.metio.pasejo
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
@@ -662,6 +663,48 @@ class MainModelTest {
         model.resume()
         env.finishAll()
         assertEquals("a restored device is not restored again", 1, env.restores)
+    }
+
+    @Test
+    fun aDeviceThatCannotJoinLeavesTheStoreFilesReachableAndOffersTheJoinAgain() {
+        val refusal = MobileException.Refused("unknown organization")
+        val device = FakeDevice().apply {
+            organization = null
+            unlocked = false
+            joinError = refusal
+        }
+        val (model, env) = model(device, personal)
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        env.finishAll()
+        val locked = model.ui.route as? Route.FilesLocked
+            ?: throw AssertionError("the store files are unreachable while the device cannot join: ${model.ui.route}")
+        assertEquals(env.describe(refusal), locked.deviceProblem)
+        assertTrue(locked.join)
+        model.render()
+        env.finishAll()
+        assertEquals("a redraw does not join again", 1, device.joins)
+        model.unlock()
+        env.finishAll()
+        val stores = model.ui.route as Route.Stores
+        assertEquals(listOf("Personal"), stores.stores.map { it.label })
+        assertEquals(env.describe(refusal), stores.deviceProblem)
+        assertTrue(stores.join)
+        device.joinError = null
+        model.retryJoin()
+        env.finishAll()
+        assertEquals(2, device.joins)
+        assertTrue("the open files lock, so one unlock opens them and the device: ${model.ui.route}", model.ui.route is Route.Locked)
+    }
+
+    @Test
+    fun removingTheDeviceWarnsThatListedStoreFilesBecomeUnreadable() {
+        val unreadable = R.string.reset_message_files_unreadable
+        assertTrue(unreadable in resetMessage(device = true, files = true))
+        assertTrue(unreadable in resetMessage(device = false, files = true))
+        assertFalse(unreadable in resetMessage(device = true, files = false))
+        assertFalse(unreadable in resetMessage(device = false, files = false))
     }
 
     @Test

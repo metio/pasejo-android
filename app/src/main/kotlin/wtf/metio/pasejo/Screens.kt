@@ -550,18 +550,31 @@ fun LockedScreen(
 
 /**
  * The locked screen with only store files to open: no approval to show.
- * A server device whose session ended offers its sign-in through [onSignIn].
+ * A server device whose session ended offers its sign-in through
+ * [onSignIn]; one whose join failed names why in [deviceProblem] and
+ * offers the join again through [onJoin].
  */
 @Composable
-fun FilesLockedScreen(tier: Tier?, onUnlock: () -> Unit, onSignIn: (() -> Unit)? = null, onReset: () -> Unit) = Page(title = null) {
+fun FilesLockedScreen(
+    tier: Tier?,
+    onUnlock: () -> Unit,
+    onSignIn: (() -> Unit)? = null,
+    deviceProblem: String? = null,
+    onJoin: (() -> Unit)? = null,
+    onReset: () -> Unit,
+) = Page(title = null) {
     Hero(stringResource(R.string.locked_title), stringResource(R.string.files_locked_explanation))
     if (tier != null) TierNotice(tier)
+    if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth()) {
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
     }
     if (onSignIn != null) {
         OutlinedButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_sign_in)) }
+    }
+    if (onJoin != null) {
+        OutlinedButton(onClick = onJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
     }
     ResetButton(onReset)
 }
@@ -593,6 +606,7 @@ fun StoresScreen(
     canConnect: Boolean = false,
     onSignIn: (() -> Unit)? = null,
     onRetryRestore: (() -> Unit)? = null,
+    onRetryJoin: (() -> Unit)? = null,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
@@ -616,6 +630,9 @@ fun StoresScreen(
     }
     if (onRetryRestore != null) {
         OutlinedButton(onClick = onRetryRestore, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+    }
+    if (onRetryJoin != null) {
+        OutlinedButton(onClick = onRetryJoin, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
     }
     if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
     var removing by remember { mutableStateOf<StoreRow?>(null) }

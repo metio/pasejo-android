@@ -118,6 +118,7 @@
     <string name="error_not_a_recipient">Il file di archivio non è cifrato per questo telefono.</string>
     <string name="reset_message_files">Le chiavi del dispositivo su questo telefono vengono eliminate e pasejo dimentica i file di archivio che hai aggiunto. I file restano dove sono.</string>
     <string name="reset_message_files_kept">pasejo dimentica anche i file di archivio che hai aggiunto; i file restano dove sono.</string>
+    <string name="reset_message_files_unreadable">In seguito questo telefono non può più aprire i file di archivio, e un file di archivio il cui unico destinatario è questo telefono non si può più aprire affatto.</string>
     <string name="action_add_secret">Aggiungi segreto</string>
     <string name="action_edit">Modifica</string>
     <string name="action_rename">Rinomina</string>

@@ -120,6 +120,7 @@
     <string name="error_not_a_recipient">The store file is not encrypted to this phone.</string>
     <string name="reset_message_files">The device keys on this phone are deleted and pasejo forgets the store files you added. The files themselves stay where they are.</string>
     <string name="reset_message_files_kept">pasejo also forgets the store files you added; the files themselves stay where they are.</string>
+    <string name="reset_message_files_unreadable">Afterwards this phone can no longer open the store files, and a store file whose only recipient is this phone can no longer be opened at all.</string>
     <string name="action_add_secret">Add secret</string>
     <string name="action_edit">Edit</string>
     <string name="action_rename">Rename</string>
