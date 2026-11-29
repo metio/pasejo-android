@@ -725,4 +725,19 @@ class MainModelTest {
         env.finishAll()
         assertEquals(listOf("Team", "Personal"), (model.ui.route as Route.Stores).stores.map { it.label })
     }
+
+    @Test
+    fun aChosenDocumentThatDoesNotOpenGivesUpItsAccess() {
+        val (model, env) = model(null)
+        env.documents["content://other"] = "bank=s3cret"
+        env.core.refused += "bank=s3cret"
+        model.render()
+        model.addFile()
+        env.finishAll()
+        model.fileChosen("content://other", "Other")
+        env.finishAll()
+        assertEquals(emptyList<StoreFile>(), env.vault.files.listed())
+        assertEquals(listOf("content://other"), env.docs.released)
+        assertEquals("text ${R.string.add_file_not_recipient} []", (model.ui.route as Route.AddFile).problem)
+    }
 }

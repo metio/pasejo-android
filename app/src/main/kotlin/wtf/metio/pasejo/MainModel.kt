@@ -696,8 +696,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
             result.onFailure { error ->
                 addProblem = if (error is MobileException.NotARecipient) env.text(R.string.add_file_not_recipient) else env.describe(error)
+                // A document that did not open is not listed, so the
+                // lasting access the picker granted is given up.
+                val files = env.vault.files
+                work({ files.release(uri) }) { render() }
             }
-            render()
+            result.onSuccess { render() }
         }
     }
 
