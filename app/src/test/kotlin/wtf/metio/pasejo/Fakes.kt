@@ -56,6 +56,9 @@ class FakeDevice : DeviceInterface {
     var joinError: Throwable? = null
     var joins = 0
 
+    /** The server's enrollment of this device; `null` while the server knows none. */
+    var enrollment: Enrollment? = Enrollment(pending = false, active = true)
+
     /** What [state] returns; a test changes it to stand for the core changing the device state. */
     var state = "{}"
 
@@ -78,7 +81,11 @@ class FakeDevice : DeviceInterface {
         return ServerInfo("1", "key", false)
     }
     override fun deviceId() = "device-1".also { call("deviceId") }
-    override fun enrollment() = Enrollment(pending = false, active = true).also { call("enrollment") }
+    override fun enrollment(): Enrollment {
+        call("enrollment")
+        if (organization == null) throw MobileException.Invalid("the device has not joined an organization")
+        return enrollment ?: throw MobileException.NotFound()
+    }
     override fun fill(request: FillRequest, store: String, name: String): FillCredential {
         call("fill")
         check(unlocked) { "locked" }
@@ -87,12 +94,20 @@ class FakeDevice : DeviceInterface {
     }
     override fun fingerprint() = "ABCD 1234".also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
+    /**
+     * Joins as the core does: a device pinned to another organization is
+     * refused, and the organization is pinned only once the server knows
+     * the device, so a failed join leaves the device as it was.
+     */
     override fun join(org: String, genesis: String): Enrollment {
         call("join")
         joins++
+        if (organization != null && organization != org) throw MobileException.Invalid("this device belongs to another organization")
         joinError?.let { throw it }
+        val enrolled = enrollment ?: Enrollment(pending = true, active = false)
+        enrollment = enrolled
         organization = org
-        return Enrollment(pending = true, active = false)
+        return enrolled
     }
     override fun lock() {
         call("lock")

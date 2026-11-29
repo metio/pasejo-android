@@ -333,6 +333,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
 
+    /**
+     * Whether the server answered that it knows no enrollment of this
+     * device although the device pinned an organization, as for a state
+     * whose join never enrolled it. No admin can approve such a device, so
+     * it joins again in place of showing the approval screen.
+     */
+    private var unenrolled = false
+
     /** What the repository form holds while no deploy key exists, or while the person edits it. */
     private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
 
@@ -386,13 +394,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
             !device.signedIn() -> signedOut(device)
-            device.organization() == null && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
-            device.organization() == null -> notJoined(device)
+            !joined(device) && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
+            !joined(device) -> notJoined(device)
             !env.unlocked() -> return locked(device)
             else -> openRoute(device)
         }
         ui = MainUi(route = route)
     }
+
+    private fun joined(device: DeviceInterface) = !unenrolled && device.organization() != null
 
     private fun withoutDevice(): Route {
         val files = env.vault.files.listed()
@@ -1325,6 +1335,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun reset() = work({ env.reset() }) {
         joinProblem = null
+        unenrolled = false
         adding = false
         addProblem = null
         creating = false
@@ -1525,6 +1536,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
             result.onSuccess {
                 joinProblem = null
+                unenrolled = false
                 deviceArrived()
                 render()
             }
@@ -1540,6 +1552,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         ui = MainUi(route = route)
         work({ env.persisting { device.enrollment() to device.refresh() } }) { result ->
             if (ui.route != route) return@work
+            if (result.exceptionOrNull() is MobileException.NotFound) {
+                unenrolled = true
+                return@work render()
+            }
             val status = result.fold(
                 { (enrollment, org) ->
                     when {
