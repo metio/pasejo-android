@@ -306,6 +306,32 @@ class GitSyncTest {
         assertEquals("the host presented the pinned key again", null, files.presentedKey("git-1"))
     }
 
+    /**
+     * Trusting connects with the shown key before the person authenticates;
+     * a cancelled authentication leaves no repository trusting it, so a
+     * later save of the open store never reaches a host that presents it.
+     */
+    @Test
+    fun aTrustWhoseAuthenticationIsCancelledLeavesNoRepositoryTrustingTheShownKey() {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore("mail=pw")
+        val files = platform.vault.files
+        files.open(unusedIdentity)
+        val other = "ssh-ed25519 AAAAinterceptingKey"
+        host.hostKey = other
+        files.setSecret("git-1", "mail", "new")
+        runCatching { files.save("git-1", null) }
+        assertEquals(other, files.presentedKey("git-1"))
+        platform.authentication = Result.failure(IllegalStateException("cancelled"))
+        var trusted: Result<Unit>? = null
+        platform.trustHostKey("git-1", other) { trusted = it }
+        platform.finishAll()
+        assertTrue(requireNotNull(trusted).isFailure)
+        runCatching { files.save("git-1", null) }
+        assertEquals("a save reached a host presenting a key nobody pinned", "mail=pw", host.bytes)
+        assertEquals(HOST_KEY, files.repository("git-1")!!.hostKey)
+    }
+
     @Test
     fun anUnlockWithThePinnedKeyClearsAKeyPresentedEarlier() {
         val platform = FakePlatform(null)
