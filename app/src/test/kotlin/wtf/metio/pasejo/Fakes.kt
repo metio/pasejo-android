@@ -11,7 +11,6 @@ import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
-import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.KeyAgreement
@@ -232,14 +231,6 @@ class FakeFileStores : FileStoresInterface {
         open.remove(id)
     }
     override fun unlocked() = open.isNotEmpty()
-    override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
-        open[id] = Open(label, "", mutableMapOf(), mutableMapOf())
-        return ByteArray(0)
-    }
-    override fun recipients(id: String) = emptyList<FileRecipient>().also { view(id) }
-    override fun addRecipient(id: String, name: String, publicKey: String) = Unit.also { view(id) }
-    override fun removeRecipient(id: String, publicKey: String) = Unit.also { view(id) }
-    override fun isHotp(id: String, name: String) = name in file(id).hotp
     override fun stores() = open.keys.map(::view)
     override fun reveal(id: String, name: String) = secret(id, name)
     override fun totp(id: String, name: String): TotpCode {
