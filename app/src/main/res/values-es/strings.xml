@@ -280,4 +280,5 @@
     <string name="invalid_only_totp">En este teléfono solo se pueden mostrar códigos basados en el tiempo.</string>
     <string name="invalid_store_no_keys">Este almacén aún no tiene claves.</string>
     <string name="invalid_store_not_shared">Las claves de este almacén aún no se han compartido con este dispositivo.</string>
+    <string name="error_nothing_opened">Todavía no hay ningún almacén que abrir. Añade un archivo de almacén o termina de configurar el servidor.</string>
 </resources>

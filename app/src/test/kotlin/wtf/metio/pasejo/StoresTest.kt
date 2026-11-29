@@ -186,4 +186,11 @@ class StoresTest {
         assertEquals(emptyList<StoreFile>(), list.all())
         assertEquals(listOf(personal.uri), docs.released)
     }
+
+    @Test
+    fun anUnlockWithNothingToOpenFails() {
+        assertThrows(NothingOpenedException::class.java) { vault().open(unusedIdentity) }
+        assertThrows(NothingOpenedException::class.java) { vault(FakeDevice().apply { organization = null; unlocked = false }).open(unusedIdentity) }
+        assertThrows(MobileException.NotSignedIn::class.java) { vault(FakeDevice().apply { signedIn = false; unlocked = false }).open(unusedIdentity) }
+    }
 }

@@ -280,4 +280,5 @@
     <string name="invalid_only_totp">Auf diesem Telefon können nur zeitbasierte Codes angezeigt werden.</string>
     <string name="invalid_store_no_keys">Dieser Speicher hat noch keine Schlüssel.</string>
     <string name="invalid_store_not_shared">Die Schlüssel dieses Speichers wurden noch nicht mit diesem Gerät geteilt.</string>
+    <string name="error_nothing_opened">Es gibt noch keinen Speicher zum Öffnen. Füge eine Speicherdatei hinzu oder schließe die Einrichtung des Servers ab.</string>
 </resources>

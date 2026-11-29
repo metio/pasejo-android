@@ -232,4 +232,21 @@ class FillModelTest {
         env.finishAll()
         assertEquals("the file's credential reaches the form; ui: ${model.ui.text}", listOf(listOf("u" to "file-user", "p" to "s3cret")), env.delivered)
     }
+
+    @Test
+    fun anUnlockThatOpensNothingFailsInsteadOfStartingAPeriod() {
+        // The server session ended (12 hours after the sign-in) and there are no store files.
+        val device = FakeDevice().apply {
+            signedIn = false
+            unlocked = false
+        }
+        val (model, env) = model(device = device)
+        env.periodOpen = false
+        model.start()
+        env.finishAll()
+        assertEquals(1, env.authentications)
+        assertNull("the person learns why nothing opened, not an empty list for a site they hold a login for", model.ui.found)
+        assertEquals("text ${R.string.error_not_signed_in} []", model.ui.text)
+        assertEquals("no unlock period starts for stores that did not open", false, env.periodOpen)
+    }
 }

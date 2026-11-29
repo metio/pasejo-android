@@ -191,6 +191,9 @@ class Reread(internal val bytes: ByteArray)
 /** A file listed after the stores were read for an unlock; the next unlock opens it. */
 class NotFetchedException : Exception()
 
+/** An unlock found no store to open: no store file is listed and the server device has not joined. */
+class NothingOpenedException : Exception()
+
 /** A store file that did not open during the last unlock. */
 data class FailedFile(val file: StoreFile, val error: Throwable)
 
@@ -758,12 +761,15 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      * commits that wait. A hardware key agrees only for a short window
      * after authentication, so no decryption of a file `fetched` holds
      * waits on a git host; before the last one, the device's own unlock is
-     * the only network call in that window. Fails only when nothing opened.
+     * the only network call in that window. Fails only when nothing opened:
+     * with the device's error, a file's error, [MobileException.NotSignedIn]
+     * for a device whose session ended, or [NothingOpenedException].
      */
     fun open(identity: KeyAgreement, fetched: Fetched) {
         val waiting = files.open(identity, fetched)
         deviceError = null
-        val joined = device()?.takeIf { it.signedIn() && it.organization() != null }
+        val device = device()
+        val joined = device?.takeIf { it.signedIn() && it.organization() != null }
         if (joined != null) {
             try {
                 joined.unlock(identity)
@@ -772,7 +778,11 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
                 deviceError = error
             }
         }
-        if (!unlocked()) files.failed().firstOrNull()?.let { throw it.error }
+        if (!files.unlocked() && joined?.unlocked() != true) {
+            files.failed().firstOrNull()?.let { throw it.error }
+            if (device != null && !device.signedIn()) throw MobileException.NotSignedIn()
+            throw NothingOpenedException()
+        }
         files.pushWaiting(waiting)
     }
 
