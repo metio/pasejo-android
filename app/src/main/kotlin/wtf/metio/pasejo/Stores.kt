@@ -389,13 +389,18 @@ class FileSource(
         throw error
     }
 
-    /** Notes that `store` reached its repository just now, or not, and whether a save waits for it. */
+    /**
+     * Notes that `store` reached its repository just now, or not, and
+     * whether a save waits for it. Reaching it means the host presented the
+     * pinned key, so a key it presented earlier no longer stops the sync.
+     */
     private fun record(store: String, reached: Boolean, waiting: Boolean? = null) = list.update(store) { file ->
         val settings = file.git ?: return@update file
         file.copy(
             git = settings.copy(
                 lastSync = if (reached) clock() else settings.lastSync,
                 waiting = waiting ?: settings.waiting,
+                presented = if (reached) null else settings.presented,
             ),
         )
     }
@@ -406,7 +411,10 @@ class FileSource(
     fun repository(store: String): GitSettings? = list.all().firstOrNull { it.id == store }?.git
 
     /** Fetches the branch of `store` for [sync], before the authentication. */
-    fun pullForSync(store: String): ByteArray = connected(store) { git().pull(store) }
+    fun pullForSync(store: String): ByteArray = pull(store)
+
+    /** Fetches the branch of the open `store`; a fetch either reaches the host or fails. */
+    private fun pull(store: String): ByteArray = connected(store) { git().pull(store) }.also { record(store, reached = true) }
 
     /**
      * Merges the edits of `store` with `pulled`, its branch as fetched
@@ -594,7 +602,7 @@ class FileSource(
      */
     override fun reread(store: String): Reread {
         val file = file(store)
-        return Reread(if (file.git == null) documents.read(file.uri) else connected(store) { git().pull(store) })
+        return Reread(if (file.git == null) documents.read(file.uri) else pull(store))
     }
 
     /**

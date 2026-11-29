@@ -284,4 +284,39 @@ class GitSyncTest {
         assertEquals("unlock, reopen and background push", 3, handed.size)
         assertTrue("a seed stays in memory", handed.all { seed -> seed.all { it == 0.toByte() } })
     }
+
+    /**
+     * A host that presented another key once, such as on a network that
+     * intercepts SSH, and the pinned key since: the store syncs again
+     * without the person trusting the other key.
+     */
+    @Test
+    fun aSaveWithThePinnedKeyClearsAKeyPresentedEarlier() {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore("mail=pw")
+        val files = platform.vault.files
+        files.open(unusedIdentity)
+        host.hostKey = "ssh-ed25519 AAAAinterceptingKey"
+        files.setSecret("git-1", "mail", "new")
+        runCatching { files.save("git-1", null) }
+        assertEquals("ssh-ed25519 AAAAinterceptingKey", files.presentedKey("git-1"))
+        host.hostKey = HOST_KEY
+        assertEquals(SaveResult.Saved, files.save("git-1", null))
+        assertEquals("mail=new;", host.bytes)
+        assertEquals("the host presented the pinned key again", null, files.presentedKey("git-1"))
+    }
+
+    @Test
+    fun anUnlockWithThePinnedKeyClearsAKeyPresentedEarlier() {
+        val platform = FakePlatform(null)
+        val (_, host) = platform.repositoryStore("mail=pw")
+        val files = platform.vault.files
+        host.hostKey = "ssh-ed25519 AAAAinterceptingKey"
+        files.open(unusedIdentity)
+        assertEquals("ssh-ed25519 AAAAinterceptingKey", files.presentedKey("git-1"))
+        host.hostKey = HOST_KEY
+        files.open(unusedIdentity)
+        assertEquals(listOf("git-1"), files.stores().map { it.id })
+        assertNull(files.presentedKey("git-1"))
+    }
 }
