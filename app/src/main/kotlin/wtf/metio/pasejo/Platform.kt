@@ -13,6 +13,12 @@ interface Platform {
     val requests: InFlight
     val device: DeviceInterface?
 
+    /**
+     * Why the saved server device could not be restored, if it could not;
+     * [device] is `null` then, and the store files open without it.
+     */
+    val restoreError: Throwable?
+
     /** Every store of this phone, from the device and the store files. */
     val vault: Vault
 

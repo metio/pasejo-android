@@ -13,6 +13,7 @@ open class AppPlatform(private val activity: Activity) : Platform {
 
     override val requests: InFlight get() = app.requests
     override val device: DeviceInterface? get() = app.device
+    override val restoreError: Throwable? get() = app.restoreError
     override val vault: Vault get() = app.vault
     override val locks: Int get() = app.locks
     override fun unlocked() = app.unlocked()

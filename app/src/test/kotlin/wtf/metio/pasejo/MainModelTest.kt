@@ -303,13 +303,14 @@ class MainModelTest {
     @Test
     fun aFailedRestoreCanBeRetried() {
         val (model, env) = model()
-        env.restoreError = "key store refused"
+        env.restoreError = java.security.KeyStoreException("key store refused")
         env.restoreFails = true
+        val failed = Route.RestoreFailed("text ${R.string.error_unexpected} []")
         model.render()
-        assertEquals(Route.RestoreFailed("key store refused"), model.ui.route)
+        assertEquals(failed, model.ui.route)
         model.retryRestore()
         env.finishAll()
-        assertEquals(Route.RestoreFailed("key store refused"), model.ui.route)
+        assertEquals(failed, model.ui.route)
         env.restoreFails = false
         model.retryRestore()
         env.finishAll()
@@ -630,5 +631,36 @@ class MainModelTest {
         env.finishAll()
         val listed = env.vault.files.listed()
         assertEquals("one document, one store: ${listed.map { it.id to it.uri }}", 1, listed.size)
+    }
+
+    @Test
+    fun aFailedRestoreLeavesTheStoreFilesReachable() {
+        val (model, env) = model(null, personal)
+        val error = java.security.KeyStoreException("key store refused")
+        env.restoreError = error
+        env.documents(personal to "mail=hunter2")
+        env.periodOpen = false
+        model.render()
+        assertEquals(Route.FilesLocked(Tier.HARDWARE), model.ui.route)
+        model.unlock()
+        env.finishAll()
+        val route = model.ui.route as Route.Stores
+        assertEquals(listOf("Personal"), route.stores.map { it.label })
+        assertEquals("text ${R.string.error_unexpected} []", route.deviceProblem)
+        assertTrue(route.restoreFailed)
+        assertEquals("a new device would replace the saved one", false, route.canConnect)
+    }
+
+    @Test
+    fun comingToTheFrontRetriesAFailedRestore() {
+        val (model, env) = model()
+        env.restoreError = java.security.KeyStoreException("key store refused")
+        model.resume()
+        env.finishAll()
+        assertEquals(1, env.restores)
+        assertTrue(model.ui.route !is Route.RestoreFailed)
+        model.resume()
+        env.finishAll()
+        assertEquals("a restored device is not restored again", 1, env.restores)
     }
 }

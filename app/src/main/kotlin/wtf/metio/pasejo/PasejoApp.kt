@@ -63,8 +63,8 @@ class PasejoApp : Application() {
     var device: Device? = null
         private set
 
-    /** Why the saved device could not be restored, if it could not. */
-    var restoreError: String? = null
+    /** Why the saved device could not be restored, if it could not; the screens word it. */
+    var restoreError: Throwable? = null
         private set
 
     val managed: ManagedConfig
@@ -125,7 +125,7 @@ class PasejoApp : Application() {
             device = states.load()?.let { Device.restore(it, keys.signer(), TrustAnchors.system()) }
             restoreError = null
         } catch (error: Exception) {
-            restoreError = error.message ?: error.javaClass.simpleName
+            restoreError = error
         }
     }
 

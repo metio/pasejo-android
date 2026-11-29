@@ -91,6 +91,8 @@ sealed interface Route {
         val problem: String? = null,
         /** Whether the server device's session ended, so the screen offers to sign in again. */
         val signIn: Boolean = false,
+        /** Whether the saved server device could not be restored, so the screen offers to try again. */
+        val restoreFailed: Boolean = false,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -230,8 +232,6 @@ data class MainUi(
 
 /** What the main screen needs from the app and the platform. */
 interface MainEnvironment : Platform {
-    val restoreError: String?
-
     /** Tries the saved device again, setting or clearing [restoreError]. */
     fun restore()
     val managed: ManagedConfig
@@ -358,7 +358,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         // other store is still locked.
         val lockedSync = syncStore?.takeIf { !env.unlocked() }?.let(::syncRoute)
         val route = when {
-            error != null -> Route.RestoreFailed(error)
+            // Store files open without the server device, so a failed
+            // restore leaves them reachable and is named beside them.
+            error != null && env.vault.files.listed().isEmpty() -> Route.RestoreFailed(env.describe(error))
             adding -> return addFileRoute()
             creating -> Route.CreateFile(createLabel, createProblem)
             repositoryOpen -> repositoryRoute()
@@ -518,6 +520,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun storesRoute(device: DeviceInterface?): Route.Stores {
         val vault = env.vault
         val signIn = device != null && !device.signedIn()
+        val restoreError = env.restoreError
         return Route.Stores(
             stores = vault.listed().map {
                 StoreRow(
@@ -533,13 +536,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = (if (signIn) MobileException.NotSignedIn() else vault.deviceError)?.let(env::describe),
+            deviceProblem = (if (signIn) MobileException.NotSignedIn() else restoreError ?: vault.deviceError)?.let(env::describe),
             offerAutofill = env.autofillMissing(),
             unlockChoices = env.managed.unlockChoices(),
             unlockSeconds = env.unlockSeconds(),
-            canConnect = device == null,
+            // A new device would replace the saved one that failed to restore.
+            canConnect = device == null && restoreError == null,
             problem = saveProblem,
             signIn = signIn,
+            restoreFailed = restoreError != null,
         )
     }
 
@@ -1292,6 +1297,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun retryRestore() = work({ env.restore() }) { render() }
+
+    /**
+     * Draws the screen as it comes to the front. A restore that failed is
+     * tried again first, since the key store refuses while the phone is
+     * locked, as when a background sync started the app.
+     */
+    fun resume() = if (env.restoreError != null && !working) retryRestore() else render()
 
     fun create(values: SetupValues) {
         env.setup = values

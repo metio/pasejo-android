@@ -54,6 +54,7 @@ class FillActivity : ComponentActivity() {
         FillPickerScreen(
             request = describe(found.request),
             offline = ui.offline,
+            notice = ui.notice,
             matches = found.matches,
             lookalikes = found.lookalikes,
             onChoose = model::choose,

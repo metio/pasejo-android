@@ -598,6 +598,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     val documents get() = docs.texts
     override val vault = Vault({ device }, FileSource(core, fileList, docs, git, seeds, { time }, { waits++ }))
     override val requests = InFlight()
+    override var restoreError: Throwable? = null
     val queue = ArrayDeque<() -> Unit>()
     var authentication: Result<() -> KeyAgreement>? = Result.success { unusedIdentity }
     var authentications = 0
@@ -666,13 +667,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     val browsed = mutableListOf<String>()
     var resetInsideRequest: Boolean? = null
 
-    override var restoreError: String? = null
     var restoreFails = false
     var restores = 0
 
     override fun restore() {
         restores++
-        restoreError = if (restoreFails) "key store refused" else null
+        restoreError = if (restoreFails) java.security.KeyStoreException("key store refused") else null
     }
     override var managed = ManagedConfig()
     override var keyTier: Tier? = Tier.HARDWARE
