@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
@@ -86,7 +87,7 @@ class FakeDevice : DeviceInterface {
     override fun deviceId() = "device-1".also { call("deviceId") }
     override fun enrollment(): Enrollment {
         call("enrollment")
-        if (organization == null) throw MobileException.Invalid("the device has not joined an organization")
+        if (organization == null) throw MobileException.Invalid(InvalidReason.NOT_JOINED)
         return enrollment ?: throw MobileException.NotFound()
     }
     override fun fill(request: FillRequest, store: String, name: String): FillCredential {
@@ -105,7 +106,7 @@ class FakeDevice : DeviceInterface {
     override fun join(org: String, genesis: String): Enrollment {
         call("join")
         joins++
-        if (organization != null && organization != org) throw MobileException.Invalid("this device belongs to another organization")
+        if (organization != null && organization != org) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
         joinError?.let { throw it }
         val enrolled = enrollment ?: Enrollment(pending = true, active = false)
         enrollment = enrolled
@@ -283,9 +284,9 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     override fun reveal(id: String, name: String) = secret(id, name)
     override fun totp(id: String, name: String): TotpCode {
         val store = file(id)
-        if (name in store.hotp) throw MobileException.Invalid("not a TOTP entry")
+        if (name in store.hotp) throw MobileException.Invalid(InvalidReason.ONLY_TOTP)
         val secret = store.totp[name] ?: throw MobileException.NotFound()
-        if (secret == "bad") throw MobileException.Invalid("the secret is not base32")
+        if (secret == "bad") throw MobileException.Invalid(InvalidReason.INVALID_ONE_TIME_PASSWORD)
         return TotpCode("654321", 10u)
     }
     override fun query(request: FillRequest, verifier: DomainVerifier?) =

@@ -293,4 +293,6 @@
     <string name="action_forget_server">忘记服务器</string>
     <string name="forget_server_title">忘记此服务器？</string>
     <string name="forget_server_explanation">应用会从服务器注销并忘记其设备。密钥和存储文件会保留，你可以通过“添加存储库”重新设置服务器。</string>
+    <string name="invalid_store_epoch_keys">此手机缺少此存储库部分内容的密钥。请让管理员再次与此设备共享该存储库。</string>
+    <string name="invalid_app_links">该应用的网站未确认此应用，因此不提供其密码。</string>
 </resources>

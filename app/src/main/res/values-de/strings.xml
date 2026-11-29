@@ -293,4 +293,6 @@
     <string name="action_forget_server">Server vergessen</string>
     <string name="forget_server_title">Diesen Server vergessen?</string>
     <string name="forget_server_explanation">Die App meldet sich vom Server ab und vergisst ihr Gerät dort. Die Schlüssel und die Speicherdateien bleiben, und über „Speicher hinzufügen“ kannst du erneut einen Server einrichten.</string>
+    <string name="invalid_store_epoch_keys">Diesem Telefon fehlen die Schlüssel für einen Teil dieses Speichers. Bitte eine Administratorin oder einen Administrator, den Speicher erneut mit diesem Gerät zu teilen.</string>
+    <string name="invalid_app_links">Die Website der App bestätigt diese App nicht, deshalb werden ihre Passwörter nicht angeboten.</string>
 </resources>

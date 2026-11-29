@@ -293,4 +293,6 @@
     <string name="action_forget_server">Oublier le serveur</string>
     <string name="forget_server_title">Oublier ce serveur ?</string>
     <string name="forget_server_explanation">L’application se déconnecte du serveur et oublie son appareil. Les clés et les fichiers de coffre sont conservés, et vous pouvez configurer à nouveau un serveur avec « Ajouter un coffre ».</string>
+    <string name="invalid_store_epoch_keys">Il manque à ce téléphone les clés d’une partie de ce coffre. Demandez à un administrateur de partager à nouveau le coffre avec cet appareil.</string>
+    <string name="invalid_app_links">Le site web de l’application ne confirme pas cette application, ses mots de passe ne sont donc pas proposés.</string>
 </resources>

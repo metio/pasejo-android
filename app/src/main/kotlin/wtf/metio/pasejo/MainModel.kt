@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.StoreView
@@ -1477,7 +1478,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         busy(R.string.sign_in_finishing)
         work({ env.persisting { device.finishSignIn(redirect) } }) { result ->
             result.onFailure { error ->
-                if (error is MobileException.Invalid && error.reason == InvalidReasons.NO_SIGN_IN) render() else failed(error)
+                if (error is MobileException.Invalid && error.reason == InvalidReason.NO_SIGN_IN) render() else failed(error)
             }
             result.onSuccess {
                 deviceArrived()

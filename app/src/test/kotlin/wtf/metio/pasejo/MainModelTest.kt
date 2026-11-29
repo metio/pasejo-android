@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.MobileException
@@ -596,7 +597,7 @@ class MainModelTest {
         var pending = false
         override fun startSignIn(redirectUri: String) = fake.startSignIn(redirectUri).also { pending = true }
         override fun finishSignIn(redirect: String) {
-            if (!pending) throw MobileException.Invalid(InvalidReasons.NO_SIGN_IN)
+            if (!pending) throw MobileException.Invalid(InvalidReason.NO_SIGN_IN)
             pending = false
             fake.finishSignIn(redirect)
             fake.signedIn = true

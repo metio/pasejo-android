@@ -295,4 +295,6 @@
     <string name="action_forget_server">Forget server</string>
     <string name="forget_server_title">Forget this server?</string>
     <string name="forget_server_explanation">The app signs out of the server and forgets its device. The keys and the store files stay, and you can set up a server again with “Add store”.</string>
+    <string name="invalid_store_epoch_keys">This phone lacks the keys for part of this store. Ask an admin to share the store with this device again.</string>
+    <string name="invalid_app_links">The app’s website does not confirm this app, so its passwords are not offered.</string>
 </resources>
