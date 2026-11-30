@@ -123,8 +123,8 @@ jobs:
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
-      - name: Build the test APKs
-        run: gradle --no-daemon -Ppasejo.dir=pasejo assembleDebug assembleDebugAndroidTest
+      - name: Build the APKs
+        run: gradle --no-daemon -Ppasejo.dir=pasejo assembleDebug assembleDebugAndroidTest assembleRelease
       - name: Run on an emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -132,7 +132,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: gradle --no-daemon -Ppasejo.dir=pasejo connectedDebugAndroidTest
+          script: |
+            gradle --no-daemon -Ppasejo.dir=pasejo connectedDebugAndroidTest
+            dev/release-smoke.sh app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
