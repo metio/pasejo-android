@@ -8,3 +8,8 @@
 -keep class wtf.metio.pasejo.core.** { *; }
 -dontwarn java.awt.**
 -keep class wtf.metio.pasejo.git.** { *; }
+
+# WorkManager opens its Room database through WorkDatabase_Impl's no-argument
+# constructor, found by reflection. Room 2.6's own rule keeps database classes
+# without their members, and R8's full mode keeps no constructor implicitly.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
