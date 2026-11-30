@@ -76,6 +76,8 @@ jobs:
           for trace in model/traces/*.itf.json; do
             cp "${trace}" "${RUNNER_TEMP}/traces/committed-$(basename "${trace}")"
           done
+      - name: Allow the repository root for breto
+        run: breto allow --dir "${GITHUB_WORKSPACE}"
       - name: Build and test
         run: PASEJO_MODEL_TRACES="${RUNNER_TEMP}/traces" gradle --no-daemon -Ppasejo.dir=pasejo assembleDebug assembleRelease testDebugUnitTest
       - name: Upload test reports
