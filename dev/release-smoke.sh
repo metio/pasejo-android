@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: 0BSD
 
 # Installs a minified release APK on the attached device or emulator, signed
-# with the debug key, launches it and fails when it does not stay running.
+# with a throwaway key, launches it and fails when it does not stay running.
 # Shrinking only happens in the release variant, so a rule R8 needs and lacks
 # surfaces nowhere else before the release.
 #
@@ -23,7 +23,6 @@ sdk="${ANDROID_HOME:-$(sed -n 's/^sdk\.dir=//p' local.properties 2>/dev/null)}"
 adb="${sdk}/platform-tools/adb"
 apksigner="$(find "${sdk}/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
 [ -n "${apksigner}" ] || { echo "no apksigner below ${sdk}/build-tools" >&2; exit 2; }
-keystore="${HOME}/.android/debug.keystore"
 
 if "${adb}" shell pm path "${package}" | grep -q '^package:'; then
   echo "${package} is already installed; uninstall it first or pick another device" >&2
@@ -33,8 +32,10 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"; "${adb}" uninstall "${package}" > /dev/null 2>&1 || true' EXIT
 
-"${apksigner}" sign --ks "${keystore}" --ks-pass pass:android --ks-key-alias androiddebugkey \
-  --out "${work}/smoke.apk" "${apk}" 2> /dev/null
+keytool -genkeypair -keystore "${work}/smoke.p12" -storetype PKCS12 -storepass smoke-only \
+  -alias smoke -keyalg EC -groupname secp256r1 -dname CN=smoke -validity 1 2> /dev/null
+"${apksigner}" sign --ks "${work}/smoke.p12" --ks-pass pass:smoke-only --ks-key-alias smoke \
+  --out "${work}/smoke.apk" "${apk}"
 "${adb}" install "${work}/smoke.apk" > /dev/null
 "${adb}" logcat -b crash -c
 activity="$("${adb}" shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "${package}" | tail -n 1 | tr -d '\r')"
