@@ -1,0 +1,229 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.StoreView
+
+/**
+ * Replays the traces of `model/routes.qnt` against [MainModel] and the
+ * fakes: every step runs the trace's action, finishes every request, and
+ * compares the screen, its back arrow, the store it shows and that store's
+ * secrets with the model's state. The traces come from `model/traces`, or
+ * from the directory `PASEJO_MODEL_TRACES` names, which CI fills with
+ * fresh random runs.
+ */
+class RouteModelReplayTest {
+    @Test
+    fun theModelsTracesReplayAgainstMainModel() {
+        val dir = System.getenv("PASEJO_MODEL_TRACES")?.let(::File) ?: File("../model/traces")
+        val traces = dir.listFiles { file -> file.name.endsWith(".itf.json") }.orEmpty().sortedBy { it.name }
+        assertTrue("no traces in ${dir.absolutePath}", traces.isNotEmpty())
+        for (trace in traces) {
+            Replay(trace.name, JSONObject(trace.readText()).getJSONArray("states")).run()
+        }
+    }
+}
+
+private const val DOCUMENT = "content://personal"
+private const val REPOSITORY = "git-1"
+private const val SERVER = "s1"
+
+private class Replay(private val trace: String, private val states: JSONArray) {
+    private val first = states.getJSONObject(0).getJSONObject("s")
+    private val env = FakeEnvironment(
+        when (first.getString("device")) {
+            "none" -> null
+            "signedOut" -> FakeDevice().apply { signedIn = false }
+            else -> FakeDevice()
+        },
+    )
+    private val model = MainModel(env)
+
+    init {
+        env.redraw = model::render
+        // The document exists whether it is listed or not, so choosing it lists it.
+        env.documents[DOCUMENT] = "mail=pw;"
+        val files = set(first.get("files"))
+        if ("file" in files) env.fileList.add(StoreFile("file-1", DOCUMENT, "Personal"))
+        if ("repo" in files) env.repositoryStore("mail=pw;", id = REPOSITORY)
+        env.managed = ManagedConfig(
+            serverUrl = "https://policy.example".takeIf { first.getBoolean("managedServer") },
+            allowCopy = first.getBoolean("allowCopy"),
+        )
+        env.periodOpen = false
+        (env.device as? FakeDevice)?.unlocked = false
+    }
+
+    fun run() {
+        if (first.getBoolean("period")) {
+            model.unlock()
+            env.finishAll()
+        }
+        model.render()
+        env.finishAll()
+        compare(0)
+        for (index in 1 until states.length()) {
+            perform(states.getJSONObject(index).getString("lastAction"), index)
+            env.finishAll()
+            compare(index)
+        }
+    }
+
+    private val fake get() = env.device as FakeDevice
+
+    /** The id of the listed store file in a document, which a chosen file names afresh. */
+    private val fileId get() = env.vault.files.listed().first { it.git == null }.id
+
+    private fun view(id: String): StoreView = env.vault.stores().first { it.id == id }
+
+    private val shownStore: StoreView
+        get() = when (val route = model.ui.route) {
+            is Route.Entries -> route.store
+            is Route.Entry -> route.store
+            is Route.EditSecret -> route.store
+            is Route.Conflicts -> route.store
+            is Route.Recipients -> route.store
+            is Route.AddRecipient -> route.store
+            else -> error("$trace: ${route::class.simpleName} shows no store")
+        }
+
+    private fun row(id: String) = (model.ui.route as Route.Stores).stores.first { it.fileId == id }
+
+    private fun perform(action: String, index: Int) {
+        when (action) {
+            "back" -> model.back()
+            "connect" -> model.connect()
+            "addFile" -> model.addFile()
+            "newFile" -> model.newFile()
+            "addRepository" -> model.addRepository()
+            "chooseFile" -> model.fileChosen(DOCUMENT, "Personal")
+            "createFile" -> {
+                model.chooseLocation("Personal")
+                env.finishAll()
+                model.documentCreated(DOCUMENT, "Personal.age")
+            }
+            "submitRepository" -> model.submitRepository("New", "git@example.org:me/new.git", "main", "new.age")
+            "editRepository" -> model.editRepository()
+            "cancelRepository" -> model.cancelRepository()
+            "unlock" -> model.unlock()
+            "create" -> model.create(env.setup)
+            "signIn" -> {
+                model.signIn()
+                env.finishAll()
+                fake.signedIn = true
+                model.finishSignIn("${MainActivity.REDIRECT}?code=c&state=s")
+            }
+            "reset" -> model.reset()
+            "lock" -> model.lock()
+            "openServer" -> model.openStore(view(SERVER))
+            "openFile" -> model.openStore(view(fileId))
+            "openRepo" -> model.openStore(view(REPOSITORY))
+            "openPhone" -> model.openPhone()
+            "openSync" -> if (model.ui.route is Route.Entries) model.openSync() else model.openSync(REPOSITORY)
+            "removeFile" -> model.removeFile(row(fileId))
+            "removeRepo" -> model.removeFile(row(REPOSITORY))
+            "openEntry" -> model.openEntry(shownStore.secrets.first())
+            "addSecret" -> model.addSecret()
+            "openRecipients" -> model.openRecipients()
+            "addRecipient" -> model.addRecipient()
+            "saveRecipient" -> model.saveRecipient("r$index", "age1r$index")
+            "saveSecret" -> {
+                val form = model.ui.route as Route.EditSecret
+                model.saveSecret(if (form.new) "s$index" else form.name, "v$index")
+            }
+            "saveConflicting" -> {
+                // Another device changed the document so that the merge conflicts.
+                val form = model.ui.route as Route.EditSecret
+                env.documents[DOCUMENT] = env.documents.getValue(DOCUMENT) + "!other$index=age1other$index;"
+                env.core.conflicting += FileConflict("secret", form.name)
+                model.saveSecret(form.name, "v$index")
+                env.finishAll()
+                env.core.conflicting.clear()
+            }
+            "resolve" -> model.retrySave(shownStore)
+            "discard" -> model.discardEdits(shownStore)
+            "editSecret" -> model.editSecret(shownStore, (model.ui.route as Route.Entry).name)
+            "renameSecret" -> model.renameSecret(shownStore, (model.ui.route as Route.Entry).name, "n$index")
+            "removeSecret" -> model.removeSecret(shownStore, (model.ui.route as Route.Entry).name)
+            "sessionEnds" -> {
+                fake.signedIn = false
+                model.render()
+            }
+            "forbidCopy", "permitCopy" -> {
+                env.managed = env.managed.copy(allowCopy = action == "permitCopy")
+                model.render()
+            }
+            else -> error("$trace: unknown action $action")
+        }
+    }
+
+    private fun compare(index: Int) {
+        val state = states.getJSONObject(index)
+        val s = state.getJSONObject("s")
+        val step = "$trace, state $index after ${state.getString("lastAction")}"
+        val route = state.getString("route")
+        assertEquals(step, route, routeName(model.ui.route))
+        assertEquals("$step: back arrow", route in NAVIGABLE, model.ui.navigable)
+        val store = s.getString("store")
+        if (route in STORE_ROUTES) {
+            val shown = shownStore
+            assertEquals("$step: store", store, kind(shown.id))
+            assertEquals("$step: secrets", number(map(s.get("secrets")).getValue(store)), shown.secrets.size)
+        }
+        if (route == "Stores") {
+            val open = (model.ui.route as Route.Stores).stores.mapNotNull { it.view?.id }.map(::kind).toSet()
+            assertEquals("$step: open stores", opened(s), open)
+        }
+    }
+
+    private fun kind(id: String) = when (id) {
+        SERVER -> "server"
+        REPOSITORY -> "repo"
+        else -> "file"
+    }
+
+    /** The stores the model's state has open, as `opened` in routes.qnt says. */
+    private fun opened(s: JSONObject): Set<String> {
+        val device = s.getString("device") == "joined" && s.getBoolean("deviceOpen")
+        val files = s.getBoolean("filesOpen")
+        if (!s.getBoolean("period") || !(device || files)) return emptySet()
+        return (if (device) setOf("server") else emptySet()) + (if (files) set(s.get("files")) else emptySet())
+    }
+
+    companion object {
+        val NAVIGABLE = setOf(
+            "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
+            "AddRecipient", "ThisPhone", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+        )
+        val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient")
+
+        fun routeName(route: Route): String = when (route) {
+            is Route.Setup -> if (route.cancellable) "SetupCancellable" else "Setup"
+            is Route.AddRepository -> if (route.step == RepositoryStep.FORM) "AddRepositoryForm" else "AddRepositoryKey"
+            else -> route::class.simpleName.orEmpty()
+        }
+
+        /** An ITF set of strings. */
+        fun set(value: Any): Set<String> {
+            val items = (value as JSONObject).getJSONArray("#set")
+            return (0 until items.length()).map(items::getString).toSet()
+        }
+
+        /** An ITF map, keyed by strings. */
+        fun map(value: Any): Map<String, Any> {
+            val pairs = (value as JSONObject).getJSONArray("#map")
+            return (0 until pairs.length()).associate { pairs.getJSONArray(it).let { pair -> pair.getString(0) to pair.get(1) } }
+        }
+
+        /** An ITF integer. */
+        fun number(value: Any): Int = (value as JSONObject).getString("#bigint").toInt()
+    }
+}

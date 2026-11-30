@@ -1,0 +1,397 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+/**
+ * The screen routing of MainModel: the screen render() draws for the
+ * model's flags and the app's state, what back() and the actions each
+ * screen offers change, and what every reachable state keeps.
+ *
+ * Requests run to completion inside their action, as the replay finishes
+ * every queued request before it compares, so Busy and Failed never show.
+ * Stores are "server" (the server device's), "file" (a store file) and
+ * "repo" (a store in a git repository); "" is none. RouteModelReplayTest
+ * replays the traces against MainModel and its fakes.
+ */
+module routes {
+  type S = {
+    // MainModel's own flags
+    adding: bool,
+    creating: bool,
+    repositoryOpen: bool,
+    repositoryEditing: bool,
+    connecting: bool,
+    syncStore: bool,
+    phoneOpen: bool,
+    store: str,
+    entry: bool,
+    recipientsOpen: bool,
+    conflicts: bool,
+    recipientDraft: bool,
+    // "" without a draft, "new" for a new secret, "edit" for a stored one
+    draft: str,
+    // the app: "none", "signedOut" or "joined"
+    device: str,
+    files: Set[str],
+    period: bool,
+    deviceOpen: bool,
+    filesOpen: bool,
+    managedServer: bool,
+    allowCopy: bool,
+    pending: bool,
+    // how many secrets each store holds
+    secrets: str -> int,
+  }
+
+  type Rendered = { s: S, route: str }
+
+  pure val STORES = Set("server", "file", "repo")
+  pure val MAX_SECRETS = 3
+
+  pure val NAVIGABLE = Set(
+    "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
+    "AddRecipient", "ThisPhone", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+  )
+
+  /** Whether the screen shows a back arrow, as MainUi.navigable says. */
+  pure def navigable(route: str): bool = NAVIGABLE.contains(route)
+
+  /** The screens that belong to one store. */
+  pure val STORE_ROUTES = Set("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient")
+
+  /** env.unlocked(): the unlock period runs and the device's stores or the files are open. */
+  pure def unlocked(s: S): bool = s.period and ((s.device == "joined" and s.deviceOpen) or s.filesOpen)
+
+  /** The stores vault.stores() lists. */
+  pure def opened(s: S): Set[str] =
+    if (not(unlocked(s))) Set()
+    else {
+      val server = if (s.device == "joined" and s.deviceOpen) Set("server") else Set()
+      val files = if (s.filesOpen) s.files else Set()
+      server.union(files)
+    }
+
+  pure def editor(store: str): bool = store == "file" or store == "repo"
+
+  pure def forgetEdits(s: S): S = s.with("draft", "").with("recipientDraft", false).with("conflicts", false)
+
+  pure def lockAll(s: S): S = s.with("period", false).with("deviceOpen", false).with("filesOpen", false)
+
+  /** deviceArrived(): a device that came into the app locks the open files, so one unlock opens both. */
+  pure def arrived(s: S): S = if (s.device != "none" and unlocked(s)) lockAll(s) else s
+
+  // ---------------------------------------------------------------- render
+
+  pure def repositoryRoute(s: S): str =
+    if (not(s.pending) or s.repositoryEditing) "AddRepositoryForm" else "AddRepositoryKey"
+
+  pure def openRoute(s0: S): Rendered =
+    if (s0.syncStore and s0.files.contains("repo")) { s: s0, route: "Sync" }
+    else {
+      // syncRoute forgets a Sync section whose store is no longer listed
+      val s = s0.with("syncStore", false)
+      if (s.phoneOpen) { s: s, route: "ThisPhone" }
+      else if (s.store == "") { s: s, route: "Stores" }
+      else if (not(opened(s).contains(s.store))) {
+        s: forgetEdits(s.with("store", "").with("entry", false).with("recipientsOpen", false)),
+        route: "Stores",
+      }
+      else if (s.conflicts) { s: s, route: "Conflicts" }
+      else if (s.recipientDraft) { s: s, route: "AddRecipient" }
+      else {
+        // a stored secret's draft leaves as soon as copying is forbidden
+        val s2 = if (s.draft == "edit" and not(s.allowCopy)) s.with("draft", "") else s
+        if (s2.draft != "") { s: s2, route: "EditSecret" }
+        else if (s2.recipientsOpen and editor(s2.store)) { s: s2, route: "Recipients" }
+        else if (s2.entry) { s: s2, route: "Entry" }
+        else { s: s2, route: "Entries" }
+      }
+    }
+
+  pure def withoutDevice(s: S): Rendered =
+    if (s.connecting or (s.files == Set() and s.managedServer)) {
+      s: s,
+      route: if (s.connecting) "SetupCancellable" else "Setup",
+    }
+    else if (s.files == Set()) { s: s, route: "Welcome" }
+    else if (not(unlocked(s))) { s: forgetEdits(s), route: "FilesLocked" }
+    else openRoute(s)
+
+  pure def signedOut(s: S): Rendered =
+    if (s.files == Set()) { s: s, route: "SignIn" }
+    else if (not(unlocked(s))) { s: forgetEdits(s), route: "FilesLocked" }
+    else openRoute(s)
+
+  /** MainModel.render(). */
+  pure def render(s0: S): Rendered = {
+    // The locked Sync section is looked up before anything else, so it
+    // forgets a store that is no longer listed whatever shows.
+    val s = if (s0.syncStore and not(unlocked(s0)) and not(s0.files.contains("repo"))) s0.with("syncStore", false) else s0
+    if (s.adding) { s: s, route: "AddFile" }
+    else if (s.creating) { s: s, route: "CreateFile" }
+    else if (s.repositoryOpen) { s: s, route: repositoryRoute(s) }
+    else if (s.syncStore and not(unlocked(s))) { s: s, route: "Sync" }
+    else if (s.device == "none") withoutDevice(s)
+    else if (s.device == "signedOut") signedOut(s)
+    else if (not(unlocked(s))) { s: forgetEdits(s), route: "Locked" }
+    else openRoute(s)
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  /** MainModel.back(), before its render. */
+  pure def back(s: S): S =
+    if (s.adding) s.with("adding", false)
+    else if (s.creating) s.with("creating", false)
+    else if (s.repositoryOpen and s.repositoryEditing and s.pending) s.with("repositoryEditing", false)
+    else if (s.repositoryOpen) s.with("repositoryOpen", false).with("repositoryEditing", false)
+    else if (s.connecting) s.with("connecting", false)
+    else if (s.syncStore) s.with("syncStore", false)
+    else if (s.phoneOpen) s.with("phoneOpen", false)
+    else if (s.conflicts) s.with("conflicts", false)
+    else if (s.recipientDraft) s.with("recipientDraft", false)
+    else if (s.draft != "") s.with("draft", "")
+    else if (s.recipientsOpen) s.with("recipientsOpen", false)
+    else if (s.entry) s.with("entry", false)
+    else s.with("store", "")
+
+  /**
+   * Platform.addStoreFile and createStoreFile: the file is listed and
+   * open; while the stores were closed the same authentication opens
+   * every store, and the unlock period starts.
+   */
+  pure def joining(s: S, file: str): S = {
+    val wasOpen = unlocked(s)
+    val listed = s.with("files", s.files.union(Set(file))).with("filesOpen", true).with("period", true)
+    if (wasOpen) listed else listed.with("deviceOpen", s.device == "joined" or s.deviceOpen)
+  }
+
+  pure def openStore(s: S, store: str): S = s.with("store", store).with("recipientsOpen", false)
+
+  pure def removed(s: S, file: str): S = {
+    val files = s.files.exclude(Set(file))
+    s.with("files", files).with("filesOpen", s.filesOpen and files != Set())
+  }
+
+  pure def count(s: S): int = s.secrets.get(s.store)
+
+  pure def counted(s: S, delta: int): S = s.with("secrets", s.secrets.set(s.store, count(s) + delta))
+
+  /** What `a` changes before its render. */
+  pure def act(a: str, s: S): S =
+    if (a == "back") back(s)
+    else if (a == "connect") s.with("connecting", true)
+    else if (a == "addFile") s.with("adding", true)
+    else if (a == "newFile") s.with("creating", true)
+    else if (a == "addRepository") s.with("repositoryOpen", true).with("repositoryEditing", false)
+    else if (a == "chooseFile") {
+      // a document listed already is shown as its store
+      if (s.files.contains("file"))
+        forgetEdits(s.with("adding", false)
+          .with("store", if (opened(s).contains("file")) "file" else "")
+          .with("entry", false)
+          .with("recipientsOpen", false))
+      else joining(s, "file").with("adding", false)
+    }
+    else if (a == "createFile")
+      forgetEdits(joining(s, "file")
+        .with("creating", false)
+        .with("store", "file")
+        .with("entry", false)
+        .with("recipientsOpen", false)
+        .with("secrets", s.secrets.set("file", 0)))
+    else if (a == "submitRepository") s.with("pending", true).with("repositoryEditing", false)
+    else if (a == "editRepository") s.with("repositoryEditing", true)
+    else if (a == "cancelRepository") s.with("pending", false).with("repositoryOpen", false).with("repositoryEditing", false)
+    else if (a == "unlock")
+      s.with("period", true).with("deviceOpen", s.device == "joined").with("filesOpen", s.files != Set())
+    else if (a == "create") arrived(s.with("device", "joined").with("deviceOpen", true).with("connecting", false))
+    else if (a == "signIn") arrived(s.with("device", "joined"))
+    else if (a == "reset")
+      // reset() keeps the draft, the recipient draft and the conflicts;
+      // the locked screen it is offered on forgot them already
+      s.with("adding", false).with("creating", false).with("repositoryOpen", false).with("repositoryEditing", false)
+        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("store", "")
+        .with("entry", false).with("recipientsOpen", false)
+        .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
+        .with("pending", false)
+    else if (a == "lock") lockAll(s)
+    else if (a == "openServer") openStore(s, "server")
+    else if (a == "openFile") openStore(s, "file")
+    else if (a == "openRepo") openStore(s, "repo")
+    else if (a == "openPhone") s.with("phoneOpen", true)
+    else if (a == "openSync") s.with("syncStore", true)
+    else if (a == "removeFile") removed(s, "file")
+    else if (a == "removeRepo") removed(s, "repo")
+    else if (a == "openEntry") s.with("entry", true)
+    else if (a == "addSecret") s.with("draft", "new")
+    else if (a == "openRecipients") s.with("recipientsOpen", true)
+    else if (a == "addRecipient") s.with("recipientDraft", true)
+    else if (a == "saveRecipient") s.with("recipientDraft", false)
+    else if (a == "saveSecret") {
+      val saved = if (s.draft == "new") counted(s, 1) else s
+      saved.with("draft", "").with("entry", true)
+    }
+    else if (a == "saveConflicting") s.with("conflicts", true)
+    else if (a == "resolve") s.with("conflicts", false)
+    else if (a == "discard") forgetEdits(s)
+    else if (a == "editSecret") (if (s.allowCopy) s.with("draft", "edit") else s)
+    else if (a == "renameSecret") s
+    else if (a == "removeSecret") counted(s, -1).with("entry", false)
+    // the environment
+    else if (a == "sessionEnds") s.with("device", "signedOut").with("deviceOpen", s.deviceOpen and not(s.period))
+    else if (a == "forbidCopy") s.with("allowCopy", false)
+    else if (a == "permitCopy") s.with("allowCopy", true)
+    else s
+
+  pure def when(condition: bool, actions: Set[str]): Set[str] = if (condition) actions else Set()
+
+  /** The actions the screen `route` offers, as MainActivity wires them, besides back. */
+  pure def screenActions(route: str, s: S): Set[str] =
+    if (route == "Welcome") Set("connect", "addFile", "newFile", "addRepository")
+    else if (route == "AddFile") Set("chooseFile")
+    else if (route == "CreateFile") when(not(s.files.contains("file")), Set("createFile"))
+    else if (route == "AddRepositoryForm") Set("submitRepository").union(when(s.pending, Set("cancelRepository")))
+    else if (route == "AddRepositoryKey") Set("editRepository", "cancelRepository")
+    else if (route == "FilesLocked") Set("unlock").union(when(s.device == "signedOut", Set("signIn")))
+    else if (route == "Setup" or route == "SetupCancellable") Set("create")
+    else if (route == "SignIn") Set("signIn", "reset")
+    else if (route == "Locked") Set("unlock", "reset")
+    else if (route == "Stores") {
+      val open = opened(s)
+      Set("lock", "addFile", "newFile", "openPhone", "addRepository")
+        .union(when(open.contains("server"), Set("openServer")))
+        .union(when(open.contains("file"), Set("openFile")))
+        .union(when(open.contains("repo"), Set("openRepo")))
+        .union(when(s.files.contains("repo") and not(open.contains("repo")), Set("openSync")))
+        .union(when(s.files.contains("file"), Set("removeFile")))
+        .union(when(s.files.contains("repo"), Set("removeRepo")))
+        .union(when(s.device == "none", Set("connect")))
+        .union(when(s.device == "signedOut", Set("signIn")))
+    }
+    else if (route == "ThisPhone") when(s.files.contains("repo"), Set("openSync"))
+    else if (route == "Entries")
+      when(count(s) > 0, Set("openEntry"))
+        .union(when(editor(s.store) and count(s) < MAX_SECRETS, Set("addSecret")))
+        .union(when(editor(s.store), Set("openRecipients")))
+        .union(when(s.store == "repo", Set("openSync")))
+    else if (route == "Recipients") Set("addRecipient")
+    else if (route == "AddRecipient") Set("saveRecipient")
+    else if (route == "EditSecret")
+      Set("saveSecret").union(when(s.draft == "edit" and s.store == "file", Set("saveConflicting")))
+    else if (route == "Conflicts") Set("resolve", "discard")
+    else if (route == "Entry") when(editor(s.store), Set("editSecret", "renameSecret", "removeSecret"))
+    else Set()
+
+  /** Everything the person can do on `route`. */
+  pure def offered(route: str, s: S): Set[str] = screenActions(route, s).union(when(navigable(route), Set("back")))
+
+  /** What can happen on any screen: the screen turns off, the session ends, the policy changes. */
+  pure def events(s: S): Set[str] =
+    Set("lock", if (s.allowCopy) "forbidCopy" else "permitCopy").union(when(s.device == "joined", Set("sessionEnds")))
+
+  // ---------------------------------------------------------------- the machine
+
+  var s: S
+  var route: str
+  var lastAction: str
+  var previous: str
+
+  action show(state: S, name: str): bool = {
+    val drawn = render(state)
+    all {
+      s' = drawn.s,
+      route' = drawn.route,
+      lastAction' = name,
+      previous' = route,
+    }
+  }
+
+  /** The first render of `state`. */
+  action begin(state: S): bool = {
+    val drawn = render(state)
+    all { s' = drawn.s, route' = drawn.route, lastAction' = "init", previous' = "" }
+  }
+
+  action init = {
+    nondet device = Set("none", "signedOut", "joined").oneOf()
+    nondet files = Set(Set(), Set("file"), Set("repo"), Set("file", "repo")).oneOf()
+    nondet period = Set(true, false).oneOf()
+    nondet managedServer = Set(true, false).oneOf()
+    nondet allowCopy = Set(true, false).oneOf()
+    begin({
+      adding: false, creating: false, repositoryOpen: false, repositoryEditing: false,
+      connecting: false, syncStore: false, phoneOpen: false,
+      store: "", entry: false, recipientsOpen: false,
+      conflicts: false, recipientDraft: false, draft: "",
+      device: device, files: files, period: period,
+      deviceOpen: period and device == "joined",
+      filesOpen: period and files != Set(),
+      managedServer: managedServer, allowCopy: allowCopy, pending: false,
+      secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
+    })
+  }
+
+  action step = {
+    val choices = offered(route, s).union(events(s))
+    nondet a = choices.oneOf()
+    show(act(a, s), a)
+  }
+
+  // ---------------------------------------------------------------- properties
+
+  /** Every screen with a back arrow leaves on back. */
+  val backLeaves = navigable(route) implies render(back(s)).route != route
+
+  /** Every screen offers a way to another screen. */
+  val noDeadEnd = offered(route, s).exists(a => render(act(a, s)).route != route)
+
+  /** While the stores are closed no typed secret, recipient or conflict stays in the model. */
+  val noEditsWhileLocked = not(unlocked(s)) implies (s.draft == "" and not(s.recipientDraft) and not(s.conflicts))
+
+  /** A stored secret's value is in the edit form only while copying is allowed. */
+  val copyForbiddenHidesDrafts = (route == "EditSecret" and s.draft == "edit") implies s.allowCopy
+
+  /** The stores screen is the top: nothing hidden comes back on the next open. */
+  val storesIsTheTop = route == "Stores" implies all {
+    s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft),
+    not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.connecting),
+  }
+
+  /** A store's screens show only an open store. */
+  val storeScreensShowOpenStores = STORE_ROUTES.contains(route) implies opened(s).contains(s.store)
+
+  /** The actions that open a screen on top of the one in front. */
+  pure val OPENERS = Set(
+    "connect", "addFile", "newFile", "addRepository", "openServer", "openFile", "openRepo", "openPhone",
+    "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
+  )
+
+  /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
+  val backReturns = (OPENERS.contains(lastAction) and route != previous) implies
+    (navigable(route) and render(back(s)).route == previous)
+
+  val allInvariants = and {
+    backReturns,
+    backLeaves,
+    noDeadEnd,
+    noEditsWhileLocked,
+    copyForbiddenHidesDrafts,
+    storesIsTheTop,
+    storeScreensShowOpenStores,
+  }
+
+  // ---------------------------------------------------------------- witnesses
+
+  val conflictsShown = route == "Conflicts"
+  val storedDraftShown = route == "EditSecret" and s.draft == "edit"
+  val recipientDraftShown = route == "AddRecipient"
+  val lockedSyncShown = route == "Sync" and not(unlocked(s))
+  val setupCancellable = route == "SetupCancellable"
+  val deployKeyShown = route == "AddRepositoryKey"
+  val repositoryEntryShown = route == "Entry" and s.store == "repo"
+  val signInShown = route == "SignIn"
+  val filesLockedShown = route == "FilesLocked"
+  val createdStoreShown = lastAction == "createFile" and route == "Entries"
+  val phoneSyncShown = route == "Sync" and s.phoneOpen
+  val draftDroppedByPolicy = lastAction == "forbidCopy" and previous == "EditSecret" and route == "Entry"
+}

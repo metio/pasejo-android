@@ -60,6 +60,19 @@ Instrumented test runs install and remove only the debug build, so a release bui
 
 The Gradle build cross-compiles both crates for `arm64-v8a` and `x86_64` and generates their Kotlin bindings with UniFFI (packages `wtf.metio.pasejo.core` and `wtf.metio.pasejo.git`). QR codes come from ZXing's `core` library (Apache-2.0, pure Java, no Android dependencies), and background sync from AndroidX WorkManager. The instrumented tests create keys without the authentication requirement, so they run on an emulator without a lock screen. The autofill tests make pasejo the system's autofill service, and the managed-configuration tests make the test APK device owner, which works only on a device without accounts, such as a fresh emulator; both restore the device afterwards. Emulators keep keys in software, so the test that requires secure hardware runs only on a phone. CI (`.github/workflows/verify.yml`) builds against the `main` branch of metio/pasejo and runs both suites, the instrumented one on an API 36 emulator.
 
+`model/routes.qnt` is a [Quint](https://quint-lang.org) model of the main screen's routing: the screen `MainModel.render()` draws for its state, what back and each screen's actions change, and what every reachable state keeps. Its invariants say that a screen with a back arrow leaves on back, that a screen the person opened goes back to the one they opened it from, that no screen is a dead end, and that no typed secret, recipient or conflict stays while the stores are locked. `RouteModelReplayTest` replays its traces against `MainModel` and the test fakes, comparing the screen, its back arrow, the store it shows and that store's secrets after every step. A change to the routing changes the model too:
+
+```sh
+cd model
+eval "$(breto env)"              # Node, from model/.breto.edn
+npm ci
+npm run typecheck && npm test && npm run simulate
+./traces.sh traces               # the committed witness traces; ./traces.sh DIR SEED 300 adds random runs
+PASEJO_MODEL_TRACES=DIR gradle testDebugUnitTest --tests wtf.metio.pasejo.RouteModelReplayTest   # from the root, in its breto env
+```
+
+CI checks the model and replays 300 fresh random traces with the committed ones on every run.
+
 ## Releases
 
 A push to `main` that changes `app/`, the Gradle build files or `.github/workflows/release.yml` releases the app. The version is a calendar version, the UTC date and time of the release as `YYYY.M.DHHMMSS` (such as `2026.11.18071819`), and the version code counts the seconds from 2026-01-01 UTC to that time, so every release has a larger one. `main` carries the placeholder version `dev`: the release workflow writes the version into `app/build.gradle.kts` with `dev/set-version.sh`, commits that on top of the pushed commit and tags the commit with the version, without merging it into `main`. To build against another pasejo commit, point `PASEJO_REF` in `.github/workflows/release.yml` at it.

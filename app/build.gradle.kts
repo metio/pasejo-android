@@ -186,6 +186,9 @@ tasks.withType<Test>().configureEach {
     dependsOn(cargoHost, cargoServer)
     systemProperty("jna.library.path", listOf(cargoTarget, gitTarget).joinToString(File.pathSeparator) { it.resolve("debug").path })
     systemProperty("pasejo.server", cargoTarget.resolve("debug/pasejo-server").path)
+    // RouteModelReplayTest reads these traces, so other traces rerun the tests.
+    val traces = System.getenv("PASEJO_MODEL_TRACES")?.let(::file) ?: rootProject.file("model/traces")
+    inputs.dir(traces).withPropertyName("modelTraces").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+/** Runs through routes.qnt that MainModelTest also takes, so the model is held to the app's known behaviour. */
+module routes_test {
+  import routes.* from "./routes"
+
+  pure val fresh: S = {
+    adding: false, creating: false, repositoryOpen: false, repositoryEditing: false,
+    connecting: false, syncStore: false, phoneOpen: false,
+    store: "", entry: false, recipientsOpen: false,
+    conflicts: false, recipientDraft: false, draft: "",
+    device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
+    managedServer: false, allowCopy: true, pending: false,
+    secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
+  }
+
+  action start(state: S): bool = begin(state)
+
+  action does(a: str): bool = all {
+    assert(offered(route, s).union(events(s)).contains(a)),
+    show(act(a, s), a),
+  }
+
+  /** A fresh installation welcomes, and the set-up it connects to goes back to it. */
+  run connectingGoesBackTest =
+    start(fresh)
+      .then(all { assert(route == "Welcome"), does("connect") })
+      .then(all { assert(route == "SetupCancellable"), does("back") })
+      .then(all { assert(route == "Welcome"), unchanged_all })
+
+  /** A managed server fixes the set-up, which offers no way back. */
+  run managedSetupHasNoBackTest =
+    start(fresh.with("managedServer", true))
+      .then(all { assert(route == "Setup"), assert(not(navigable(route))), unchanged_all })
+
+  /** A file created from the welcome screen opens on its entries, and back lists it. */
+  run aCreatedFileOpensOnItsEntriesTest =
+    start(fresh)
+      .then(does("newFile"))
+      .then(all { assert(route == "CreateFile"), does("createFile") })
+      .then(all { assert(route == "Entries"), assert(s.store == "file"), does("back") })
+      .then(all { assert(route == "Stores"), unchanged_all })
+
+  /** Conflicts go back to the form, which still holds the typed value. */
+  run conflictsGoBackToTheFormTest =
+    start(fresh.with("files", Set("file")).with("period", true).with("filesOpen", true))
+      .then(does("openFile"))
+      .then(does("openEntry"))
+      .then(does("editSecret"))
+      .then(does("saveConflicting"))
+      .then(all { assert(route == "Conflicts"), does("back") })
+      .then(all { assert(route == "EditSecret"), does("back") })
+      .then(all { assert(route == "Entry"), unchanged_all })
+
+  /** A lock forgets the form, and the next unlock shows the entry. */
+  run aLockForgetsTheFormTest =
+    start(fresh.with("files", Set("file")).with("period", true).with("filesOpen", true))
+      .then(does("openFile"))
+      .then(does("openEntry"))
+      .then(does("editSecret"))
+      .then(does("lock"))
+      .then(all { assert(route == "FilesLocked"), assert(s.draft == ""), does("unlock") })
+      .then(all { assert(route == "Entry"), unchanged_all })
+
+  /** A policy that forbids copying drops a stored secret's form for its entry. */
+  run forbiddingCopyDropsTheFormTest =
+    start(fresh.with("files", Set("file")).with("period", true).with("filesOpen", true))
+      .then(does("openFile"))
+      .then(does("openEntry"))
+      .then(does("editSecret"))
+      .then(does("forbidCopy"))
+      .then(all { assert(route == "Entry"), assert(s.draft == ""), unchanged_all })
+
+  /** A device whose session ended keeps its store files reachable beside the sign-in. */
+  run anEndedSessionKeepsTheFilesTest =
+    start(fresh.with("device", "joined").with("files", Set("file")).with("period", true).with("deviceOpen", true).with("filesOpen", true))
+      .then(all { assert(route == "Stores"), does("sessionEnds") })
+      .then(all { assert(route == "Stores"), assert(opened(s) == Set("file")), does("signIn") })
+      .then(all { assert(route == "Locked"), unchanged_all })
+
+  /** The deploy key step goes back to the form while editing, then closes. */
+  run editingTheRepositoryGoesBackToTheKeyTest =
+    start(fresh)
+      .then(does("addRepository"))
+      .then(all { assert(route == "AddRepositoryForm"), does("submitRepository") })
+      .then(all { assert(route == "AddRepositoryKey"), does("editRepository") })
+      .then(all { assert(route == "AddRepositoryForm"), does("back") })
+      .then(all { assert(route == "AddRepositoryKey"), does("back") })
+      .then(all { assert(route == "Welcome"), assert(s.pending), unchanged_all })
+
+  action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
+}

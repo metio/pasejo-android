@@ -54,8 +54,30 @@ jobs:
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: metio/ci/breto@481c52330329f9256f7f3d895da0ff54ede66603 # 2026.11.23065533
+        with:
+          project: model
+          registries: github:metio/toolchains
+      - name: Install Quint
+        working-directory: model
+        run: npm ci
+      - name: Check the routing model
+        working-directory: model
+        run: |
+          npm run typecheck
+          npm test
+          npm run simulate
+      - name: Write fresh routing-model traces
+        run: |
+          set -eu
+          seed="0x$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"
+          echo "Writing traces of seed ${seed}"
+          model/traces.sh "${RUNNER_TEMP}/traces" "${seed}" 300
+          for trace in model/traces/*.itf.json; do
+            cp "${trace}" "${RUNNER_TEMP}/traces/committed-$(basename "${trace}")"
+          done
       - name: Build and test
-        run: gradle --no-daemon -Ppasejo.dir=pasejo assembleDebug assembleRelease testDebugUnitTest
+        run: PASEJO_MODEL_TRACES="${RUNNER_TEMP}/traces" gradle --no-daemon -Ppasejo.dir=pasejo assembleDebug assembleRelease testDebugUnitTest
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
