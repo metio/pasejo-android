@@ -1,0 +1,15 @@
+{
+  "name": "pasejo-android-routes-model",
+  "private": true,
+  "description": "The Quint model of MainModel's screen routing",
+  "license": "0BSD",
+  "scripts": {
+    "typecheck": "quint typecheck routes.qnt && quint typecheck routes_test.qnt",
+    "test": "./test.sh",
+    "simulate": "quint run routes.qnt --main routes --max-samples 20000 --max-steps 40 --invariant allInvariants --verbosity 1 --witnesses conflictsShown storedDraftShown recipientDraftShown lockedSyncShown setupCancellable deployKeyShown repositoryEntryShown signInShown filesLockedShown createdStoreShown phoneSyncShown draftDroppedByPolicy",
+    "traces": "./traces.sh"
+  },
+  "devDependencies": {
+    "@informalsystems/quint": "0.33.1"
+  }
+}

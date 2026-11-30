@@ -20,3 +20,10 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "Google LLC"
 SPDX-License-Identifier = "Apache-2.0"
+
+# The routing model's npm files and the traces quint writes.
+[[annotations]]
+path = ["model/package.json", "model/package-lock.json", "model/traces/*.itf.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "The pasejo Authors"
+SPDX-License-Identifier = "0BSD"
