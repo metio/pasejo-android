@@ -7,7 +7,7 @@ SPDX-License-Identifier: 0BSD
 
 An Android app for stores on a [pasejo](https://github.com/metio/pasejo) server and for the store files of the pasejo CLI. For a server, it signs in through the system browser and enrolls the phone as a device that an admin approves. A store file needs no server: the CLI adds the phone's age recipient (`pasejo recipient add --public-key <recipient>`), and the app opens the file through the system's file picker and keeps access to it. The app also creates a new store file where the person picks, with the phone as its only recipient, and opens a store file kept in a git repository, which it syncs over SSH with a deploy key of its own. One authentication opens the server's stores and every store file. The app lists stores and entries, reveals secrets, shows TOTP codes, and fills logins in apps and browsers through Android's autofill framework. In store files it also adds, edits, renames and removes secrets, generates passwords under the CLI's `secret generate` rules and defaults, adds and removes recipients and advances HOTP counters, writing the file back after each change; a server's stores are read-only on the phone, and approving devices is not implemented yet. The interface is translated into the same eight languages as the pasejo CLI.
 
-The app needs Android 13 (API 33) or later and a secure lock screen. Its design is `design/mobile.md` in the pasejo repository.
+The app needs Android 13 (API 33) or later and a secure lock screen.
 
 ## Security
 
