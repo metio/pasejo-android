@@ -5,6 +5,9 @@ package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.FileRefusal
+import wtf.metio.pasejo.core.CsvExport
+import wtf.metio.pasejo.core.CsvImportOutcome
+import wtf.metio.pasejo.core.CsvImportPreview
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
@@ -15,12 +18,17 @@ import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.KeyAgreement
+import wtf.metio.pasejo.core.LeftOutEntry
+import wtf.metio.pasejo.core.LeftOutReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgInfo
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PasswordRefusal
+import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyEntry
+import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
@@ -478,6 +486,48 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
 
     /**
+     * A Google export in the fake's own text: `name=password;` pairs, of
+     * which one without a password is left out; a text holding `not-csv`
+     * does not read.
+     */
+    private fun googleEntries(csv: ByteArray): Pair<Map<String, String>, List<LeftOutEntry>> {
+        val text = String(csv)
+        if ("not-csv" in text) throw MobileException.Import(ImportRefusal.NotCsv("fake"))
+        val pairs = text.split(';').filter { it.isNotEmpty() }.mapIndexed { index, pair -> index + 2 to (pair.substringBefore('=') to pair.substringAfter('=')) }
+        val leftOut = pairs.filter { it.second.second.isEmpty() }.map { (line, pair) -> LeftOutEntry(line.toULong(), pair.first, LeftOutReason.MISSING_PASSWORD) }
+        return pairs.filter { it.second.second.isNotEmpty() }.associate { it.second } to leftOut
+    }
+
+    /** The Google exports previewed and imported, as the store and whether secrets were replaced. */
+    val googleImports = mutableListOf<Pair<String, Boolean>>()
+
+    override fun previewGoogleCsv(id: String, csv: ByteArray): CsvImportPreview {
+        val store = file(id)
+        val (entries, leftOut) = googleEntries(csv)
+        return CsvImportPreview(entries.keys.toList(), entries.keys.filter { it in store.secrets }, emptyList(), leftOut, 0u)
+    }
+
+    override fun importGoogleCsv(id: String, csv: ByteArray, replace: Boolean): CsvImportOutcome {
+        val (entries, leftOut) = googleEntries(csv)
+        val store = edit(id)
+        val kept = if (replace) emptyList() else entries.keys.filter { it in store.secrets }
+        val written = entries.filterKeys { it !in kept }
+        store.secrets.putAll(written)
+        googleImports += id to replace
+        return CsvImportOutcome(written.keys.toList(), kept, leftOut)
+    }
+
+    override fun exportGoogleCsv(id: String): CsvExport {
+        val store = file(id)
+        if (exportForbidden) throw MobileException.Policy(PolicyDenial("export_allowed", PolicyReason.Forbidden, null))
+        val csv = "name,url,username,password,note\n" + store.secrets.entries.joinToString("") { "${it.key},,,${it.value},\n" }
+        return CsvExport(csv, emptyList(), store.secrets.keys.toList(), store.hotp.keys.toList() + store.totp.keys)
+    }
+
+    /** Whether the organization's policy forbids exports. */
+    var exportForbidden = false
+
+    /**
      * The three-way merge of the core's store merge: an entry only one side
      * changed, added or removed since `base` takes that side; the names in
      * [conflicting] stand for entries both sides changed, so for any other
@@ -878,6 +928,17 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         device = it
     }
     override fun autofillMissing() = false
+
+    /** How often the import and the export of Google's CSV were opened. */
+    var importsStarted = 0
+    var exportsStarted = 0
+    override fun startImport() {
+        importsStarted++
+    }
+    override fun startExport() {
+        exportsStarted++
+    }
+
     /** The clear delay of each copy, in the order of [copied]. */
     val clearSeconds = mutableListOf<Int>()
     override fun copy(value: String, seconds: Int) {

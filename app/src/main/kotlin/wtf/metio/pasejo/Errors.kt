@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PlanRefusal
@@ -40,6 +41,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Policy -> policyText(error.denial)
     is MobileException.Write -> writeRefusalText(error.refusal)
     is MobileException.Plan -> planRefusalText(error.refusal) to emptyList()
+    is MobileException.Import -> importRefusalText(error.refusal)
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -68,6 +70,16 @@ fun planRefusalText(refusal: PlanRefusal): Int = when (refusal) {
     PlanRefusal.LAPSED -> R.string.plan_lapsed
     PlanRefusal.DISABLED -> R.string.plan_disabled
     PlanRefusal.OTHER -> R.string.plan_other
+}
+
+/**
+ * Why a file to import does not read. The parser's own message is English
+ * and stays out, as for any error without a text of its own.
+ */
+fun importRefusalText(refusal: ImportRefusal): Pair<Int, List<Any>> = when (refusal) {
+    is ImportRefusal.NotCsv -> R.string.import_refusal_not_csv to emptyList()
+    is ImportRefusal.MissingColumn -> R.string.import_refusal_missing_column to listOf(refusal.column)
+    is ImportRefusal.DuplicateColumn -> R.string.import_refusal_duplicate_column to listOf(refusal.column)
 }
 
 /** The text of a reason the core gave in [MobileException.Invalid]. */
