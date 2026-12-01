@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import android.service.autofill.SaveInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -53,5 +54,48 @@ class FormsTest {
     fun viewsThatAreNotTextFieldsAreSkipped() {
         val found = Forms.find(listOf(page("bank.example", Node(null, password), Node("u", username))))
         assertEquals(Targets("u", null, null), found?.targets)
+    }
+
+    @Test
+    fun aLoginTakesTheTextsOfItsFields() {
+        val login = Forms.login(listOf(listOf(page("bank.example", Node("u", username, text = "me"), Node("p", password, text = "pw")))))
+        assertEquals(Login(Found(Targets("u", "p", null), "bank.example"), "me", "pw"), login)
+    }
+
+    @Test
+    fun aUsernameTypedOnAnEarlierScreenIsKept() {
+        val first = listOf(page("bank.example", Node("u", username, text = "me")))
+        val second = listOf(page("bank.example", Node("u", username, text = ""), Node("p", password, text = "pw")))
+        val login = Forms.login(listOf(first, second))
+        assertEquals("me", login?.username)
+        assertEquals("pw", login?.password)
+    }
+
+    @Test
+    fun theLatestTextOfAFieldWins() {
+        val first = listOf(page(null, Node("p", password, text = "old")))
+        val second = listOf(page(null, Node("p", password, text = "new")))
+        assertEquals("new", Forms.login(listOf(first, second))?.password)
+    }
+
+    @Test
+    fun aLoginWithoutStructuresGivesNothing() {
+        assertNull(Forms.login(emptyList<List<Node<String>>>()))
+    }
+
+    @Test
+    fun aFormWithAPasswordOffersToSaveItWithTheUsername() {
+        val fields = SaveFields.of(Targets("u", "p", "o"))
+        assertEquals(SaveFields(SaveInfo.SAVE_DATA_TYPE_PASSWORD or SaveInfo.SAVE_DATA_TYPE_USERNAME, "p", "u"), fields)
+    }
+
+    @Test
+    fun aPasswordAloneIsOfferedToBeSaved() {
+        assertEquals(SaveFields(SaveInfo.SAVE_DATA_TYPE_PASSWORD, "p", null), SaveFields.of(Targets(null, "p", null)))
+    }
+
+    @Test
+    fun aFormWithoutAPasswordOffersNoSave() {
+        assertNull(SaveFields.of(Targets("u", null, "o")))
     }
 }

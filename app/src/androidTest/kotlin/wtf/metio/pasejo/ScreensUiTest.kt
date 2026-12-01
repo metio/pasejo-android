@@ -34,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -759,5 +760,60 @@ class ScreensUiTest {
         assertEquals(1, opened)
         edits = Edits.None
         compose.onNodeWithContentDescription(text(R.string.action_recipients)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSaveScreenShowsTheLoginAndSavesIntoTheChosenStore() {
+        val work = StoreView(id = "w", label = "Work", secrets = emptyList(), otp = emptyList())
+        var chosen by mutableStateOf("s")
+        var saved: String? = null
+        compose.setContent {
+            PasejoTheme {
+                SaveScreen(
+                    stores = listOf(store, work),
+                    store = chosen,
+                    name = "bank.example",
+                    username = "me",
+                    url = "https://bank.example",
+                    problem = null,
+                    onChoose = { chosen = it },
+                    onSave = { saved = it },
+                    onCancel = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.fill_for_site, "https://bank.example")).assertIsDisplayed()
+        compose.onNodeWithTag("save-username", useUnmergedTree = true).assertTextEquals("me")
+        compose.onNodeWithText("hunter2").assertDoesNotExist()
+        compose.onNodeWithText("Team").assertIsSelected()
+        compose.onNodeWithText("Work").performClick()
+        assertEquals("w", chosen)
+        compose.onNodeWithText("Work").assertIsSelected()
+        compose.onNodeWithTag("save-name").performTextClearance()
+        compose.onNodeWithTag("save-name").performTextInput("my bank")
+        compose.onNodeWithText(text(R.string.action_save)).performScrollTo().performClick()
+        assertEquals("my bank", saved)
+    }
+
+    @Test
+    fun theSaveScreenNamesAnAppAndNeedsAName() {
+        compose.setContent {
+            PasejoTheme {
+                SaveScreen(
+                    stores = listOf(store),
+                    store = "s",
+                    name = "",
+                    username = "",
+                    url = "androidapp://com.example.mail",
+                    problem = null,
+                    onChoose = {},
+                    onSave = {},
+                    onCancel = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.fill_for_app, "com.example.mail")).assertIsDisplayed()
+        compose.onNodeWithTag("save-username", useUnmergedTree = true).assertTextEquals(text(R.string.save_no_username))
+        compose.onNodeWithText(text(R.string.action_save)).assertIsNotEnabled()
     }
 }

@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">使用 pasejo 填充</string>
     <string name="autofill_setup">pasejo 可以在应用和浏览器中填充登录信息。在 Chrome 中，还需在 Chrome 设置中选择“使用其他服务自动填充”。</string>
-    <string name="autofill_no_save">pasejo 暂不保存新密码。</string>
+    <string name="save_nothing">pasejo 无法保存此登录：表单没有密码，或者 pasejo 无法判断它属于哪个网站或应用。</string>
+    <string name="save_title">保存登录</string>
+    <string name="save_username">用户名</string>
+    <string name="save_no_username">无用户名</string>
+    <string name="save_store">存储库文件</string>
+    <string name="save_no_store_file">pasejo 将登录保存到此手机上的存储库文件中。请先在 pasejo 中打开或创建一个存储库文件。</string>
+    <string name="save_no_writable_store">此手机无法写入任何已打开的存储库文件。</string>
+    <string name="save_replace_title">更改 %1$s？</string>
+    <string name="save_replace_message">%2$s 中已有 %1$s。保存会设置它的密码、用户名和地址，并保留其他行。</string>
+    <string name="action_replace">更改</string>
+    <string name="save_done">已将 %1$s 保存到 %2$s。</string>
     <string name="fill_checking">正在检查请求方…</string>
     <string name="fill_nothing">pasejo 无法判断此表单属于哪个网站或应用。</string>
     <string name="fill_title">填充</string>

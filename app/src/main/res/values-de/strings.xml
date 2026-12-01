@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">Mit pasejo ausfüllen</string>
     <string name="autofill_setup">pasejo kann Anmeldungen in Apps und Browsern ausfüllen. Wähle in Chrome außerdem in den Einstellungen von Chrome \"Autofill über einen anderen Dienst\" aus.</string>
-    <string name="autofill_no_save">pasejo speichert noch keine neuen Passwörter.</string>
+    <string name="save_nothing">pasejo kann diese Anmeldung nicht speichern: Das Formular hat kein Passwort, oder pasejo kann nicht erkennen, zu welcher Seite oder App es gehört.</string>
+    <string name="save_title">Anmeldung speichern</string>
+    <string name="save_username">Benutzername</string>
+    <string name="save_no_username">Kein Benutzername</string>
+    <string name="save_store">Speicherdatei</string>
+    <string name="save_no_store_file">pasejo speichert Anmeldungen in Speicherdateien auf diesem Telefon. Öffne oder erstelle zuerst eine Speicherdatei in pasejo.</string>
+    <string name="save_no_writable_store">Keine geöffnete Speicherdatei kann auf diesem Telefon geschrieben werden.</string>
+    <string name="save_replace_title">%1$s ändern?</string>
+    <string name="save_replace_message">%2$s enthält bereits %1$s. Speichern setzt Passwort, Benutzername und Adresse und behält die übrigen Zeilen.</string>
+    <string name="action_replace">Ändern</string>
+    <string name="save_done">%1$s in %2$s gespeichert.</string>
     <string name="fill_checking">Es wird geprüft, wer fragt…</string>
     <string name="fill_nothing">pasejo kann nicht erkennen, zu welcher Website oder App dieses Formular gehört.</string>
     <string name="fill_title">Ausfüllen</string>

@@ -41,6 +41,9 @@ class PasejoApp : Application() {
         private set
     val clock = UnlockClock()
     val links = LinkCache(::verifyAppDomain)
+
+    /** The login the autofill service offers to save, until the save screen takes it. */
+    val pendingSaves = PendingSaves()
     private val worker = Executors.newSingleThreadExecutor()
 
     // Locking takes the core's lock, which a running request may hold for

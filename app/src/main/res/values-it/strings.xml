@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">Compila con pasejo</string>
     <string name="autofill_setup">pasejo può compilare gli accessi in app e browser. In Chrome seleziona anche \"Compilazione automatica con un altro servizio\" nelle impostazioni di Chrome.</string>
-    <string name="autofill_no_save">pasejo non salva ancora nuove password.</string>
+    <string name="save_nothing">pasejo non può salvare questo accesso: il modulo non ha una password, oppure pasejo non riesce a capire a quale sito o app appartiene.</string>
+    <string name="save_title">Salva accesso</string>
+    <string name="save_username">Nome utente</string>
+    <string name="save_no_username">Nessun nome utente</string>
+    <string name="save_store">File di archivio</string>
+    <string name="save_no_store_file">pasejo salva gli accessi in file di archivio su questo telefono. Prima apri o crea un file di archivio in pasejo.</string>
+    <string name="save_no_writable_store">Nessun file di archivio aperto può essere scritto su questo telefono.</string>
+    <string name="save_replace_title">Modificare %1$s?</string>
+    <string name="save_replace_message">%2$s contiene già %1$s. Il salvataggio ne imposta password, nome utente e indirizzo e mantiene le altre righe.</string>
+    <string name="action_replace">Modifica</string>
+    <string name="save_done">%1$s salvato in %2$s.</string>
     <string name="fill_checking">Verifica di chi lo chiede…</string>
     <string name="fill_nothing">pasejo non riesce a capire a quale sito o app appartenga questo modulo.</string>
     <string name="fill_title">Compila</string>

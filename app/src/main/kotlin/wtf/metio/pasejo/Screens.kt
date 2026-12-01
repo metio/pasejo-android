@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -44,6 +45,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1215,5 +1217,67 @@ fun FillPickerScreen(
             }
         }
     }
+    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(android.R.string.cancel)) }
+}
+
+private const val APP_URL_PREFIX = "androidapp://"
+
+@Composable
+fun SaveMessageScreen(text: String, onCancel: () -> Unit) = Page(title = null) {
+    Hero(stringResource(R.string.save_title), text)
+    OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(android.R.string.cancel)) }
+}
+
+/**
+ * Where a login from autofill goes: the store file, chosen among
+ * `stores`, and the secret's name; the username and the address show
+ * what the secret will hold. The password stays hidden.
+ */
+@Composable
+fun SaveScreen(
+    stores: List<StoreView>,
+    store: String,
+    name: String,
+    username: String,
+    url: String,
+    problem: String?,
+    onChoose: (String) -> Unit,
+    onSave: (String) -> Unit,
+    onCancel: () -> Unit,
+) = Page(title = stringResource(R.string.save_title), onBack = onCancel) {
+    var nameValue by remember(name) { mutableStateOf(name) }
+    if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
+    val app = url.removePrefix(APP_URL_PREFIX).takeIf { it != url }
+    val target = if (app != null) stringResource(R.string.fill_for_app, app) else stringResource(R.string.fill_for_site, url)
+    Text(target, style = MaterialTheme.typography.titleMedium)
+    ListItem(
+        headlineContent = { Text(username.ifEmpty { stringResource(R.string.save_no_username) }, modifier = Modifier.testTag("save-username")) },
+        overlineContent = { Text(stringResource(R.string.save_username)) },
+        leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
+    )
+    OutlinedTextField(
+        value = nameValue,
+        onValueChange = { nameValue = it },
+        label = { Text(stringResource(R.string.edit_name)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().testTag("save-name"),
+    )
+    SectionTitle(stringResource(R.string.save_store))
+    Card(Modifier.fillMaxWidth()) {
+        stores.forEachIndexed { index, open ->
+            if (index > 0) HorizontalDivider()
+            ListItem(
+                headlineContent = { Text(open.label) },
+                leadingContent = { RadioButton(selected = open.id == store, onClick = null) },
+                modifier = Modifier.selectable(selected = open.id == store, role = Role.RadioButton) { onChoose(open.id) },
+            )
+        }
+    }
+    Button(
+        onClick = { onSave(nameValue) },
+        enabled = nameValue.isNotBlank(),
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.action_save)) }
     OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(android.R.string.cancel)) }
 }

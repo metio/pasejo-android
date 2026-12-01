@@ -63,7 +63,17 @@
 
     <string name="autofill_entry">Fill with pasejo</string>
     <string name="autofill_setup">pasejo can fill logins in apps and browsers. In Chrome, also select \"Autofill using another service\" in Chrome\'s settings.</string>
-    <string name="autofill_no_save">pasejo does not save new passwords yet.</string>
+    <string name="save_nothing">pasejo cannot save this login: the form has no password, or pasejo cannot tell which site or app it belongs to.</string>
+    <string name="save_title">Save login</string>
+    <string name="save_username">Username</string>
+    <string name="save_no_username">No username</string>
+    <string name="save_store">Store file</string>
+    <string name="save_no_store_file">pasejo saves logins into store files on this phone. Open or create a store file in pasejo first.</string>
+    <string name="save_no_writable_store">No open store file can be written on this phone.</string>
+    <string name="save_replace_title">Change %1$s?</string>
+    <string name="save_replace_message">%2$s already holds %1$s. Saving sets its password, username and address and keeps its other lines.</string>
+    <string name="action_replace">Change</string>
+    <string name="save_done">Saved %1$s in %2$s.</string>
     <string name="fill_checking">Checking who asks…</string>
     <string name="fill_nothing">pasejo cannot tell which site or app this form belongs to.</string>
     <string name="fill_title">Fill</string>
