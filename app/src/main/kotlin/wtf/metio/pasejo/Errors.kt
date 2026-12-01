@@ -47,6 +47,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
     is DeployKeyMissingException -> R.string.error_deploy_key_missing to emptyList()
     is GitException -> gitErrorText(error)
+    is NoSignInException -> R.string.error_no_sign_in to listOf(error.server)
     is android.content.ActivityNotFoundException -> R.string.error_no_browser to emptyList()
     else -> R.string.error_unexpected to emptyList()
 }

@@ -43,7 +43,7 @@ class ServerWritesTest {
         private fun enrolled(subject: String, org: String, genesis: String): Phone {
             val identity = softwareAgreement(generateSecret())
             val device = Device.create(server.url, "$subject's phone", softwareSigner(generateSecret()), identity.publicKey(), emptyList())
-            device.connect(null)
+            assertTrue("the server signs in at its identity provider", device.connect(null).signsIn)
             provider.subject = subject
             val redirect = requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location)
             device.finishSignIn(redirect)

@@ -62,6 +62,9 @@ class FakeDevice : DeviceInterface {
     var held = false
     var insideRequest = false
     var connectError: Throwable? = null
+
+    /** What the server says about itself; it signs people in at an identity provider. */
+    var info = ServerInfo("1", "key", oidc = true, passkeys = false)
     var refreshError: Throwable? = null
     var unlockError: Throwable? = null
 
@@ -115,7 +118,7 @@ class FakeDevice : DeviceInterface {
     override fun connect(checkpointKey: String?): ServerInfo {
         call("connect")
         connectError?.let { throw it }
-        return ServerInfo("1", "key", false)
+        return info
     }
     override fun deviceId() = "device-1".also { call("deviceId") }
     override fun enrollment(): Enrollment {
@@ -869,6 +872,9 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
 class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakePlatform(device, *files), MainEnvironment {
     val copied = mutableListOf<String>()
     var createError: Throwable? = null
+
+    /** What the server of a device made by [create] says about itself. */
+    var createInfo = FakeDevice().info
     var browseError: Throwable? = null
     val browsed = mutableListOf<String>()
     var resetInsideRequest: Boolean? = null
@@ -925,6 +931,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     var savesBeforeBrowsing = -1
     override fun create(server: String): DeviceInterface = FakeDevice().also {
         it.connectError = createError
+        it.info = createInfo
         device = it
     }
     override fun autofillMissing() = false

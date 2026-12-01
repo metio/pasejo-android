@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,7 @@ import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
+import wtf.metio.pasejo.core.ServerInfo
 
 class MainModelTest {
     private val store = teamStore
@@ -268,6 +270,28 @@ class MainModelTest {
     }
 
     @Test
+    fun aServerSigningInWithPasskeysOnlyIsSetUp() {
+        val (model, env) = model(device = null)
+        env.createInfo = ServerInfo("1", "key", oidc = false, passkeys = true)
+        model.create(SetupValues("https://pasejo.example", "acme", "genesis", ""))
+        env.finishAll()
+        assertNotNull(env.device)
+        assertFalse(model.ui.route is Route.Failed)
+    }
+
+    @Test
+    fun aServerWithoutSignInIsNotSetUp() {
+        val (model, env) = model(device = null)
+        env.createInfo = ServerInfo("1", "key", oidc = false, passkeys = false)
+        model.create(SetupValues("https://pasejo.example", "acme", "genesis", ""))
+        env.finishAll()
+        assertEquals(null, env.device)
+        assertEquals(true, env.resetInsideRequest)
+        assertEquals(0, env.saves)
+        assertEquals(Route.Failed("text ${R.string.error_no_sign_in} [https://pasejo.example]"), model.ui.route)
+    }
+
+    @Test
     fun aLockWhileUnlockingClosesTheStoresAgain() {
         val (model, env) = model()
         env.periodOpen = false
@@ -303,6 +327,29 @@ class MainModelTest {
         env.finishAll()
         assertEquals(listOf("https://pasejo.example/auth"), env.browsed)
         assertEquals(listOf<String>(), env.fake.outsideCalls)
+    }
+
+    @Test
+    fun signInOnAServerWithPasskeysOnlyOpensItsPage() {
+        val (model, env) = model()
+        env.fake.signedIn = false
+        env.fake.info = ServerInfo("1", "key", oidc = false, passkeys = true)
+        model.render()
+        model.signIn()
+        env.finishAll()
+        assertEquals(listOf("https://pasejo.example/auth"), env.browsed)
+    }
+
+    @Test
+    fun signInOnAServerThatNoLongerOffersOneSaysSo() {
+        val (model, env) = model()
+        env.fake.signedIn = false
+        env.fake.info = ServerInfo("1", "key", oidc = false, passkeys = false)
+        model.render()
+        model.signIn()
+        env.finishAll()
+        assertEquals(emptyList<String>(), env.browsed)
+        assertEquals(Route.Failed("text ${R.string.error_no_sign_in} [https://pasejo.example]"), model.ui.route)
     }
 
     @Test

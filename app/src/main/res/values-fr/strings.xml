@@ -94,6 +94,7 @@
     <string name="error_insecure_key_store">Ce téléphone conserve les clés uniquement de manière logicielle ; pasejo ne peut donc pas les protéger ici.</string>
     <string name="error_no_screen_lock">Configurez d\'abord un verrouillage de l\'écran (code, schéma ou mot de passe). pasejo protège ses clés avec celui-ci.</string>
     <string name="error_no_browser">Aucun navigateur de ce téléphone ne peut ouvrir la page de connexion.</string>
+    <string name="error_no_sign_in">%1$s ne propose aucune connexion : ni fournisseur d\'identité ni clés d\'accès n\'y sont configurés. Demandez à l\'exploitant du serveur d\'en activer un.</string>
 
     <string name="restriction_server_url">URL du serveur</string>
     <string name="restriction_server_url_description">L’URL https du serveur pasejo.</string>
