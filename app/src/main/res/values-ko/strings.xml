@@ -65,9 +65,9 @@
     <string name="save_title">로그인 저장</string>
     <string name="save_username">사용자 이름</string>
     <string name="save_no_username">사용자 이름 없음</string>
-    <string name="save_store">저장소 파일</string>
-    <string name="save_no_store_file">pasejo는 로그인을 이 휴대전화의 저장소 파일에 저장합니다. 먼저 pasejo에서 저장소 파일을 열거나 만드세요.</string>
-    <string name="save_no_writable_store">이 휴대전화에서 쓸 수 있는 열린 저장소 파일이 없습니다.</string>
+    <string name="save_store">저장소</string>
+    <string name="save_no_store_file">pasejo는 로그인을 이 휴대전화의 저장소에 저장합니다. 먼저 저장소 파일을 열거나 만들거나 pasejo 서버에 연결하세요.</string>
+    <string name="save_no_writable_store">이 휴대전화에서 쓸 수 있는 열린 저장소가 없습니다.</string>
     <string name="save_replace_title">%1$s을(를) 변경할까요?</string>
     <string name="save_replace_message">%2$s에 이미 %1$s이(가) 있습니다. 저장하면 비밀번호, 사용자 이름, 주소가 설정되고 나머지 줄은 그대로 유지됩니다.</string>
     <string name="action_replace">변경</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">조직에서 설정했습니다.</string>
     <string name="policy_source_device">이 휴대전화의 관리자가 설정했습니다.</string>
     <string name="policy_source_operator">서버 운영자가 설정했습니다.</string>
+    <string name="save_certificate">서명한 인증서</string>
+    <string name="write_read_only">이 저장소를 변경할 수 없습니다. 조직이 읽기 권한만 부여했습니다.</string>
+    <string name="write_offline">pasejo가 서버에 연결할 수 없어 서버의 저장소를 이 휴대전화의 사본에서 열었습니다. 변경하려면 서버가 필요합니다.</string>
+    <string name="write_multiline">사용자 이름이나 비밀번호가 여러 줄에 걸쳐 있어 로그인에 담을 수 없습니다.</string>
+    <string name="write_concurrent">작업하는 동안 다른 기기가 %1$s을(를) 변경했습니다. 아무것도 저장되지 않았습니다.</string>
+    <string name="write_busy">다른 기기에서 저장소가 계속 변경되었습니다. 아무것도 저장되지 않았습니다. 다시 시도하세요.</string>
+    <string name="write_rekeyed">잠금 해제 후 저장소의 키가 바뀌었습니다. 변경하려면 다시 잠금 해제하세요.</string>
+    <string name="write_too_large">서버가 변경 내용이 너무 크다며 거부했습니다.</string>
+    <string name="write_reopened">잠금 해제 후 저장소의 키가 바뀌어 pasejo가 저장소를 다시 열었습니다. 아직 아무것도 저장되지 않았습니다. 다시 저장하세요.</string>
+    <string name="edit_reloaded">편집하는 동안 다른 기기가 %1$s을(를) 변경했습니다. 아무것도 저장되지 않았습니다. 양식에 현재 값이 표시됩니다.</string>
+    <string name="rename_otp_stays">일회용 비밀번호 %1$s의 이름은 그대로입니다. 자동 완성은 같은 이름의 로그인에만 코드를 붙이므로 이 로그인과 함께 제공되지 않습니다.</string>
+    <string name="plan_limit">조직의 요금제에서는 더 이상 허용되지 않습니다. 관리자가 요금제를 변경할 수 있습니다.</string>
+    <string name="plan_lapsed">조직의 구독이 만료되어 저장소를 읽기만 할 수 있습니다.</string>
+    <string name="plan_disabled">조직이 비활성화되었습니다. 데이터 내보내기만 남아 있습니다.</string>
+    <string name="plan_other">조직의 요금제가 이 요청을 거부했습니다.</string>
 </resources>

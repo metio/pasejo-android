@@ -65,9 +65,9 @@
     <string name="save_title">Guardar inicio de sesión</string>
     <string name="save_username">Nombre de usuario</string>
     <string name="save_no_username">Sin nombre de usuario</string>
-    <string name="save_store">Archivo de almacén</string>
-    <string name="save_no_store_file">pasejo guarda los inicios de sesión en archivos de almacén de este teléfono. Primero abre o crea un archivo de almacén en pasejo.</string>
-    <string name="save_no_writable_store">Ningún archivo de almacén abierto se puede escribir en este teléfono.</string>
+    <string name="save_store">Almacén</string>
+    <string name="save_no_store_file">pasejo guarda los inicios de sesión en los almacenes de este teléfono. Primero abre o crea un archivo de almacén, o conéctate a un servidor pasejo.</string>
+    <string name="save_no_writable_store">Ningún almacén abierto se puede escribir en este teléfono.</string>
     <string name="save_replace_title">¿Cambiar %1$s?</string>
     <string name="save_replace_message">%2$s ya contiene %1$s. Al guardar se cambian su contraseña, nombre de usuario y dirección, y se conservan sus demás líneas.</string>
     <string name="action_replace">Cambiar</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">La estableció tu organización.</string>
     <string name="policy_source_device">La estableció la gestión de este teléfono.</string>
     <string name="policy_source_operator">La estableció el operador del servidor.</string>
+    <string name="save_certificate">Firmada con el certificado</string>
+    <string name="write_read_only">No puedes cambiar este almacén: tu organización solo te concede acceso de lectura.</string>
+    <string name="write_offline">pasejo no puede conectar con el servidor, así que sus almacenes están abiertos desde la copia de este teléfono. Los cambios necesitan el servidor.</string>
+    <string name="write_multiline">El nombre de usuario o la contraseña ocupan varias líneas, que un inicio de sesión no puede contener.</string>
+    <string name="write_concurrent">Otro dispositivo cambió %1$s mientras trabajabas en ello. No se guardó nada.</string>
+    <string name="write_busy">El almacén siguió cambiando en otros dispositivos. No se guardó nada; inténtalo de nuevo.</string>
+    <string name="write_rekeyed">Las claves del almacén cambiaron desde que lo desbloqueaste. Desbloquea de nuevo para cambiarlo.</string>
+    <string name="write_too_large">El servidor rechazó el cambio por ser demasiado grande.</string>
+    <string name="write_reopened">Las claves del almacén cambiaron desde que lo desbloqueaste, así que pasejo abrió los almacenes de nuevo. Aún no se guardó nada; guarda de nuevo.</string>
+    <string name="edit_reloaded">Otro dispositivo cambió %1$s mientras lo editabas. No se guardó nada; el formulario muestra ahora su valor actual.</string>
+    <string name="rename_otp_stays">La contraseña de un solo uso %1$s conserva su nombre. El autocompletado solo añade un código al inicio de sesión del mismo nombre, así que ya no acompaña a este inicio de sesión.</string>
+    <string name="plan_limit">El plan de tu organización no permite más de esto. Un administrador puede cambiar el plan.</string>
+    <string name="plan_lapsed">La suscripción de tu organización caducó, así que sus almacenes solo se pueden leer.</string>
+    <string name="plan_disabled">Tu organización está desactivada. Solo queda su exportación de datos.</string>
+    <string name="plan_other">El plan de tu organización rechazó esta solicitud.</string>
 </resources>

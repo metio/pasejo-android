@@ -47,6 +47,18 @@ interface Platform {
  */
 fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identity, fetched -> vault.open(identity, fetched) }
 
+/**
+ * Authenticates and opens the server device's stores again, keeping the
+ * store files and the unlock period as they are: a store whose keys
+ * rotated since the unlock takes writes only under its new keys, which
+ * only a new unlock opens.
+ */
+fun Platform.reopenDevice(done: (Result<Unit>) -> Unit) = withIdentity({ identity ->
+    val device = device ?: throw MobileException.NotSignedIn()
+    persisting { device.unlock(identity) }
+    Unit
+}, done)
+
 /** Authenticates, opens `file` and lists it once it opened; see [joining]. */
 fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) =
     joining({ vault.files.fetch(listOf(file)) }, done) { identity, fetched -> vault.files.add(file, identity, fetched) }

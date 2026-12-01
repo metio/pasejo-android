@@ -65,9 +65,9 @@
     <string name="save_title">Enregistrer l’identifiant</string>
     <string name="save_username">Nom d’utilisateur</string>
     <string name="save_no_username">Aucun nom d’utilisateur</string>
-    <string name="save_store">Fichier de coffre</string>
-    <string name="save_no_store_file">pasejo enregistre les identifiants dans des fichiers de coffre sur ce téléphone. Ouvrez ou créez d’abord un fichier de coffre dans pasejo.</string>
-    <string name="save_no_writable_store">Aucun fichier de coffre ouvert ne peut être écrit sur ce téléphone.</string>
+    <string name="save_store">Coffre</string>
+    <string name="save_no_store_file">pasejo enregistre les identifiants dans les coffres de ce téléphone. Ouvrez ou créez d’abord un fichier de coffre, ou connectez-vous à un serveur pasejo.</string>
+    <string name="save_no_writable_store">Aucun coffre ouvert ne peut être écrit sur ce téléphone.</string>
     <string name="save_replace_title">Modifier %1$s ?</string>
     <string name="save_replace_message">%2$s contient déjà %1$s. L’enregistrement change son mot de passe, son nom d’utilisateur et son adresse et conserve ses autres lignes.</string>
     <string name="action_replace">Modifier</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">Votre organisation l’a définie.</string>
     <string name="policy_source_device">La gestion de ce téléphone l’a définie.</string>
     <string name="policy_source_operator">L’opérateur du serveur l’a définie.</string>
+    <string name="save_certificate">Signée avec le certificat</string>
+    <string name="write_read_only">Vous ne pouvez pas modifier ce coffre : votre organisation ne vous accorde qu’un accès en lecture.</string>
+    <string name="write_offline">pasejo ne joint pas le serveur, ses coffres sont donc ouverts depuis la copie de ce téléphone. Les modifications ont besoin du serveur.</string>
+    <string name="write_multiline">Le nom d’utilisateur ou le mot de passe s’étend sur plusieurs lignes, ce qu’un identifiant ne peut pas contenir.</string>
+    <string name="write_concurrent">Un autre appareil a modifié %1$s pendant que vous y travailliez. Rien n’a été enregistré.</string>
+    <string name="write_busy">Le coffre n’a cessé de changer sur d’autres appareils. Rien n’a été enregistré ; réessayez.</string>
+    <string name="write_rekeyed">Les clés du coffre ont changé depuis le déverrouillage. Déverrouillez à nouveau pour le modifier.</string>
+    <string name="write_too_large">Le serveur a refusé la modification, trop volumineuse.</string>
+    <string name="write_reopened">Les clés du coffre ont changé depuis le déverrouillage, pasejo a donc rouvert les coffres. Rien n’est encore enregistré ; enregistrez à nouveau.</string>
+    <string name="edit_reloaded">Un autre appareil a modifié %1$s pendant que vous le modifiiez. Rien n’a été enregistré ; le formulaire affiche maintenant sa valeur actuelle.</string>
+    <string name="rename_otp_stays">Le mot de passe à usage unique %1$s garde son nom. Le remplissage automatique n’ajoute un code qu’à l’identifiant du même nom, il n’accompagne donc plus cet identifiant.</string>
+    <string name="plan_limit">L’offre de votre organisation n’en permet pas davantage. Un administrateur peut changer d’offre.</string>
+    <string name="plan_lapsed">L’abonnement de votre organisation a expiré, ses coffres ne peuvent donc qu’être lus.</string>
+    <string name="plan_disabled">Votre organisation est désactivée. Seul l’export de ses données reste possible.</string>
+    <string name="plan_other">L’offre de votre organisation a refusé cette demande.</string>
 </resources>

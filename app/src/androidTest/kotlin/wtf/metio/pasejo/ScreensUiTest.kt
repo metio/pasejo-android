@@ -816,4 +816,79 @@ class ScreensUiTest {
         compose.onNodeWithTag("save-username", useUnmergedTree = true).assertTextEquals(text(R.string.save_no_username))
         compose.onNodeWithText(text(R.string.action_save)).assertIsNotEnabled()
     }
+
+    @Test
+    fun aServersStoreTakesEditsWithoutRecipientsOrARetry() {
+        compose.setContent {
+            PasejoTheme { EntriesScreen(store, onOpen = {}, onBack = {}, edits = Edits.Commits, saveProblem = "refused") }
+        }
+        compose.onNodeWithContentDescription(text(R.string.action_add_secret)).assertIsDisplayed()
+        compose.onNodeWithContentDescription(text(R.string.action_recipients)).assertDoesNotExist()
+        compose.onNodeWithText("refused").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_retry)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aServersStoreSaysWhyItTakesNoEdits() {
+        var edits by mutableStateOf<Edits>(Edits.NoGrant)
+        compose.setContent {
+            PasejoTheme {
+                EntryScreen(
+                    "mail", secret = true, otp = false, allowCopy = false, value = Shown.Hidden, code = Shown.Hidden,
+                    onReveal = {}, onCopyPassword = {}, onShowCode = {}, onCopyCode = {}, onBack = {},
+                    edits = edits,
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.write_read_only)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_edit)).assertDoesNotExist()
+        edits = Edits.Offline
+        compose.onNodeWithText(text(R.string.write_offline)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_rename)).assertDoesNotExist()
+    }
+
+    @Test
+    fun renamingALoginWithAOneTimePasswordSaysThatTheCodeStays() {
+        var otp by mutableStateOf(true)
+        compose.setContent {
+            PasejoTheme {
+                EntryScreen(
+                    "mail", secret = true, otp = otp, allowCopy = false, value = Shown.Hidden, code = Shown.Hidden,
+                    onReveal = {}, onCopyPassword = {}, onShowCode = {}, onCopyCode = {}, onBack = {},
+                    edits = Edits.Commits,
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.action_rename)).performScrollTo().performClick()
+        compose.onNodeWithTag("rename-otp-stays", useUnmergedTree = true).assertTextEquals(text(R.string.rename_otp_stays, "mail"))
+        compose.onNodeWithText(text(android.R.string.cancel)).performClick()
+        otp = false
+        compose.onNodeWithText(text(R.string.action_rename)).performScrollTo().performClick()
+        compose.onNodeWithTag("rename-name").assertIsDisplayed()
+        compose.onNodeWithTag("rename-otp-stays", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSaveScreenNamesTheCertificatesAnAppIsSignedWith() {
+        val certificate = "14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5"
+        compose.setContent {
+            PasejoTheme {
+                SaveScreen(
+                    stores = listOf(store),
+                    store = "s",
+                    name = "com.example.mail",
+                    username = "me",
+                    url = "androidapp://com.example.mail",
+                    problem = null,
+                    onChoose = {},
+                    onSave = {},
+                    onCancel = {},
+                    certificates = listOf(certificate),
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.fill_for_app, "com.example.mail")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.save_certificate)).assertIsDisplayed()
+        compose.onNodeWithTag("save-certificate", useUnmergedTree = true).assertTextEquals(certificate)
+    }
 }

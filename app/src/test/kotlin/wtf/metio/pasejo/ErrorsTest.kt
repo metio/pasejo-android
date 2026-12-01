@@ -8,9 +8,11 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
+import wtf.metio.pasejo.core.WriteRefusal
 
 class ErrorsTest {
     @Test
@@ -18,6 +20,26 @@ class ErrorsTest {
         for (reason in InvalidReason.entries - InvalidReason.UNSUPPORTED) {
             assertNotEquals(reason.name, R.string.error_unexpected, invalidText(reason))
         }
+    }
+
+    @Test
+    fun everyWriteRefusalHasATextOfItsOwn() {
+        val refusals = listOf(
+            WriteRefusal.ReadOnly, WriteRefusal.Offline, WriteRefusal.NameMissing, WriteRefusal.NameTaken,
+            WriteRefusal.MultilineValue, WriteRefusal.ConcurrentChange("mail"), WriteRefusal.Busy, WriteRefusal.Rekeyed,
+            WriteRefusal.TooLarge,
+        )
+        val texts = refusals.map { errorText(MobileException.Write(it)).first }
+        assertEquals(refusals.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts)
+        assertEquals(R.string.write_concurrent to listOf<Any>("mail"), errorText(MobileException.Write(WriteRefusal.ConcurrentChange("mail"))))
+    }
+
+    @Test
+    fun everyPlanRefusalHasATextOfItsOwn() {
+        val texts = PlanRefusal.entries.map { errorText(MobileException.Plan(it)).first }
+        assertEquals(PlanRefusal.entries.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts)
     }
 
     @Test

@@ -67,9 +67,9 @@
     <string name="save_title">Save login</string>
     <string name="save_username">Username</string>
     <string name="save_no_username">No username</string>
-    <string name="save_store">Store file</string>
-    <string name="save_no_store_file">pasejo saves logins into store files on this phone. Open or create a store file in pasejo first.</string>
-    <string name="save_no_writable_store">No open store file can be written on this phone.</string>
+    <string name="save_store">Store</string>
+    <string name="save_no_store_file">pasejo saves logins into the stores on this phone. Open or create a store file, or connect to a pasejo server, first.</string>
+    <string name="save_no_writable_store">No open store can be written on this phone.</string>
     <string name="save_replace_title">Change %1$s?</string>
     <string name="save_replace_message">%2$s already holds %1$s. Saving sets its password, username and address and keeps its other lines.</string>
     <string name="action_replace">Change</string>
@@ -335,4 +335,19 @@
     <string name="policy_source_organization">Your organization set it.</string>
     <string name="policy_source_device">This phone’s management set it.</string>
     <string name="policy_source_operator">The server’s operator set it.</string>
+    <string name="save_certificate">Signed with the certificate</string>
+    <string name="write_read_only">You cannot change this store: your organization grants you read access only.</string>
+    <string name="write_offline">pasejo cannot reach the server, so its stores are open from the copy on this phone. Changes need the server.</string>
+    <string name="write_multiline">The username or the password spans several lines, which a login cannot hold.</string>
+    <string name="write_concurrent">Another device changed %1$s while you worked on it. Nothing was saved.</string>
+    <string name="write_busy">The store kept changing on other devices. Nothing was saved; try again.</string>
+    <string name="write_rekeyed">The store\'s keys changed since you unlocked. Unlock again to change it.</string>
+    <string name="write_too_large">The server refused the change as too large.</string>
+    <string name="write_reopened">The store\'s keys changed since you unlocked, so pasejo opened the stores again. Nothing was saved yet; save again.</string>
+    <string name="edit_reloaded">Another device changed %1$s while you edited it. Nothing was saved; the form now shows its current value.</string>
+    <string name="rename_otp_stays">The one-time password %1$s keeps its name. Autofill attaches a code only to the login of the same name, so it no longer comes with this login.</string>
+    <string name="plan_limit">Your organization\'s plan allows no more of this. An admin can change the plan.</string>
+    <string name="plan_lapsed">Your organization\'s subscription lapsed, so its stores can only be read.</string>
+    <string name="plan_disabled">Your organization is disabled. Only its data export remains.</string>
+    <string name="plan_other">Your organization\'s plan refused this request.</string>
 </resources>

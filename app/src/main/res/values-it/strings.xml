@@ -65,9 +65,9 @@
     <string name="save_title">Salva accesso</string>
     <string name="save_username">Nome utente</string>
     <string name="save_no_username">Nessun nome utente</string>
-    <string name="save_store">File di archivio</string>
-    <string name="save_no_store_file">pasejo salva gli accessi in file di archivio su questo telefono. Prima apri o crea un file di archivio in pasejo.</string>
-    <string name="save_no_writable_store">Nessun file di archivio aperto può essere scritto su questo telefono.</string>
+    <string name="save_store">Archivio</string>
+    <string name="save_no_store_file">pasejo salva gli accessi negli archivi di questo telefono. Prima apri o crea un file di archivio, oppure collegati a un server pasejo.</string>
+    <string name="save_no_writable_store">Nessun archivio aperto può essere scritto su questo telefono.</string>
     <string name="save_replace_title">Modificare %1$s?</string>
     <string name="save_replace_message">%2$s contiene già %1$s. Il salvataggio ne imposta password, nome utente e indirizzo e mantiene le altre righe.</string>
     <string name="action_replace">Modifica</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">L’ha impostato la tua organizzazione.</string>
     <string name="policy_source_device">L’ha impostato la gestione di questo telefono.</string>
     <string name="policy_source_operator">L’ha impostato l’operatore del server.</string>
+    <string name="save_certificate">Firmata con il certificato</string>
+    <string name="write_read_only">Non puoi modificare questo archivio: la tua organizzazione ti concede solo l’accesso in lettura.</string>
+    <string name="write_offline">pasejo non raggiunge il server, quindi i suoi archivi sono aperti dalla copia su questo telefono. Le modifiche richiedono il server.</string>
+    <string name="write_multiline">Il nome utente o la password occupano più righe, che un accesso non può contenere.</string>
+    <string name="write_concurrent">Un altro dispositivo ha modificato %1$s mentre ci lavoravi. Non è stato salvato nulla.</string>
+    <string name="write_busy">L’archivio ha continuato a cambiare su altri dispositivi. Non è stato salvato nulla; riprova.</string>
+    <string name="write_rekeyed">Le chiavi dell’archivio sono cambiate dallo sblocco. Sblocca di nuovo per modificarlo.</string>
+    <string name="write_too_large">Il server ha rifiutato la modifica perché troppo grande.</string>
+    <string name="write_reopened">Le chiavi dell’archivio sono cambiate dallo sblocco, quindi pasejo ha riaperto gli archivi. Non è ancora stato salvato nulla; salva di nuovo.</string>
+    <string name="edit_reloaded">Un altro dispositivo ha modificato %1$s mentre lo modificavi. Non è stato salvato nulla; il modulo ora mostra il valore attuale.</string>
+    <string name="rename_otp_stays">La password monouso %1$s mantiene il suo nome. La compilazione automatica aggiunge un codice solo all’accesso con lo stesso nome, quindi non accompagna più questo accesso.</string>
+    <string name="plan_limit">Il piano della tua organizzazione non ne consente altri. Un amministratore può cambiare il piano.</string>
+    <string name="plan_lapsed">L’abbonamento della tua organizzazione è scaduto, quindi i suoi archivi si possono solo leggere.</string>
+    <string name="plan_disabled">La tua organizzazione è disattivata. Resta solo l’esportazione dei suoi dati.</string>
+    <string name="plan_other">Il piano della tua organizzazione ha rifiutato questa richiesta.</string>
 </resources>

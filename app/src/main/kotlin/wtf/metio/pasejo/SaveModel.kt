@@ -6,6 +6,8 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
+import wtf.metio.pasejo.core.WriteRefusal
+import wtf.metio.pasejo.core.autofillSecret
 
 /** What the save screen shows. */
 sealed interface SaveUi {
@@ -14,9 +16,11 @@ sealed interface SaveUi {
     data class Busy(val text: String) : SaveUi
 
     /**
-     * The login and where it goes: the writable store files, the chosen
-     * one, and the secret's name. `replacing` names an existing secret
-     * waiting for the person to confirm that the save changes it.
+     * The login and where it goes: the stores this phone writes, the chosen
+     * one, and the secret's name. `url` and `certificates` name the site,
+     * or the app and the certificates it is signed with, which the secret
+     * will fill. `replacing` names an existing secret waiting for the
+     * person to confirm that the save changes it.
      */
     data class Form(
         val stores: List<StoreView>,
@@ -26,6 +30,7 @@ sealed interface SaveUi {
         val url: String,
         val problem: String? = null,
         val replacing: String? = null,
+        val certificates: List<String> = emptyList(),
     ) : SaveUi
 
     /** The store file changed elsewhere in the same entries; nothing was written. */
@@ -42,12 +47,15 @@ interface SaveEnvironment : Platform {
 
 /**
  * Saves one login that the autofill service received: opens the stores
- * when they are closed, lets the person choose a writable store file and
- * the name, and writes the secret only once they confirm, asking first
- * when a secret of that name exists. Saving goes through the store file's
- * editor as an edit in the app does, with its merge of a file that
- * changed and its conflicts. Stores of a server are not offered, and
- * store files an organization's policy locks do not open.
+ * when they are closed, lets the person choose a store this phone writes
+ * and the name, and writes the secret only once they confirm, asking
+ * first when a secret of that name exists. A store file's save goes
+ * through its editor as an edit in the app does, with its merge of a file
+ * that changed and its conflicts. A server's store takes the secret as
+ * one commit, written by the core from the request so the same request
+ * finds it, and is offered unless its stores are open from the offline
+ * copy or the server refused a write for a missing grant. Store files an
+ * organization's policy locks do not open.
  */
 class SaveModel(
     private val env: SaveEnvironment,
@@ -72,11 +80,17 @@ class SaveModel(
     private var appliedLocks = 0
 
     fun start() {
-        if (env.vault.files.listed().isEmpty()) return message(R.string.save_no_store_file)
-        if (env.unlocked()) return form()
+        env.background({ env.vault.files.listed().isNotEmpty() || env.vault.deviceJoined() }) { result ->
+            result.onFailure { message(env.describe(it)) }
+            result.onSuccess { any -> if (any) open() else message(R.string.save_no_store_file) }
+        }
+    }
+
+    private fun open(problem: String? = null) {
+        if (env.unlocked()) return form(problem)
         ui = SaveUi.Busy(env.text(R.string.add_file_opening))
         env.unlockStores { opened ->
-            opened.onSuccess { form() }
+            opened.onSuccess { form(problem) }
             opened.onFailure { message(env.describe(it)) }
         }
     }
@@ -113,7 +127,7 @@ class SaveModel(
     /** Saves the store's edits again, after a conflict. */
     fun retry() {
         val conflicts = ui as? SaveUi.Conflicts ?: return
-        if (!env.unlocked()) return start()
+        if (!env.unlocked()) return open()
         ui = SaveUi.Busy(env.text(R.string.saving))
         val store = conflicts.store.id
         env.background({ editor(store).save(store, null) }) { result ->
@@ -142,16 +156,16 @@ class SaveModel(
 
     private fun editor(store: String): StoreEditor = env.vault.editor(store) ?: throw MobileException.NotFound()
 
-    /** The open store files this phone can write, read as one request. */
+    /** The open stores this phone can write, read as one request. */
     private fun form(problem: String? = null) {
-        if (!env.unlocked()) return start()
-        env.background({ env.vault.files.stores().filter { env.vault.files.unwritable(it.id) == null } }) { result ->
+        if (!env.unlocked()) return open(problem)
+        env.background({ env.vault.stores().filter { env.vault.edits(it.id).writable } }) { result ->
             result.onFailure { message(env.describe(it)) }
             result.onSuccess { stores ->
-                if (stores.isEmpty()) return@onSuccess message(R.string.save_no_writable_store)
+                if (stores.isEmpty()) return@onSuccess message(problem ?: env.text(R.string.save_no_writable_store))
                 val store = chosen?.takeIf { id -> stores.any { it.id == id } } ?: stores.first().id
                 chosen = store
-                ui = SaveUi.Form(stores, store, name, draft.username, draft.url, problem)
+                ui = SaveUi.Form(stores, store, name, draft.username, draft.url, problem, certificates = draft.certificates)
             }
         }
     }
@@ -165,8 +179,10 @@ class SaveModel(
 
     private fun write(store: String, target: String, replace: Boolean) {
         val form = ui as? SaveUi.Form ?: return
-        if (!env.unlocked()) return start()
+        if (!env.unlocked()) return open()
         ui = SaveUi.Busy(env.text(R.string.saving))
+        val writer = env.vault.writer(store)
+        if (writer != null) return commit(writer, form, store, target, replace)
         env.background({
             val editor = editor(store)
             // A save whose write failed left the secret as an edit; the core
@@ -194,6 +210,61 @@ class SaveModel(
     }
 
     /**
+     * Writes the login to a server's store as one commit. A secret of that
+     * name is read first, which also moves the store's index to the
+     * server's, and keeps its other lines; a new one gets the text the core
+     * writes for the request.
+     */
+    private fun commit(writer: SecretWriter, form: SaveUi.Form, store: String, target: String, replace: Boolean) {
+        env.background({
+            env.persisting {
+                val exists = env.vault.stores().firstOrNull { it.id == store }?.secrets.orEmpty().contains(target)
+                if (exists && !replace) return@persisting Written.Taken
+                val value = if (exists) {
+                    Saves.merged(env.vault.reveal(store, target), draft)
+                } else {
+                    autofillSecret(Saves.request(draft), draft.username, draft.password)
+                }
+                writer.setSecret(store, target, value)
+                Written.Outcome(SaveResult.Saved)
+            }
+        }) { result ->
+            result.onFailure { commitFailed(store, target, it) }
+            result.onSuccess { written ->
+                when (written) {
+                    Written.Taken -> ui = form.copy(name = target, problem = null, replacing = target)
+                    is Written.Outcome -> outcome(store, written.result, authenticated = false)
+                }
+            }
+        }
+    }
+
+    /**
+     * Follows a commit that did not happen: a secret another device
+     * created or changed meanwhile is read again, so the form asks before
+     * replacing it; rotated keys need the stores opened again; a missing
+     * grant takes the store off the list, and the offline copy every
+     * server's store.
+     */
+    private fun commitFailed(store: String, target: String, error: Throwable) {
+        env.vault.writeFailed(store, error)
+        val refusal = (error as? MobileException.Write)?.refusal
+        when {
+            refusal is WriteRefusal.ConcurrentChange -> {
+                ui = SaveUi.Busy(env.text(R.string.saving))
+                env.background({ env.persisting { runCatching { env.vault.reveal(store, target) } } }) { form(env.describe(error)) }
+            }
+            refusal == WriteRefusal.Rekeyed -> {
+                ui = SaveUi.Busy(env.text(R.string.add_file_opening))
+                env.reopenDevice { reopened ->
+                    form(reopened.fold({ env.text(R.string.write_reopened) }, { env.text(R.string.save_failed, env.describe(it)) }))
+                }
+            }
+            else -> form(env.text(R.string.save_failed, env.describe(error)))
+        }
+    }
+
+    /**
      * Follows one save's outcome as the app's editor does: a file that
      * changed meanwhile needs the device's key for the merge, read before
      * the authentication so nothing waits inside a hardware key's window.
@@ -201,7 +272,8 @@ class SaveModel(
     private fun outcome(store: String, result: SaveResult, authenticated: Boolean) {
         when (result) {
             SaveResult.Saved, SaveResult.Pending -> {
-                val label = env.vault.files.listed().firstOrNull { it.id == store }?.label ?: store
+                val label = env.vault.stores().firstOrNull { it.id == store }?.label
+                    ?: env.vault.files.listed().firstOrNull { it.id == store }?.label ?: store
                 env.done(env.text(R.string.save_done, name, label))
             }
             SaveResult.NeedsIdentity -> {

@@ -13,6 +13,7 @@ module routes_test {
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
+    serverReadOnly: false,
   }
 
   action start(state: S): bool = begin(state)
@@ -88,6 +89,19 @@ module routes_test {
       .then(all { assert(route == "AddRepositoryForm"), does("back") })
       .then(all { assert(route == "AddRepositoryKey"), does("back") })
       .then(all { assert(route == "Welcome"), assert(s.pending), unchanged_all })
+
+  /** The server's store keeps the form after a concurrent change, and a missing grant ends its edits until a lock. */
+  run serverEditsEndWithAMissingGrantTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openServer"))
+      .then(does("openEntry"))
+      .then(does("editSecret"))
+      .then(does("saveConcurrent"))
+      .then(all { assert(route == "EditSecret"), assert(s.draft == "edit"), does("saveRekeyed") })
+      .then(all { assert(route == "EditSecret"), does("saveRefused") })
+      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("editSecret"))), does("lock") })
+      .then(does("unlock"))
+      .then(all { assert(route == "Entry"), assert(offered(route, s).contains("editSecret")), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 }

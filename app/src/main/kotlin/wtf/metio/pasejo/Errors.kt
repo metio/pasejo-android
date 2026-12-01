@@ -5,9 +5,11 @@ package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
+import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 
 /** A string resource and its arguments; an argument may be a phrase itself, worded before it is put in. */
@@ -36,6 +38,8 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Invalid -> invalidText(error.reason) to emptyList()
     is MobileException.Outdated -> R.string.error_outdated to emptyList()
     is MobileException.Policy -> policyText(error.denial)
+    is MobileException.Write -> writeRefusalText(error.refusal)
+    is MobileException.Plan -> planRefusalText(error.refusal) to emptyList()
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -43,6 +47,27 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is GitException -> gitErrorText(error)
     is android.content.ActivityNotFoundException -> R.string.error_no_browser to emptyList()
     else -> R.string.error_unexpected to emptyList()
+}
+
+/** The text of a write to a server store that the core or the server refused. */
+fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusal) {
+    WriteRefusal.ReadOnly -> R.string.write_read_only to emptyList()
+    WriteRefusal.Offline -> R.string.write_offline to emptyList()
+    WriteRefusal.NameMissing -> R.string.refusal_name_missing to emptyList()
+    WriteRefusal.NameTaken -> R.string.refusal_name_taken to emptyList()
+    WriteRefusal.MultilineValue -> R.string.write_multiline to emptyList()
+    is WriteRefusal.ConcurrentChange -> R.string.write_concurrent to listOf(refusal.name)
+    WriteRefusal.Busy -> R.string.write_busy to emptyList()
+    WriteRefusal.Rekeyed -> R.string.write_rekeyed to emptyList()
+    WriteRefusal.TooLarge -> R.string.write_too_large to emptyList()
+}
+
+/** The text of a request the organization's plan refused. */
+fun planRefusalText(refusal: PlanRefusal): Int = when (refusal) {
+    PlanRefusal.LIMIT -> R.string.plan_limit
+    PlanRefusal.LAPSED -> R.string.plan_lapsed
+    PlanRefusal.DISABLED -> R.string.plan_disabled
+    PlanRefusal.OTHER -> R.string.plan_other
 }
 
 /** The text of a reason the core gave in [MobileException.Invalid]. */
