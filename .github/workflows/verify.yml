@@ -22,6 +22,16 @@ jobs:
     name: Build and JVM tests
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # quint looks for its Rust evaluator in
+    # ~/.quint/rust-evaluator-<version> and only fetches it from the GitHub
+    # API, without a token, when it is missing there. The job keeps that
+    # directory in the cache and fills a miss with the release asset of the
+    # version below, downloaded with the job token and checked against its
+    # SHA-256. A quint upgrade that needs another evaluator fails the
+    # install step until both values follow it.
+    env:
+      QUINT_EVALUATOR_VERSION: v0.7.1
+      QUINT_EVALUATOR_SHA256: ce0502bdef65dc26c242a9e56379a9bb26de6f3db38f0e3989339d46a542f5eb
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -61,6 +71,39 @@ jobs:
       - name: Install Quint
         working-directory: model
         run: npm ci
+      - name: Cache the Quint Rust evaluator
+        id: quint-evaluator
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.quint/rust-evaluator-${{ env.QUINT_EVALUATOR_VERSION }}
+          key: quint-evaluator-${{ env.QUINT_EVALUATOR_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+      - name: Install the Quint Rust evaluator
+        working-directory: model
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHED: ${{ steps.quint-evaluator.outputs.cache-hit }}
+        run: |
+          set -eu
+          wanted="$(node -p "require('@informalsystems/quint/dist/src/rust/binaryManager.js').QUINT_EVALUATOR_VERSION")"
+          if [ "${wanted}" != "${QUINT_EVALUATOR_VERSION}" ]; then
+            echo "quint needs evaluator ${wanted}; set QUINT_EVALUATOR_VERSION and QUINT_EVALUATOR_SHA256 of the test job to it" >&2
+            exit 1
+          fi
+          dir="${HOME}/.quint/rust-evaluator-${QUINT_EVALUATOR_VERSION}"
+          if [ "${CACHED}" = "true" ] && [ -x "${dir}/quint_evaluator" ]; then
+            echo "Using the cached evaluator in ${dir}"
+            exit 0
+          fi
+          asset="quint_evaluator-x86_64-unknown-linux-gnu.tar.gz"
+          gh release download "evaluator/${QUINT_EVALUATOR_VERSION}" \
+            --repo quint-co/quint \
+            --pattern "${asset}" \
+            --dir "${RUNNER_TEMP}"
+          echo "${QUINT_EVALUATOR_SHA256}  ${RUNNER_TEMP}/${asset}" | sha256sum --check --strict
+          mkdir -p "${dir}"
+          tar -xzf "${RUNNER_TEMP}/${asset}" -C "${dir}" quint_evaluator
+          chmod +x "${dir}/quint_evaluator"
+          echo "Installed the evaluator in ${dir}"
       - name: Check the routing model
         working-directory: model
         run: |
