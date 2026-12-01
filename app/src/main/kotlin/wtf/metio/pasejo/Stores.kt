@@ -4,6 +4,9 @@
 package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.CsvExport
+import wtf.metio.pasejo.core.CsvImportOutcome
+import wtf.metio.pasejo.core.CsvImportPreview
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
@@ -196,6 +199,19 @@ interface StoreEditor {
      * device's higher counter.
      */
     fun hotpCode(store: String, name: String): String
+
+    /** What importing `csv`, an export of Google Password Manager, into `store` would add; nothing changes. */
+    fun previewGoogleCsv(store: String, csv: ByteArray): CsvImportPreview
+
+    /**
+     * Adds the logins of `csv` to the edits of `store`, leaving out what
+     * the store cannot hold; a secret of the same name is replaced when
+     * `replace` is set and kept otherwise.
+     */
+    fun importGoogleCsv(store: String, csv: ByteArray, replace: Boolean): CsvImportOutcome
+
+    /** `store` with its edits as Google Password Manager's CSV, in the clear. */
+    fun exportGoogleCsv(store: String): CsvExport
 
     /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
     fun save(store: String, identity: KeyAgreement?): SaveResult
@@ -680,6 +696,9 @@ class FileSource(
     override fun renameSecret(store: String, from: String, to: String) = core.renameSecret(store, from, to)
     override fun advanceHotp(store: String, name: String) = core.advanceHotp(store, name)
     override fun hotpCode(store: String, name: String) = core.hotpCode(store, name)
+    override fun previewGoogleCsv(store: String, csv: ByteArray) = core.previewGoogleCsv(store, csv)
+    override fun importGoogleCsv(store: String, csv: ByteArray, replace: Boolean) = core.importGoogleCsv(store, csv, replace)
+    override fun exportGoogleCsv(store: String) = core.exportGoogleCsv(store)
 
     /**
      * Reads the document, lets the core encrypt or merge the edits, and

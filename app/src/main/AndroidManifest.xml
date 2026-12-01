@@ -63,6 +63,13 @@
             android:exported="false"
             android:taskAffinity="" />
 
+        <!-- The import holds the export's bytes in memory and runs at most
+             one unlock prompt; recreating the activity would lose both. -->
+        <activity
+            android:name=".GoogleActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:exported="false" />
+
         <service
             android:name=".PasejoAutofillService"
             android:exported="true"

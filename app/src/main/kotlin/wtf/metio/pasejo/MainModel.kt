@@ -330,6 +330,12 @@ interface MainEnvironment : Platform {
     fun createDocument(name: String)
     fun autofillMissing(): Boolean
 
+    /** Opens the import of a Google Password Manager export into a store file. */
+    fun startImport()
+
+    /** Opens the export of a store file in Google Password Manager's format. */
+    fun startExport()
+
     /** Copies `value` to the clipboard and clears it after `seconds`. */
     fun copy(value: String, seconds: Int)
 
@@ -380,6 +386,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var creating = false
     private var createLabel = ""
     private var createProblem: String? = null
+
+    /** Whether the store file being created is for an import from Google Password Manager, which opens once it exists. */
+    private var migrating = false
     private var recipientsOpen = false
     private var phoneOpen = false
 
@@ -703,6 +712,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             creating -> {
                 creating = false
                 createProblem = null
+                migrating = false
             }
             repositoryOpen && repositoryEditing && env.pendingRepositories.load() != null -> {
                 repositoryEditing = false
@@ -1039,8 +1049,24 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
+    /**
+     * Moves from Google Password Manager on a phone without stores: creates
+     * the store file the import goes into, then opens the import.
+     */
+    fun migrate() {
+        newFile()
+        migrating = true
+    }
+
+    /** Opens the import of a Google Password Manager export. */
+    fun importCsv() = env.startImport()
+
+    /** Opens the export of a store file for Google Password Manager. */
+    fun exportCsv() = env.startExport()
+
     /** Opens the screen that creates a new store file. */
     fun newFile() {
+        migrating = false
         creating = true
         createLabel = ""
         createProblem = null
@@ -1099,6 +1125,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 forgetEdits()
                 recipientsOpen = false
                 render()
+                if (migrating) {
+                    migrating = false
+                    env.startImport()
+                }
             }
             result.onFailure { error -> createFailed(file, label, error) }
         }
@@ -1511,6 +1541,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         addProblem = null
         creating = false
         createProblem = null
+        migrating = false
         recipientsOpen = false
         phoneOpen = false
         recipient = null

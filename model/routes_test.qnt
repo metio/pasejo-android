@@ -6,7 +6,7 @@ module routes_test {
   import routes.* from "./routes"
 
   pure val fresh: S = {
-    adding: false, creating: false, repositoryOpen: false, repositoryEditing: false,
+    adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
     connecting: false, syncStore: false, phoneOpen: false,
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
@@ -14,6 +14,7 @@ module routes_test {
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
+    imports: 0, exports: 0,
   }
 
   action start(state: S): bool = begin(state)
@@ -42,6 +43,24 @@ module routes_test {
       .then(all { assert(route == "CreateFile"), does("createFile") })
       .then(all { assert(route == "Entries"), assert(s.store == "file"), does("back") })
       .then(all { assert(route == "Stores"), unchanged_all })
+
+  /** Moving from Google creates a store file, opens the import once it exists, and back lists the file. */
+  run movingFromGoogleOpensTheImportTest =
+    start(fresh)
+      .then(does("migrate"))
+      .then(all { assert(route == "CreateFile"), assert(s.imports == 0), does("createFile") })
+      .then(all { assert(route == "Entries"), assert(s.imports == 1), does("back") })
+      .then(all { assert(route == "Stores"), does("importCsv") })
+      .then(all { assert(route == "Stores"), assert(s.imports == 2), unchanged_all })
+
+  /** Leaving the move and creating a store file later opens no import. */
+  run leavingTheMoveOpensNoImportTest =
+    start(fresh)
+      .then(does("migrate"))
+      .then(does("back"))
+      .then(all { assert(route == "Welcome"), does("newFile") })
+      .then(does("createFile"))
+      .then(all { assert(route == "Entries"), assert(s.imports == 0), unchanged_all })
 
   /** Conflicts go back to the form, which still holds the typed value. */
   run conflictsGoBackToTheFormTest =

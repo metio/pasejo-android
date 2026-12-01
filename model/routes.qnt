@@ -19,6 +19,8 @@ module routes {
     // MainModel's own flags
     adding: bool,
     creating: bool,
+    // the store file being created is for an import from Google Password Manager
+    migrating: bool,
     repositoryOpen: bool,
     repositoryEditing: bool,
     connecting: bool,
@@ -44,6 +46,9 @@ module routes {
     secrets: str -> int,
     // the server refused a write to its store for a missing grant (Vault.writeFailed)
     serverReadOnly: bool,
+    // how often the import and the export of Google's CSV were opened
+    imports: int,
+    exports: int,
   }
 
   type Rendered = { s: S, route: str }
@@ -150,7 +155,7 @@ module routes {
   /** MainModel.back(), before its render. */
   pure def back(s: S): S =
     if (s.adding) s.with("adding", false)
-    else if (s.creating) s.with("creating", false)
+    else if (s.creating) s.with("creating", false).with("migrating", false)
     else if (s.repositoryOpen and s.repositoryEditing and s.pending) s.with("repositoryEditing", false)
     else if (s.repositoryOpen) s.with("repositoryOpen", false).with("repositoryEditing", false)
     else if (s.connecting) s.with("connecting", false)
@@ -190,7 +195,10 @@ module routes {
     if (a == "back") back(s)
     else if (a == "connect") s.with("connecting", true)
     else if (a == "addFile") s.with("adding", true)
-    else if (a == "newFile") s.with("creating", true)
+    else if (a == "newFile") s.with("creating", true).with("migrating", false)
+    else if (a == "migrate") s.with("creating", true).with("migrating", true)
+    else if (a == "importCsv") s.with("imports", s.imports + 1)
+    else if (a == "exportCsv") s.with("exports", s.exports + 1)
     else if (a == "addRepository") s.with("repositoryOpen", true).with("repositoryEditing", false)
     else if (a == "chooseFile") {
       // a document listed already is shown as its store
@@ -204,6 +212,8 @@ module routes {
     else if (a == "createFile")
       forgetEdits(joining(s, "file")
         .with("creating", false)
+        .with("migrating", false)
+        .with("imports", if (s.migrating) s.imports + 1 else s.imports)
         .with("store", "file")
         .with("entry", false)
         .with("recipientsOpen", false)
@@ -218,7 +228,7 @@ module routes {
     else if (a == "reset")
       // reset() keeps the draft, the recipient draft and the conflicts;
       // the locked screen it is offered on forgot them already
-      s.with("adding", false).with("creating", false).with("repositoryOpen", false).with("repositoryEditing", false)
+      s.with("adding", false).with("creating", false).with("migrating", false).with("repositoryOpen", false).with("repositoryEditing", false)
         .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
@@ -262,7 +272,7 @@ module routes {
 
   /** The actions the screen `route` offers, as MainActivity wires them, besides back. */
   pure def screenActions(route: str, s: S): Set[str] =
-    if (route == "Welcome") Set("connect", "addFile", "newFile", "addRepository")
+    if (route == "Welcome") Set("connect", "addFile", "newFile", "addRepository", "migrate")
     else if (route == "AddFile") Set("chooseFile")
     else if (route == "CreateFile") when(not(s.files.contains("file")), Set("createFile"))
     else if (route == "AddRepositoryForm") Set("submitRepository").union(when(s.pending, Set("cancelRepository")))
@@ -273,7 +283,7 @@ module routes {
     else if (route == "Locked") Set("unlock", "reset")
     else if (route == "Stores") {
       val open = opened(s)
-      Set("lock", "addFile", "newFile", "openPhone", "addRepository")
+      Set("lock", "addFile", "newFile", "openPhone", "addRepository", "importCsv", "exportCsv")
         .union(when(open.contains("server"), Set("openServer")))
         .union(when(open.contains("file"), Set("openFile")))
         .union(when(open.contains("repo"), Set("openRepo")))
@@ -336,7 +346,7 @@ module routes {
     nondet managedServer = Set(true, false).oneOf()
     nondet allowCopy = Set(true, false).oneOf()
     begin({
-      adding: false, creating: false, repositoryOpen: false, repositoryEditing: false,
+      adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
       connecting: false, syncStore: false, phoneOpen: false,
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
@@ -346,6 +356,7 @@ module routes {
       managedServer: managedServer, allowCopy: allowCopy, pending: false,
       secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
       serverReadOnly: false,
+      imports: 0, exports: 0,
     })
   }
 
@@ -383,7 +394,7 @@ module routes {
 
   /** The actions that open a screen on top of the one in front. */
   pure val OPENERS = Set(
-    "connect", "addFile", "newFile", "addRepository", "openServer", "openFile", "openRepo", "openPhone",
+    "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone",
     "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
   )
 
@@ -391,7 +402,11 @@ module routes {
   val backReturns = (OPENERS.contains(lastAction) and route != previous) implies
     (navigable(route) and render(back(s)).route == previous)
 
+  /** The import opens after the store file is created only while the move from Google is under way. */
+  val migratingOnlyWhileCreating = s.migrating implies s.creating
+
   val allInvariants = and {
+    migratingOnlyWhileCreating,
     backReturns,
     backLeaves,
     noDeadEnd,
@@ -415,6 +430,7 @@ module routes {
   val filesLockedShown = route == "FilesLocked"
   val createdStoreShown = lastAction == "createFile" and route == "Entries"
   val phoneSyncShown = route == "Sync" and s.phoneOpen
+  val migrationImported = lastAction == "createFile" and s.imports > 0
   val draftDroppedByPolicy = lastAction == "forbidCopy" and previous == "EditSecret" and route == "Entry"
   val serverDraftReloaded = lastAction == "saveConcurrent" and route == "EditSecret" and s.draft == "edit"
   val serverReadOnlyShown = route == "Entry" and s.store == "server" and s.serverReadOnly

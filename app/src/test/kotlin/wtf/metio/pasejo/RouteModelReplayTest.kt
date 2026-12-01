@@ -105,6 +105,9 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "connect" -> model.connect()
             "addFile" -> model.addFile()
             "newFile" -> model.newFile()
+            "migrate" -> model.migrate()
+            "importCsv" -> model.importCsv()
+            "exportCsv" -> model.exportCsv()
             "addRepository" -> model.addRepository()
             "chooseFile" -> model.fileChosen(DOCUMENT, "Personal")
             "createFile" -> {
@@ -190,6 +193,8 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         val route = state.getString("route")
         assertEquals(step, route, routeName(model.ui.route))
         assertEquals("$step: back arrow", route in NAVIGABLE, model.ui.navigable)
+        assertEquals("$step: imports", counter(s, "imports"), env.importsStarted)
+        assertEquals("$step: exports", counter(s, "exports"), env.exportsStarted)
         val store = s.getString("store")
         if (route in STORE_ROUTES) {
             val shown = shownStore
@@ -243,5 +248,8 @@ private class Replay(private val trace: String, private val states: JSONArray) {
 
         /** An ITF integer. */
         fun number(value: Any): Int = (value as JSONObject).getString("#bigint").toInt()
+
+        /** The counter `key` of a state; traces written before the model counted it hold none, which counts as 0. */
+        fun counter(s: JSONObject, key: String): Int = if (s.has(key)) number(s.get(key)) else 0
     }
 }

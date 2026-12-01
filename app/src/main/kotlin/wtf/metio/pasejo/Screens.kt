@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -33,6 +34,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -266,6 +269,7 @@ fun WelcomeScreen(
     onOpenFile: () -> Unit,
     onCreateFile: () -> Unit = {},
     onAddRepository: () -> Unit = {},
+    onMigrate: () -> Unit = {},
 ) = Page(title = null) {
     var adding by rememberSaveable { mutableStateOf(false) }
     Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
@@ -273,6 +277,14 @@ fun WelcomeScreen(
         Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
         Text(stringResource(R.string.action_add_store))
+    }
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.welcome_migrate), style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onMigrate, modifier = Modifier.fillMaxWidth().testTag("migrate")) {
+                Text(stringResource(R.string.action_migrate))
+            }
+        }
     }
     if (adding) {
         AddStoreSheet(
@@ -680,13 +692,39 @@ fun StoresScreen(
     onThisPhone: () -> Unit = {},
     onAddRepository: () -> Unit = {},
     onSync: (String) -> Unit = {},
+    onImport: () -> Unit = {},
+    onExport: () -> Unit = {},
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     Page(
         title = stringResource(R.string.stores_title),
         actions = {
             IconButton(onClick = onThisPhone, modifier = Modifier.testTag("this-phone")) { SmartphoneIcon() }
             IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
+            Box {
+                IconButton(onClick = { menu = true }, modifier = Modifier.testTag("stores-menu")) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.action_more))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_import_google)) },
+                        onClick = {
+                            menu = false
+                            onImport()
+                        },
+                        modifier = Modifier.testTag("import-google"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_export_google)) },
+                        onClick = {
+                            menu = false
+                            onExport()
+                        },
+                        modifier = Modifier.testTag("export-google"),
+                    )
+                }
+            }
         },
         floatingActionButton = {
             val label = stringResource(R.string.action_add_store)

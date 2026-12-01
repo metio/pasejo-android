@@ -110,6 +110,7 @@ class MainActivity : ComponentActivity() {
                 onOpenFile = model::addFile,
                 onCreateFile = model::newFile,
                 onAddRepository = model::addRepository,
+                onMigrate = model::migrate,
             )
             is Route.AddRepository -> AddRepositoryScreen(
                 current,
@@ -185,6 +186,8 @@ class MainActivity : ComponentActivity() {
                 onThisPhone = model::openPhone,
                 onAddRepository = model::addRepository,
                 onSync = model::openSync,
+                onImport = model::importCsv,
+                onExport = model::exportCsv,
             )
             is Route.ThisPhone -> ThisPhoneScreen(
                 current.recipient,
@@ -311,6 +314,8 @@ class MainActivity : ComponentActivity() {
 
         override val deviceName: String get() = Build.MODEL
         override fun createDocument(name: String) = createFile.launch(name)
+        override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
+        override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
         override fun ensureKeys() = app.ensureKeys()
         override fun recipient() = app.ageRecipient()
         override fun restore() = app.restore()
