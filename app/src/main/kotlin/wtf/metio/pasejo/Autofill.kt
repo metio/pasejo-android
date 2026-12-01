@@ -17,6 +17,7 @@ import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.Presentations
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import android.view.autofill.AutofillId
 import android.widget.RemoteViews
@@ -24,16 +25,23 @@ import android.widget.RemoteViews
 /** One form, read from the structure the autofill framework passed. */
 data class Form(val targets: Targets<AutofillId>, val caller: Caller)
 
-/** One view of an autofill structure, without Android types; `id` is set for text fields. */
+/**
+ * One view of an autofill structure, without Android types; `id` is set
+ * for text fields, and `text` holds what a text field contains.
+ */
 data class Node<Id>(
     val id: Id? = null,
     val info: FieldInfo = FieldInfo(),
     val webDomain: String? = null,
     val children: List<Node<Id>> = emptyList(),
+    val text: String? = null,
 )
 
 /** The fields of one form and the web domain they were reported under. */
 data class Found<Id>(val targets: Targets<Id>, val webDomain: String?)
+
+/** The login a save request carries: its form, and what the username and password fields hold. */
+data class Login<Id>(val found: Found<Id>, val username: String?, val password: String?)
 
 /** Reads forms and callers out of autofill structures. */
 object Forms {
@@ -60,13 +68,44 @@ object Forms {
         return if (chosen.size == 1) Found(targets, chosen.single()) else null
     }
 
+    /**
+     * The login of a save request whose structures are `structures`, oldest
+     * first: the form of the last one, with each of its fields holding the
+     * latest text any structure reported for it. A form that spreads over
+     * several screens keeps the username typed on an earlier one.
+     */
+    fun <Id> login(structures: List<List<Node<Id>>>): Login<Id>? {
+        val found = structures.lastOrNull()?.let(::find) ?: return null
+        val texts = HashMap<Id, String>()
+        fun visit(node: Node<Id>) {
+            val id = node.id
+            val text = node.text
+            if (id != null && !text.isNullOrEmpty()) texts[id] = text
+            node.children.forEach(::visit)
+        }
+        structures.forEach { roots -> roots.forEach(::visit) }
+        return Login(found, found.targets.username?.let(texts::get), found.targets.password?.let(texts::get))
+    }
+
     fun read(context: Context, structure: AssistStructure): Form? {
-        val packageName = structure.activityComponent.packageName
-        if (packageName == context.packageName) return null
-        val roots = (0 until structure.windowNodeCount).map { node(structure.getWindowNodeAt(it).rootViewNode) }
-        val found = find(roots) ?: return null
+        val packageName = callerOf(context, structure) ?: return null
+        val found = find(roots(structure)) ?: return null
         return Form(found.targets, Caller(packageName, certificates(context, packageName), found.webDomain))
     }
+
+    /** The caller and login of a save request's structures, oldest first; see [login]. */
+    fun readLogin(context: Context, structures: List<AssistStructure>): Pair<Caller, Login<AutofillId>>? {
+        val packageName = structures.lastOrNull()?.let { callerOf(context, it) } ?: return null
+        val login = login(structures.map(::roots)) ?: return null
+        return Caller(packageName, certificates(context, packageName), login.found.webDomain) to login
+    }
+
+    /** The package that shows `structure`, or `null` for pasejo's own screens. */
+    private fun callerOf(context: Context, structure: AssistStructure): String? =
+        structure.activityComponent.packageName.takeIf { it != context.packageName }
+
+    private fun roots(structure: AssistStructure) =
+        (0 until structure.windowNodeCount).map { node(structure.getWindowNodeAt(it).rootViewNode) }
 
     private fun node(view: AssistStructure.ViewNode): Node<AutofillId> {
         fun attribute(name: String) = view.htmlInfo?.attributes?.firstOrNull { it.first == name }?.second
@@ -83,6 +122,7 @@ object Forms {
             ),
             webDomain = view.webDomain,
             children = (0 until view.childCount).map { node(view.getChildAt(it)) },
+            text = view.autofillValue?.takeIf { text && it.isText }?.textValue?.toString(),
         )
     }
 
@@ -100,27 +140,59 @@ object Forms {
 }
 
 /**
- * The "Fill with pasejo" entry for the fields `ids`: one dataset whose
- * values are unknown until [FillActivity] authenticates and answers with
- * the filled dataset. The authentication sits on the dataset, so Android
- * fills the returned dataset at once; on the response it would expect a
- * whole response back and drop a dataset.
+ * The fields Android offers to save once a form is submitted: the password
+ * is required, the username optional. `null` for a form without a password
+ * field, which has nothing worth saving.
  */
-fun offer(context: Context, ids: List<AutofillId>, sender: IntentSender): FillResponse {
+data class SaveFields<Id>(val types: Int, val required: Id, val optional: Id?) {
+    companion object {
+        fun <Id> of(targets: Targets<Id>): SaveFields<Id>? {
+            val password = targets.password ?: return null
+            val username = targets.username
+            val types = SaveInfo.SAVE_DATA_TYPE_PASSWORD or if (username != null) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0
+            return SaveFields(types, password, username)
+        }
+    }
+}
+
+/**
+ * The [SaveInfo] of `fields`. Many apps and sites submit a login without
+ * leaving the screen, so Android offers the save once every field of the
+ * form is gone from view, as well as when the activity ends.
+ */
+fun saveInfo(fields: SaveFields<AutofillId>): SaveInfo = SaveInfo.Builder(fields.types, arrayOf(fields.required)).apply {
+    fields.optional?.let { setOptionalIds(arrayOf(it)) }
+    setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+}.build()
+
+/**
+ * The "Fill with pasejo" entry for the fields of `targets`: one dataset
+ * whose values are unknown until [FillActivity] authenticates and answers
+ * with the filled dataset. The authentication sits on the dataset, so
+ * Android fills the returned dataset at once; on the response it would
+ * expect a whole response back and drop a dataset. A form with a password
+ * field also declares what Android may offer to save.
+ */
+fun offer(context: Context, targets: Targets<AutofillId>, sender: IntentSender): FillResponse {
     val label = RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
         setTextViewText(android.R.id.text1, context.getString(R.string.autofill_entry))
     }
     val dataset = Dataset.Builder(Presentations.Builder().setMenuPresentation(label).build()).apply {
-        for (id in ids) setField(id, null)
+        for (id in targets.ids) setField(id, null)
         setAuthentication(sender)
     }.build()
-    return FillResponse.Builder().addDataset(dataset).build()
+    return FillResponse.Builder().addDataset(dataset).apply {
+        SaveFields.of(targets)?.let { setSaveInfo(saveInfo(it)) }
+    }.build()
 }
 
 /**
- * Offers one entry, "Fill with pasejo", on every login form. Choosing it
- * opens [FillActivity], which authenticates, lists the matches and fills
- * the chosen credential; the service itself reads no secrets.
+ * Offers one entry, "Fill with pasejo", on every login form, and offers
+ * to save the login typed into a form with a password field. Choosing the
+ * entry opens [FillActivity], which authenticates, lists the matches and
+ * fills the chosen credential; a save opens [SaveActivity], where the
+ * person picks the store file and confirms. The service itself reads and
+ * writes no secrets.
  */
 class PasejoAutofillService : AutofillService() {
     override fun onFillRequest(request: FillRequest, cancellation: CancellationSignal, callback: FillCallback) {
@@ -133,10 +205,27 @@ class PasejoAutofillService : AutofillService() {
             intent,
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
         ).intentSender
-        callback.onSuccess(offer(this, form.targets.ids, sender))
+        callback.onSuccess(offer(this, form.targets, sender))
     }
 
+    /**
+     * Hands the typed login to [SaveActivity] through the app's memory,
+     * so the password never travels in an intent that the system keeps
+     * for as long as the pending intent lives.
+     */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        callback.onFailure(getString(R.string.autofill_no_save))
+        val read = Forms.readLogin(this, request.fillContexts.map { it.structure })
+        val draft = read?.let { (caller, login) ->
+            Saves.draft(caller, Browsers.trusted(caller.packageName, caller.certificates), login.username, login.password)
+        } ?: return callback.onFailure(getString(R.string.save_nothing))
+        val token = (application as PasejoApp).pendingSaves.put(draft)
+        val intent = Intent(this, SaveActivity::class.java).putExtra(SaveActivity.EXTRA_TOKEN, token)
+        val sender = PendingIntent.getActivity(
+            this,
+            0,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
+        ).intentSender
+        callback.onSuccess(sender)
     }
 }

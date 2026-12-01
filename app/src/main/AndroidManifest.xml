@@ -54,6 +54,15 @@
             android:exported="false"
             android:taskAffinity="" />
 
+        <!-- A save holds the login in memory and runs at most one unlock
+             prompt; recreating the activity on a rotation would lose both. -->
+        <activity
+            android:name=".SaveActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="" />
+
         <service
             android:name=".PasejoAutofillService"
             android:exported="true"

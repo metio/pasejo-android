@@ -20,13 +20,20 @@ class OfferTest {
     @Test
     fun theOfferIsOneDatasetThatAuthenticates() {
         val host = View(context)
-        val ids = listOf(AutofillId.create(host, 1), AutofillId.create(host, 2), AutofillId.create(host, 3))
+        val targets = Targets(AutofillId.create(host, 1), AutofillId.create(host, 2), AutofillId.create(host, 3))
         val sender = PendingIntent.getActivity(
             context,
             0,
             Intent(context, FillActivity::class.java),
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
         ).intentSender
-        assertNotNull(offer(context, ids, sender))
+        assertNotNull(offer(context, targets, sender))
+    }
+
+    @Test
+    fun aPasswordFieldDeclaresWhatToSave() {
+        val host = View(context)
+        val fields = SaveFields.of(Targets(AutofillId.create(host, 1), AutofillId.create(host, 2), null))
+        assertNotNull(saveInfo(requireNotNull(fields)))
     }
 }

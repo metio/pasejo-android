@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">Remplir avec pasejo</string>
     <string name="autofill_setup">pasejo peut remplir les identifiants dans les apps et les navigateurs. Dans Chrome, sélectionnez aussi \"Saisie automatique avec un autre service\" dans les paramètres de Chrome.</string>
-    <string name="autofill_no_save">pasejo n’enregistre pas encore de nouveaux mots de passe.</string>
+    <string name="save_nothing">pasejo ne peut pas enregistrer cet identifiant : le formulaire n’a pas de mot de passe, ou pasejo ne sait pas à quel site ou à quelle application il appartient.</string>
+    <string name="save_title">Enregistrer l’identifiant</string>
+    <string name="save_username">Nom d’utilisateur</string>
+    <string name="save_no_username">Aucun nom d’utilisateur</string>
+    <string name="save_store">Fichier de coffre</string>
+    <string name="save_no_store_file">pasejo enregistre les identifiants dans des fichiers de coffre sur ce téléphone. Ouvrez ou créez d’abord un fichier de coffre dans pasejo.</string>
+    <string name="save_no_writable_store">Aucun fichier de coffre ouvert ne peut être écrit sur ce téléphone.</string>
+    <string name="save_replace_title">Modifier %1$s ?</string>
+    <string name="save_replace_message">%2$s contient déjà %1$s. L’enregistrement change son mot de passe, son nom d’utilisateur et son adresse et conserve ses autres lignes.</string>
+    <string name="action_replace">Modifier</string>
+    <string name="save_done">%1$s enregistré dans %2$s.</string>
     <string name="fill_checking">Vérification de l’auteur de la demande…</string>
     <string name="fill_nothing">pasejo ne peut pas déterminer à quel site ou à quelle app appartient ce formulaire.</string>
     <string name="fill_title">Remplir</string>

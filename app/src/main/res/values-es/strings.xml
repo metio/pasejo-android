@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">Rellenar con pasejo</string>
     <string name="autofill_setup">pasejo puede rellenar inicios de sesión en apps y navegadores. En Chrome, selecciona también \"Autocompletar con otro servicio\" en los ajustes de Chrome.</string>
-    <string name="autofill_no_save">pasejo todavía no guarda contraseñas nuevas.</string>
+    <string name="save_nothing">pasejo no puede guardar este inicio de sesión: el formulario no tiene contraseña o pasejo no sabe a qué sitio o aplicación pertenece.</string>
+    <string name="save_title">Guardar inicio de sesión</string>
+    <string name="save_username">Nombre de usuario</string>
+    <string name="save_no_username">Sin nombre de usuario</string>
+    <string name="save_store">Archivo de almacén</string>
+    <string name="save_no_store_file">pasejo guarda los inicios de sesión en archivos de almacén de este teléfono. Primero abre o crea un archivo de almacén en pasejo.</string>
+    <string name="save_no_writable_store">Ningún archivo de almacén abierto se puede escribir en este teléfono.</string>
+    <string name="save_replace_title">¿Cambiar %1$s?</string>
+    <string name="save_replace_message">%2$s ya contiene %1$s. Al guardar se cambian su contraseña, nombre de usuario y dirección, y se conservan sus demás líneas.</string>
+    <string name="action_replace">Cambiar</string>
+    <string name="save_done">%1$s guardado en %2$s.</string>
     <string name="fill_checking">Comprobando quién lo pide…</string>
     <string name="fill_nothing">pasejo no puede saber a qué sitio o app pertenece este formulario.</string>
     <string name="fill_title">Rellenar</string>

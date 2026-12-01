@@ -61,7 +61,17 @@
 
     <string name="autofill_entry">pasejo で入力</string>
     <string name="autofill_setup">pasejo はアプリやブラウザでログイン情報を入力できます。Chrome では、Chrome の設定で「別のサービスを使用して自動入力」も選択してください。</string>
-    <string name="autofill_no_save">pasejo はまだ新しいパスワードを保存しません。</string>
+    <string name="save_nothing">このログインは保存できません。フォームにパスワードがないか、どのサイトまたはアプリのものか pasejo が判断できません。</string>
+    <string name="save_title">ログインを保存</string>
+    <string name="save_username">ユーザー名</string>
+    <string name="save_no_username">ユーザー名なし</string>
+    <string name="save_store">ストアファイル</string>
+    <string name="save_no_store_file">pasejo はログインをこのスマートフォンのストアファイルに保存します。先に pasejo でストアファイルを開くか作成してください。</string>
+    <string name="save_no_writable_store">このスマートフォンで書き込める開いたストアファイルがありません。</string>
+    <string name="save_replace_title">%1$s を変更しますか？</string>
+    <string name="save_replace_message">%2$s にはすでに %1$s があります。保存するとパスワード、ユーザー名、アドレスが設定され、その他の行はそのまま残ります。</string>
+    <string name="action_replace">変更</string>
+    <string name="save_done">%1$s を %2$s に保存しました。</string>
     <string name="fill_checking">要求元を確認しています…</string>
     <string name="fill_nothing">このフォームがどのサイトまたはアプリのものか pasejo には判断できません。</string>
     <string name="fill_title">入力</string>
