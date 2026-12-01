@@ -173,12 +173,15 @@ androidComponents {
 }
 
 val cargoServer by tasks.registering {
-    description = "Builds the pasejo server that the JVM tests run against."
+    description = "Builds the pasejo server and the command line that the JVM tests run against."
     inputs.dir(File(pasejoDir, "crates"))
+    inputs.dir(File(pasejoDir, "src"))
     inputs.file(File(pasejoDir, "Cargo.lock"))
     outputs.file(cargoTarget.resolve("debug/pasejo-server"))
+    outputs.file(cargoTarget.resolve("debug/pasejo"))
     doLast {
         run(listOf("cargo", "build", "--locked", "--package", "pasejo-server", "--bin", "pasejo-server"))
+        run(listOf("cargo", "build", "--locked", "--package", "pasejo", "--bin", "pasejo"))
     }
 }
 
@@ -186,6 +189,7 @@ tasks.withType<Test>().configureEach {
     dependsOn(cargoHost, cargoServer)
     systemProperty("jna.library.path", listOf(cargoTarget, gitTarget).joinToString(File.pathSeparator) { it.resolve("debug").path })
     systemProperty("pasejo.server", cargoTarget.resolve("debug/pasejo-server").path)
+    systemProperty("pasejo.cli", cargoTarget.resolve("debug/pasejo").path)
     // RouteModelReplayTest reads these traces, so other traces rerun the tests.
     val traces = System.getenv("PASEJO_MODEL_TRACES")?.let(::file) ?: rootProject.file("model/traces")
     inputs.dir(traces).withPropertyName("modelTraces").withPathSensitivity(PathSensitivity.RELATIVE)
