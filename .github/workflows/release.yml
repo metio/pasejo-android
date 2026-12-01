@@ -4,7 +4,9 @@
 # A push to main releases when the app's sources, build files, pasejo.ref or this
 # workflow changed since the last release. The version is the calendar version
 # metio/ci/calver computes; dev/set-version.sh writes it and its version code
-# into app/build.gradle.kts in a release commit on top of the pushed commit.
+# into app/build.gradle.kts in a release commit on top of the pushed commit,
+# and dev/set-core-version.sh gives the core the release's day YYYY.M.D,
+# which the core compares with an organization's min_client_version.
 # That commit is tagged with the version and never merged into main, so
 # F-Droid finds literal versions in every tagged build file. The APK is signed
 # with the release key from the secrets ANDROID_KEYSTORE (the PKCS#12
@@ -115,8 +117,30 @@ jobs:
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Write the version into the core
+        id: core
+        run: |
+          set -euo pipefail
+          core=$(dev/set-core-version.sh "$VERSION" pasejo)
+          echo "core version $core"
+          echo "version=$core" >> "$GITHUB_OUTPUT"
       - name: Build
         run: gradle --no-daemon -Ppasejo.dir=pasejo assembleRelease
+      - name: Check the version of the built core
+        # pasejo-mobile reports the version of pasejo-protocol, which the
+        # library carries as a string.
+        env:
+          CORE_VERSION: ${{ steps.core.outputs.version }}
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          libraries=$(unzip -Z1 "$apk" 'lib/*/libpasejo_mobile.so')
+          [ -n "$libraries" ] || { echo "::error::$apk holds no libpasejo_mobile.so"; exit 1; }
+          for library in $libraries; do
+            unzip -p "$apk" "$library" | grep -qaF "$CORE_VERSION" ||
+              { echo "::error::$library does not carry the version $CORE_VERSION"; exit 1; }
+            echo "$library carries $CORE_VERSION"
+          done
       - name: Sign
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
