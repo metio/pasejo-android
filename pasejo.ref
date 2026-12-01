@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: The pasejo Authors
+# SPDX-License-Identifier: 0BSD
+#
+# The metio/pasejo commit whose pasejo-mobile and pasejo-git the app builds:
+# Verify checks out this commit and the release workflow ships it. A full
+# 40-character SHA; dev/pasejo-ref.sh reads it.
+56516f41fc908fc87a6897dd8641ec1e4161eff1

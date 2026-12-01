@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: The pasejo Authors
 # SPDX-License-Identifier: 0BSD
 
-# A push to main releases when the app's sources, build files or this workflow
-# changed since the last release. The version is the calendar version
+# A push to main releases when the app's sources, build files, pasejo.ref or this
+# workflow changed since the last release. The version is the calendar version
 # metio/ci/calver computes; dev/set-version.sh writes it and its version code
 # into app/build.gradle.kts in a release commit on top of the pushed commit.
 # That commit is tagged with the version and never merged into main, so
@@ -24,8 +24,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # The pasejo revision whose pasejo-mobile the release builds.
-  PASEJO_REF: 19278362089a515f7b630ac88a6ace2c32fe71b1
   NDK_VERSION: 30.0.16248370
   BUILD_TOOLS: 36.0.0
   SIGNER_SHA256: ff117c4cada7bdb1c000989519c95e3e2d0f0611520302495615346052d8a3ed
@@ -57,7 +55,7 @@ jobs:
             exit 0
           fi
           status=0
-          git diff --quiet "$last^" HEAD -- app build.gradle.kts settings.gradle.kts gradle.properties .github/workflows/release.yml || status=$?
+          git diff --quiet "$last^" HEAD -- app build.gradle.kts settings.gradle.kts gradle.properties pasejo.ref .github/workflows/release.yml || status=$?
           case "$status" in
             0) echo "nothing to release since $last"; echo "needed=false" >> "$GITHUB_OUTPUT" ;;
             1) echo "changes since $last"; echo "needed=true" >> "$GITHUB_OUTPUT" ;;
@@ -90,11 +88,21 @@ jobs:
           echo "version $VERSION, version code $code"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit --quiet --all --message "chore: release $VERSION"
+      - name: Read the pasejo revision
+        id: pasejo
+        # The core commit Verify built, from pasejo.ref; it must be on
+        # pasejo's main.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=$(dev/pasejo-ref.sh --on-main)
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Checkout pasejo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: metio/pasejo
-          ref: ${{ env.PASEJO_REF }}
+          ref: ${{ steps.pasejo.outputs.ref }}
           path: pasejo
           persist-credentials: false
       - uses: metio/ci/breto@481c52330329f9256f7f3d895da0ff54ede66603 # 2026.11.23065533
@@ -147,3 +155,4 @@ jobs:
             dist/*
         env:
           GH_TOKEN: ${{ github.token }}
+          PASEJO_REF: ${{ steps.pasejo.outputs.ref }}
