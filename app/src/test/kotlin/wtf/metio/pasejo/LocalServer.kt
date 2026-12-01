@@ -1,0 +1,327 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.nio.file.Files
+import java.security.KeyPairGenerator
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.Signature
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+
+private fun b64(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+
+private fun random(size: Int) = ByteArray(size).also(SecureRandom()::nextBytes)
+
+/** The parameters of a query string or a form body. */
+private fun parameters(text: String?): Map<String, String> = text.orEmpty().split('&').filter { it.isNotEmpty() }.associate {
+    val (key, value) = (it.split('=', limit = 2) + "").take(2)
+    URLDecoder.decode(key, Charsets.UTF_8) to URLDecoder.decode(value, Charsets.UTF_8)
+}
+
+/** One HTTP answer, read without following redirects. */
+data class Reply(val status: Int, val location: String?, val body: String)
+
+/** Sends one request and reads its answer, following no redirect. */
+fun request(url: String, form: Map<String, String>? = null): Reply {
+    val connection = URI(url).toURL().openConnection() as HttpURLConnection
+    connection.instanceFollowRedirects = false
+    if (form != null) {
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        val body = form.entries.joinToString("&") { (key, value) ->
+            URLEncoder.encode(key, Charsets.UTF_8) + "=" + URLEncoder.encode(value, Charsets.UTF_8)
+        }
+        connection.outputStream.use { it.write(body.toByteArray()) }
+    }
+    val status = connection.responseCode
+    val stream = if (status >= 400) connection.errorStream else connection.inputStream
+    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+    return Reply(status, connection.getHeaderField("Location"), body)
+}
+
+/**
+ * An OpenID Connect provider that signs in whoever [subject] names at
+ * once, as `<subject>@example.com`, with Ed25519-signed ID tokens. It
+ * checks the PKCE verifier and the redirect as a real provider does.
+ */
+class OidcProvider : AutoCloseable {
+    private val keys = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+    private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    val issuer = "http://127.0.0.1:${http.address.port}"
+
+    @Volatile
+    var subject = "nobody"
+
+    private class Code(val nonce: String, val challenge: String, val redirect: String, val subject: String)
+
+    private val codes = ConcurrentHashMap<String, Code>()
+
+    init {
+        http.createContext("/.well-known/openid-configuration") { json(it, discovery()) }
+        http.createContext("/jwks") { json(it, JSONObject().put("keys", JSONArray().put(jwk()))) }
+        http.createContext("/authorize", ::authorize)
+        http.createContext("/token", ::token)
+        http.executor = Executors.newCachedThreadPool()
+        http.start()
+    }
+
+    private fun discovery() = JSONObject()
+        .put("issuer", issuer)
+        .put("authorization_endpoint", "$issuer/authorize")
+        .put("token_endpoint", "$issuer/token")
+        .put("jwks_uri", "$issuer/jwks")
+
+    /** The raw public key is the last 32 bytes of its X.509 encoding. */
+    private fun jwk() = JSONObject()
+        .put("kty", "OKP")
+        .put("crv", "Ed25519")
+        .put("x", b64(keys.public.encoded.takeLast(32).toByteArray()))
+        .put("kid", "idp-1")
+        .put("alg", "EdDSA")
+        .put("use", "sig")
+
+    private fun authorize(exchange: HttpExchange) {
+        val query = parameters(exchange.requestURI.rawQuery)
+        val code = b64(random(16))
+        val redirect = query.getValue("redirect_uri")
+        codes[code] = Code(query.getValue("nonce"), query.getValue("code_challenge"), redirect, subject)
+        val separator = if ('?' in redirect) '&' else '?'
+        val location = "$redirect${separator}code=$code&state=${URLEncoder.encode(query.getValue("state"), Charsets.UTF_8)}"
+        exchange.responseHeaders.add("Location", location)
+        exchange.sendResponseHeaders(302, -1)
+        exchange.close()
+    }
+
+    private fun token(exchange: HttpExchange) {
+        val form = parameters(exchange.requestBody.bufferedReader().readText())
+        val code = codes.remove(form["code"])
+        val verifier = form["code_verifier"].orEmpty().toByteArray()
+        if (code == null || b64(MessageDigest.getInstance("SHA-256").digest(verifier)) != code.challenge || form["redirect_uri"] != code.redirect) {
+            return json(exchange, JSONObject().put("error", "invalid_grant"), 400)
+        }
+        val now = System.currentTimeMillis() / 1000
+        val claims = JSONObject()
+            .put("iss", issuer)
+            .put("sub", code.subject)
+            .put("aud", "pasejo")
+            .put("iat", now)
+            .put("exp", now + 86_400)
+            .put("nonce", code.nonce)
+            .put("email", "${code.subject}@example.com")
+            .put("email_verified", true)
+            .put("name", code.subject.replaceFirstChar { it.uppercase() })
+        json(exchange, JSONObject().put("access_token", "x").put("token_type", "Bearer").put("id_token", jwt(claims)))
+    }
+
+    private fun jwt(claims: JSONObject): String {
+        val header = JSONObject().put("alg", "EdDSA").put("typ", "JWT").put("kid", "idp-1")
+        val input = b64(header.toString().toByteArray()) + "." + b64(claims.toString().toByteArray())
+        val signature = Signature.getInstance("Ed25519").apply {
+            initSign(keys.private)
+            update(input.toByteArray())
+        }.sign()
+        return "$input.${b64(signature)}"
+    }
+
+    private fun json(exchange: HttpExchange, body: JSONObject, status: Int = 200) {
+        val bytes = body.toString().toByteArray()
+        exchange.responseHeaders.add("Content-Type", "application/json")
+        exchange.sendResponseHeaders(status, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+
+    override fun close() = http.stop(0)
+}
+
+/**
+ * A pasejo server in a temporary directory, signing people in through
+ * `provider`, with an app sign-in that redirects to the app.
+ */
+class LocalServer(binary: File, provider: OidcProvider) : AutoCloseable {
+    private val dir = Files.createTempDirectory("pasejo-server").toFile()
+    private val process: Process
+    val url: String
+
+    init {
+        val key = ProcessBuilder(binary.path, "keygen").start().run {
+            val text = inputStream.bufferedReader().readText().trim()
+            check(waitFor() == 0) { "keygen failed" }
+            text
+        }
+        File(dir, "master.key").writeText(key)
+        val port = ServerSocket(0).use { it.localPort }
+        url = "http://127.0.0.1:$port"
+        File(dir, "pasejo-server.toml").writeText(
+            """
+            listen = "127.0.0.1:$port"
+            public_url = "$url"
+            database_url = "sqlite://${File(dir, "pasejo.db").path}?mode=rwc"
+            master_key_file = "${File(dir, "master.key").path}"
+
+            [oidc]
+            issuer = "${provider.issuer}"
+            client_id = "pasejo"
+
+            [apps]
+            redirect_uris = ["${MainActivity.REDIRECT}"]
+            """.trimIndent(),
+        )
+        process = ProcessBuilder(binary.path, "--config", File(dir, "pasejo-server.toml").path, "serve")
+            .redirectErrorStream(true)
+            .redirectOutput(File(dir, "server.log"))
+            .start()
+        val deadline = System.currentTimeMillis() + 30_000
+        while (runCatching { request("$url/readyz").status }.getOrNull() != 200) {
+            check(process.isAlive) { "the server exited: ${log()}" }
+            check(System.currentTimeMillis() < deadline) { "the server did not become ready" }
+            Thread.sleep(100)
+        }
+    }
+
+    fun log(): String = File(dir, "server.log").readText()
+
+    /**
+     * Follows a sign-in link through the provider to the server's callback
+     * and returns the callback's answer: a page for a computer's sign-in,
+     * a redirect to the app for the app's.
+     */
+    fun followToCallback(link: String): Reply {
+        val first = request(link)
+        val provider = first.location ?: return first
+        val callback = requireNotNull(request(provider).location) { "the provider did not redirect" }
+        return request(callback)
+    }
+
+    override fun close() {
+        process.destroy()
+        process.waitFor(10, TimeUnit.SECONDS)
+        dir.deleteRecursively()
+    }
+}
+
+/**
+ * An installation of the command line in a temporary directory, with an
+ * age identity of its own, standing for a person's computer.
+ */
+class CommandLine(private val binary: File, private val server: LocalServer, private val provider: OidcProvider) : AutoCloseable {
+    private val dir = Files.createTempDirectory("pasejo-cli").toFile()
+
+    init {
+        val identity = File(dir, "identity")
+        identity.writeText(ageIdentity(random(32)) + "\n")
+        ok("identity", "add", "--global", "--file", identity.path)
+    }
+
+    private fun command(args: List<String>): ProcessBuilder = ProcessBuilder(listOf(binary.path) + args).directory(dir).apply {
+        val env = environment()
+        env["PASEJO_CONFIG"] = File(dir, "config.toml").path
+        env["PASEJO_DATA_DIR"] = File(dir, "data").path
+        env["PASEJO_POLICY_FILE"] = File(dir, "policy.toml").path
+        env["HOME"] = dir.path
+        env["XDG_CONFIG_HOME"] = File(dir, "xdg-config").path
+        env["XDG_DATA_HOME"] = File(dir, "xdg-data").path
+        env["XDG_RUNTIME_DIR"] = dir.path
+        env["LANG"] = "en"
+        env["LC_ALL"] = "en"
+        env["EDITOR"] = "false"
+        env["VISUAL"] = ""
+        env.remove("LANGUAGE")
+        env.remove("PASEJO_DEFAULT_STORE")
+    }
+
+    /** Runs a command that must succeed with `input` on its standard input, and returns its standard output. */
+    fun ok(vararg args: String, input: String = ""): String {
+        val process = command(args.toList()).start()
+        process.outputStream.use { it.write(input.toByteArray()) }
+        val stderr = Executors.newSingleThreadExecutor().submit<String> { process.errorStream.bufferedReader().readText() }
+        val stdout = process.inputStream.bufferedReader().readText()
+        check(process.waitFor(120, TimeUnit.SECONDS)) { "pasejo ${args.toList()} hung" }
+        val errors = stderr.get()
+        check(process.exitValue() == 0) { "pasejo ${args.toList()} failed:\n$stdout$errors" }
+        return stdout + errors
+    }
+
+    /** Signs in through the device grant, approving it in the browser as `subject`. */
+    fun login(subject: String) {
+        val process = command(listOf("server", "login", server.url, "--label", subject)).redirectErrorStream(true).start()
+        process.outputStream.close()
+        val reader = process.inputStream.bufferedReader()
+        val transcript = StringBuilder()
+        val link = generateSequence { reader.readLine() }
+            .onEach { transcript.appendLine(it) }
+            .firstNotNullOfOrNull { Regex("Open (\\S+) in a browser").find(it)?.groupValues?.get(1) }
+            ?: error("no sign-in link:\n$transcript")
+        provider.subject = subject
+        val page = server.followToCallback(link)
+        check(page.status == 200) { "the sign-in page answered ${page.status}: ${page.body}" }
+        val approval = requireNotNull(Regex("name=\"approval\" value=\"([^\"]+)\"").find(page.body)) { page.body }.groupValues[1]
+        check(request("${server.url}/auth/verify/approve", mapOf("approval" to approval, "decision" to "approve")).status == 200)
+        val rest = reader.readText()
+        check(process.waitFor(60, TimeUnit.SECONDS) && process.exitValue() == 0) { "sign-in failed:\n$transcript$rest" }
+    }
+
+    /** Creates an organization and returns its identifier and the hash of its first log entry, which a phone joins with. */
+    fun createOrg(name: String): Pair<String, String> {
+        val text = ok("org", "create", name)
+        val id = requireNotNull(Regex("with identifier (\\S+) and fingerprint").find(text)) { text }.groupValues[1]
+        val genesis = requireNotNull(Regex("genesis = \"([^\"]+)\"").find(File(dir, "config.toml").readText())).groupValues[1]
+        return id to genesis
+    }
+
+    override fun close() {
+        dir.deleteRecursively()
+    }
+
+    companion object {
+        private const val CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+        private val GENERATOR = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
+
+        private fun polymod(values: List<Int>): Int {
+            var checksum = 1
+            for (value in values) {
+                val top = checksum ushr 25
+                checksum = ((checksum and 0x1ffffff) shl 5) xor value
+                for (i in 0 until 5) if ((top shr i) and 1 == 1) checksum = checksum xor GENERATOR[i]
+            }
+            return checksum
+        }
+
+        /** An age X25519 identity of `secret`: Bech32 with the human-readable part `age-secret-key-`, upper case. */
+        fun ageIdentity(secret: ByteArray): String {
+            val hrp = "age-secret-key-"
+            val data = mutableListOf<Int>()
+            var buffer = 0
+            var bits = 0
+            for (byte in secret) {
+                buffer = (buffer shl 8) or (byte.toInt() and 0xff)
+                bits += 8
+                while (bits >= 5) {
+                    bits -= 5
+                    data += (buffer shr bits) and 31
+                }
+            }
+            if (bits > 0) data += (buffer shl (5 - bits)) and 31
+            val expanded = hrp.map { it.code shr 5 } + 0 + hrp.map { it.code and 31 }
+            val mod = polymod(expanded + data + List(6) { 0 }) xor 1
+            val checksum = (0 until 6).map { (mod shr (5 * (5 - it))) and 31 }
+            return (hrp + "1" + (data + checksum).map { CHARSET[it] }.joinToString("")).uppercase()
+        }
+    }
+}
