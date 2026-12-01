@@ -105,6 +105,52 @@ class AutofillTest {
         assertTrue(ui.findObject(By.desc("password")).text in setOf(null, "", "Password"))
     }
 
+    /**
+     * Ends the login form with the back key, which first hides the
+     * keyboard, until Android offers to save what was typed. The offer
+     * slides in from the bottom, and a click while it moves lands outside
+     * it and dismisses it, so the button counts only once it holds still.
+     */
+    private fun saveOffer(): UiObject2? {
+        repeat(ATTEMPTS) {
+            ui.pressBack()
+            if (ui.wait(Until.hasObject(SAVE_BUTTON), TIMEOUT)) return settled(SAVE_BUTTON)
+        }
+        return null
+    }
+
+    /** The object `selector` finds once its bounds stopped changing. */
+    private fun settled(selector: androidx.test.uiautomator.BySelector): UiObject2? {
+        var last: android.graphics.Rect? = null
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (SystemClock.uptimeMillis() < deadline) {
+            ui.waitForIdle()
+            val found = ui.findObject(selector) ?: return null
+            val bounds = found.visibleBounds
+            if (bounds == last) return found
+            last = bounds
+            SystemClock.sleep(SETTLE)
+        }
+        return null
+    }
+
+    @Test
+    fun aSubmittedLoginIsOfferedToPasejoAndNeedsAStoreFile() {
+        val app = instrumentation.targetContext.applicationContext as PasejoApp
+        assertTrue("store files are listed on the device under test", app.vault.files.listed().isEmpty())
+        assertNotNull("no autofill entry", loginEntry())
+        ui.findObject(By.desc("username")).text = "me"
+        ui.findObject(By.desc("password")).text = "hunter2"
+        val save = saveOffer()
+        assertNotNull("Android offered no save", save)
+        save!!.click()
+        val pasejo = instrumentation.targetContext.packageName
+        val message = instrumentation.targetContext.getString(R.string.save_no_store_file)
+        assertNotNull("no save screen", ui.wait(Until.findObject(By.pkg(pasejo).text(message)), TIMEOUT))
+        ui.findObject(By.pkg(pasejo).text(instrumentation.targetContext.getString(android.R.string.cancel))).click()
+        assertTrue(ui.wait(Until.gone(By.pkg(pasejo).text(message)), TIMEOUT))
+    }
+
     @Test
     fun aFormWithoutLoginFieldsOffersNothing() {
         assertNotNull("no autofill entry on the control form", loginEntry())
@@ -138,6 +184,8 @@ class AutofillTest {
         private const val TIMEOUT = 10_000L
         private const val ABSENCE = 3_000L
         private const val ATTEMPTS = 3
+        private const val SETTLE = 300L
+        private val SAVE_BUTTON = By.res("android", "autofill_save_yes")
         private var previous = ""
 
         private fun shell(command: String): String =
