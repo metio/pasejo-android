@@ -17,6 +17,7 @@ import org.junit.AfterClass
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.BeforeClass
@@ -105,18 +106,96 @@ class AutofillTest {
         assertTrue(ui.findObject(By.desc("password")).text in setOf(null, "", "Password"))
     }
 
+    /** What became of a login typed into the form. */
+    private sealed interface Submission {
+        data class Offered(val save: UiObject2) : Submission
+        data object NotOffered : Submission
+        data object SessionLost : Submission
+    }
+
     /**
-     * Ends the login form with the back key, which first hides the
-     * keyboard, until Android offers to save what was typed. The offer
+     * Types a login into the form and ends it, until Android offered to
+     * save it or ended a session that held it without an offer. Android
+     * can drop the autofill session of an open form on its own, as it does
+     * for every session when it resets its autofill services, and a
+     * dropped session ends without an offer whatever pasejo answered. Only
+     * a session that held the typed login up to the end of the form
+     * counts, so a dropped one closes the form and starts it over.
+     */
+    private fun submitLogin(): Submission {
+        repeat(ATTEMPTS) {
+            assertNotNull("no autofill entry", loginEntry())
+            ui.findObject(By.desc("username")).text = LOGIN.first
+            ui.findObject(By.desc("password")).text = LOGIN.second
+            val submitted = submit()
+            if (submitted != Submission.SessionLost) return submitted
+            repeat(LAYERS) { if (ui.hasObject(FORM)) back() }
+        }
+        return Submission.SessionLost
+    }
+
+    /**
+     * Ends the login form with the back key, pressed only while the
+     * system still holds the session with the typed login. The offer
      * slides in from the bottom, and a click while it moves lands outside
      * it and dismisses it, so the button counts only once it holds still.
      */
-    private fun saveOffer(): UiObject2? {
-        repeat(ATTEMPTS) {
-            ui.pressBack()
-            if (ui.wait(Until.hasObject(SAVE_BUTTON), TIMEOUT)) return settled(SAVE_BUTTON)
+    private fun submit(): Submission {
+        if (!until { holdsLogin() }) return Submission.SessionLost
+        repeat(LAYERS) {
+            if (!ui.hasObject(FORM) || ui.hasObject(SAVE_BUTTON)) return@repeat
+            if (!holdsLogin()) return Submission.SessionLost
+            back()
         }
-        return null
+        assertTrue("the back key left the login form open", ui.wait(Until.gone(FORM), TIMEOUT))
+        if (!ui.wait(Until.hasObject(SAVE_BUTTON), TIMEOUT)) return Submission.NotOffered
+        return settled(SAVE_BUTTON)?.let { Submission.Offered(it) } ?: Submission.NotOffered
+    }
+
+    /**
+     * Presses the back key once and waits until it closed something: the
+     * keyboard, the autofill suggestions or the form itself.
+     */
+    private fun back() {
+        val before = screen()
+        ui.pressBack()
+        assertTrue("the back key closed nothing", until { !ui.hasObject(FORM) || screen() != before })
+    }
+
+    /**
+     * The kinds and titles of the windows on screen, and whether the
+     * keyboard shows. The windows accessibility lists do not always change
+     * when the keyboard closes, so the input method service tells.
+     */
+    private fun screen(): Pair<Set<Pair<Int, String?>>, Boolean> =
+        instrumentation.uiAutomation.windows.map { it.type to it.title?.toString() }.toSet() to
+            ("mInputShown=true" in shell("dumpsys input_method"))
+
+    /**
+     * Whether the system's autofill session of the login form holds the
+     * typed login. `dumpsys autofill` lists each value by its length only.
+     * What pasejo answered stays out of the check, so a response without
+     * a save still ends as no offer.
+     */
+    private fun holdsLogin(): Boolean = shell("dumpsys autofill")
+        .split(SESSION)
+        .drop(1)
+        .map { it.substringBefore("\n    Clients:") }
+        .any { session ->
+            "${LoginActivity::class.java.name}}" in session &&
+                "mDestroyed: false" in session &&
+                "value=${LOGIN.first.length}_chars]" in session &&
+                "value=${LOGIN.second.length}_chars]" in session
+        }
+
+    /** Whether `condition` holds within [TIMEOUT]. */
+    private fun until(condition: () -> Boolean): Boolean {
+        val deadline = SystemClock.uptimeMillis() + TIMEOUT
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (condition()) return true
+            SystemClock.sleep(POLL)
+        }
+        return condition()
     }
 
     /** The object `selector` finds once its bounds stopped changing. */
@@ -138,12 +217,10 @@ class AutofillTest {
     fun aSubmittedLoginIsOfferedToPasejoAndNeedsAStoreFile() {
         val app = instrumentation.targetContext.applicationContext as PasejoApp
         assertTrue("store files are listed on the device under test", app.vault.files.listed().isEmpty())
-        assertNotNull("no autofill entry", loginEntry())
-        ui.findObject(By.desc("username")).text = "me"
-        ui.findObject(By.desc("password")).text = "hunter2"
-        val save = saveOffer()
-        assertNotNull("Android offered no save", save)
-        save!!.click()
+        val submitted = submitLogin()
+        assertNotEquals("the system kept no autofill session with the typed login", Submission.SessionLost, submitted)
+        assertTrue("Android offered no save", submitted is Submission.Offered)
+        (submitted as Submission.Offered).save.click()
         val pasejo = instrumentation.targetContext.packageName
         val message = instrumentation.targetContext.getString(R.string.save_no_store_file)
         assertNotNull("no save screen", ui.wait(Until.findObject(By.pkg(pasejo).text(message)), TIMEOUT))
@@ -185,21 +262,37 @@ class AutofillTest {
         private const val ABSENCE = 3_000L
         private const val ATTEMPTS = 3
         private const val SETTLE = 300L
+        private const val POLL = 100L
+        private const val LAYERS = 4
+        private val LOGIN = "me" to "hunter2"
         private val SAVE_BUTTON = By.res("android", "autofill_save_yes")
+        private val FORM = By.pkg(InstrumentationRegistry.getInstrumentation().context.packageName).depth(0)
+        private val SESSION = Regex("\n    #\\d+\n")
         private var previous = ""
+        private var previousLogLevel = ""
 
         private fun shell(command: String): String =
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand(command).trim()
 
+        /** Puts `value` back into the setting `name`, or removes it where it was unset. */
+        private fun putBack(name: String, value: String) {
+            if (value.isEmpty() || value == "null") shell("settings delete $name") else shell("settings put $name $value")
+        }
+
         /**
          * pasejo stays the autofill service for the whole class, and the
          * tests start only once the system's autofill manager reports
-         * pasejo's service enabled.
+         * pasejo's service enabled. The autofill log level is debug, the
+         * default of debuggable builds, under which `dumpsys autofill`
+         * lists the length of each value a session holds and logcat carries
+         * the system's debug messages about sessions.
          */
         @BeforeClass
         @JvmStatic
         fun usePasejo() {
             val target = InstrumentationRegistry.getInstrumentation().targetContext
+            previousLogLevel = shell("settings get global autofill_logging_level")
+            shell("cmd autofill set log_level debug")
             previous = shell("settings get secure autofill_service")
             shell("settings put secure autofill_service ${target.packageName}/${PasejoAutofillService::class.java.name}")
             val autofill = target.getSystemService(AutofillManager::class.java)
@@ -211,11 +304,8 @@ class AutofillTest {
         @AfterClass
         @JvmStatic
         fun restore() {
-            if (previous.isEmpty() || previous == "null") {
-                shell("settings delete secure autofill_service")
-            } else {
-                shell("settings put secure autofill_service $previous")
-            }
+            putBack("secure autofill_service", previous)
+            putBack("global autofill_logging_level", previousLogLevel)
         }
     }
 }
