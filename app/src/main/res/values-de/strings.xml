@@ -65,9 +65,9 @@
     <string name="save_title">Anmeldung speichern</string>
     <string name="save_username">Benutzername</string>
     <string name="save_no_username">Kein Benutzername</string>
-    <string name="save_store">Speicherdatei</string>
-    <string name="save_no_store_file">pasejo speichert Anmeldungen in Speicherdateien auf diesem Telefon. Öffne oder erstelle zuerst eine Speicherdatei in pasejo.</string>
-    <string name="save_no_writable_store">Keine geöffnete Speicherdatei kann auf diesem Telefon geschrieben werden.</string>
+    <string name="save_store">Speicher</string>
+    <string name="save_no_store_file">pasejo speichert Anmeldungen in den Speichern auf diesem Telefon. Öffne oder erstelle zuerst eine Speicherdatei oder verbinde dich mit einem pasejo-Server.</string>
+    <string name="save_no_writable_store">Kein geöffneter Speicher kann auf diesem Telefon geschrieben werden.</string>
     <string name="save_replace_title">%1$s ändern?</string>
     <string name="save_replace_message">%2$s enthält bereits %1$s. Speichern setzt Passwort, Benutzername und Adresse und behält die übrigen Zeilen.</string>
     <string name="action_replace">Ändern</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">Deine Organisation hat sie festgelegt.</string>
     <string name="policy_source_device">Die Verwaltung dieses Telefons hat sie festgelegt.</string>
     <string name="policy_source_operator">Der Betreiber des Servers hat sie festgelegt.</string>
+    <string name="save_certificate">Signiert mit dem Zertifikat</string>
+    <string name="write_read_only">Du kannst diesen Speicher nicht ändern: Deine Organisation gewährt dir nur Lesezugriff.</string>
+    <string name="write_offline">pasejo erreicht den Server nicht, deshalb sind seine Speicher aus der Kopie auf diesem Telefon geöffnet. Änderungen brauchen den Server.</string>
+    <string name="write_multiline">Benutzername oder Passwort erstrecken sich über mehrere Zeilen, die eine Anmeldung nicht aufnehmen kann.</string>
+    <string name="write_concurrent">Ein anderes Gerät hat %1$s geändert, während du daran gearbeitet hast. Nichts wurde gespeichert.</string>
+    <string name="write_busy">Der Speicher wurde auf anderen Geräten fortlaufend geändert. Nichts wurde gespeichert; versuche es erneut.</string>
+    <string name="write_rekeyed">Die Schlüssel des Speichers haben sich seit dem Entsperren geändert. Entsperre erneut, um ihn zu ändern.</string>
+    <string name="write_too_large">Der Server hat die Änderung als zu groß abgelehnt.</string>
+    <string name="write_reopened">Die Schlüssel des Speichers haben sich seit dem Entsperren geändert, deshalb hat pasejo die Speicher erneut geöffnet. Noch wurde nichts gespeichert; speichere erneut.</string>
+    <string name="edit_reloaded">Ein anderes Gerät hat %1$s geändert, während du es bearbeitet hast. Nichts wurde gespeichert; das Formular zeigt jetzt den aktuellen Wert.</string>
+    <string name="rename_otp_stays">Das Einmalpasswort %1$s behält seinen Namen. Das automatische Ausfüllen fügt einen Code nur der gleichnamigen Anmeldung bei, daher kommt er nicht mehr mit dieser Anmeldung.</string>
+    <string name="plan_limit">Der Tarif deiner Organisation erlaubt nicht mehr davon. Ein Admin kann den Tarif ändern.</string>
+    <string name="plan_lapsed">Das Abonnement deiner Organisation ist abgelaufen, daher können ihre Speicher nur gelesen werden.</string>
+    <string name="plan_disabled">Deine Organisation ist deaktiviert. Nur ihr Datenexport bleibt.</string>
+    <string name="plan_other">Der Tarif deiner Organisation hat diese Anfrage abgelehnt.</string>
 </resources>

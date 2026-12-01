@@ -65,9 +65,9 @@
     <string name="save_title">保存登录</string>
     <string name="save_username">用户名</string>
     <string name="save_no_username">无用户名</string>
-    <string name="save_store">存储库文件</string>
-    <string name="save_no_store_file">pasejo 将登录保存到此手机上的存储库文件中。请先在 pasejo 中打开或创建一个存储库文件。</string>
-    <string name="save_no_writable_store">此手机无法写入任何已打开的存储库文件。</string>
+    <string name="save_store">存储库</string>
+    <string name="save_no_store_file">pasejo 将登录保存到此手机上的存储库中。请先打开或创建一个存储库文件，或连接到 pasejo 服务器。</string>
+    <string name="save_no_writable_store">此手机无法写入任何已打开的存储库。</string>
     <string name="save_replace_title">更改 %1$s？</string>
     <string name="save_replace_message">%2$s 中已有 %1$s。保存会设置它的密码、用户名和地址，并保留其他行。</string>
     <string name="action_replace">更改</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">由你的组织设置。</string>
     <string name="policy_source_device">由此手机的管理方设置。</string>
     <string name="policy_source_operator">由服务器的运营方设置。</string>
+    <string name="save_certificate">签名证书</string>
+    <string name="write_read_only">你无法更改此存储库：你的组织只授予你读取权限。</string>
+    <string name="write_offline">pasejo 无法连接服务器，因此服务器的存储库是从此手机上的副本打开的。更改需要服务器。</string>
+    <string name="write_multiline">用户名或密码跨越多行，登录无法保存。</string>
+    <string name="write_concurrent">在你处理 %1$s 时，另一台设备更改了它。没有保存任何内容。</string>
+    <string name="write_busy">存储库在其他设备上不断更改。没有保存任何内容；请重试。</string>
+    <string name="write_rekeyed">自解锁以来存储库的密钥已更改。请再次解锁以更改它。</string>
+    <string name="write_too_large">服务器以过大为由拒绝了此更改。</string>
+    <string name="write_reopened">自解锁以来存储库的密钥已更改，因此 pasejo 重新打开了存储库。尚未保存任何内容；请再次保存。</string>
+    <string name="edit_reloaded">在你编辑 %1$s 时，另一台设备更改了它。没有保存任何内容；表单现在显示其当前值。</string>
+    <string name="rename_otp_stays">一次性密码 %1$s 保留其名称。自动填充只会为同名登录附加验证码，因此它不再随此登录提供。</string>
+    <string name="plan_limit">你的组织的套餐不允许更多此类内容。管理员可以更改套餐。</string>
+    <string name="plan_lapsed">你的组织的订阅已过期，因此其存储库只能读取。</string>
+    <string name="plan_disabled">你的组织已停用。只剩下数据导出。</string>
+    <string name="plan_other">你的组织的套餐拒绝了此请求。</string>
 </resources>

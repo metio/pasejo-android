@@ -201,12 +201,13 @@ class FileEditingTest {
     }
 
     @Test
-    fun remoteStoresOfferNoEdits() {
+    fun remoteStoresOfferCommitsWithoutRecipientsOrCounters() {
         val (model, _) = unlocked("mail=pw", FakeDevice())
         model.openStore(teamStore)
-        assertEquals(Edits.None, (model.ui.route as Route.Entries).edits)
+        assertEquals(Edits.Commits, (model.ui.route as Route.Entries).edits)
+        assertFalse(Edits.Commits.file)
         model.openEntry("mail")
-        assertEquals(Edits.None, model.entry().edits)
+        assertEquals(Edits.Commits, model.entry().edits)
         assertFalse(model.entry().hotp)
     }
 

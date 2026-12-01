@@ -65,9 +65,9 @@
     <string name="save_title">ログインを保存</string>
     <string name="save_username">ユーザー名</string>
     <string name="save_no_username">ユーザー名なし</string>
-    <string name="save_store">ストアファイル</string>
-    <string name="save_no_store_file">pasejo はログインをこのスマートフォンのストアファイルに保存します。先に pasejo でストアファイルを開くか作成してください。</string>
-    <string name="save_no_writable_store">このスマートフォンで書き込める開いたストアファイルがありません。</string>
+    <string name="save_store">ストア</string>
+    <string name="save_no_store_file">pasejo はログインをこのスマートフォンのストアに保存します。先にストアファイルを開くか作成するか、pasejo サーバーに接続してください。</string>
+    <string name="save_no_writable_store">このスマートフォンで書き込める開いたストアがありません。</string>
     <string name="save_replace_title">%1$s を変更しますか？</string>
     <string name="save_replace_message">%2$s にはすでに %1$s があります。保存するとパスワード、ユーザー名、アドレスが設定され、その他の行はそのまま残ります。</string>
     <string name="action_replace">変更</string>
@@ -333,4 +333,19 @@
     <string name="policy_source_organization">組織が設定しました。</string>
     <string name="policy_source_device">この電話の管理者が設定しました。</string>
     <string name="policy_source_operator">サーバーの運営者が設定しました。</string>
+    <string name="save_certificate">署名した証明書</string>
+    <string name="write_read_only">このストアは変更できません。組織があなたに許可しているのは読み取りだけです。</string>
+    <string name="write_offline">pasejo はサーバーに接続できないため、サーバーのストアはこのスマートフォンのコピーから開いています。変更にはサーバーが必要です。</string>
+    <string name="write_multiline">ユーザー名またはパスワードが複数行にわたっています。ログインには保存できません。</string>
+    <string name="write_concurrent">作業中に別のデバイスが %1$s を変更しました。何も保存されていません。</string>
+    <string name="write_busy">ストアが他のデバイスで変更され続けました。何も保存されていません。もう一度お試しください。</string>
+    <string name="write_rekeyed">ロック解除後にストアの鍵が変わりました。変更するにはもう一度ロックを解除してください。</string>
+    <string name="write_too_large">サーバーは変更が大きすぎるとして拒否しました。</string>
+    <string name="write_reopened">ロック解除後にストアの鍵が変わったため、pasejo はストアを開き直しました。まだ何も保存されていません。もう一度保存してください。</string>
+    <string name="edit_reloaded">編集中に別のデバイスが %1$s を変更しました。何も保存されていません。フォームには現在の値が表示されています。</string>
+    <string name="rename_otp_stays">ワンタイムパスワード %1$s の名前は変わりません。自動入力は同じ名前のログインにだけコードを添えるため、このログインにはもう添えられません。</string>
+    <string name="plan_limit">組織のプランではこれ以上は使えません。管理者がプランを変更できます。</string>
+    <string name="plan_lapsed">組織のサブスクリプションが失効したため、ストアは読み取りのみです。</string>
+    <string name="plan_disabled">組織は無効になっています。残っているのはデータのエクスポートだけです。</string>
+    <string name="plan_other">組織のプランがこのリクエストを拒否しました。</string>
 </resources>

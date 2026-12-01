@@ -4,6 +4,8 @@
 package wtf.metio.pasejo
 
 import java.util.UUID
+import wtf.metio.pasejo.core.AppRequest
+import wtf.metio.pasejo.core.FillRequest
 
 /** A login typed into a form of another app, offered to be saved as a secret. */
 data class SaveDraft(
@@ -29,6 +31,7 @@ object Saves {
     private const val URL_KEY = "url"
     private const val CERT_KEY = "android-cert"
     private const val APP_SCHEME = "androidapp://"
+    private const val SITE_SCHEME = "https://"
 
     /** The keys the matcher reads a username from, as the core's store settings name them by default. */
     private val USERNAME_KEYS = setOf("username", "user", "login", "email")
@@ -49,7 +52,7 @@ object Saves {
         val user = username?.lineSequence()?.firstOrNull()?.trim().orEmpty()
         if (browser) {
             val domain = caller.webDomain?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-            return SaveDraft(domain, user, password, "https://$domain", emptyList())
+            return SaveDraft(domain, user, password, SITE_SCHEME + domain, emptyList())
         }
         if (caller.certificates.isEmpty()) return null
         val certificates = caller.certificates.map(::spelled).distinct()
@@ -58,6 +61,18 @@ object Saves {
 
     /** A fingerprint as `AB:CD:…`, the spelling Android's tools print. */
     private fun spelled(fingerprint: String) = Fingerprints.normalize(fingerprint).chunked(2).joinToString(":")
+
+    /**
+     * The request `draft` came from, as a fill names it: the site's domain,
+     * or the app's package with its certificates. The core's
+     * `autofillSecret` writes a server's secret from it, so a query of the
+     * same request finds the secret.
+     */
+    fun request(draft: SaveDraft): FillRequest {
+        val app = draft.url.removePrefix(APP_SCHEME).takeIf { it != draft.url }
+        if (app != null) return FillRequest(domains = emptyList(), app = AppRequest(app, draft.certificates))
+        return FillRequest(domains = listOf(draft.url.removePrefix(SITE_SCHEME)), app = null)
+    }
 
     /** The text of a new secret for `draft`. */
     fun text(draft: SaveDraft): String = buildString {

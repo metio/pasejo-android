@@ -191,7 +191,7 @@ fun offer(context: Context, targets: Targets<AutofillId>, sender: IntentSender):
  * to save the login typed into a form with a password field. Choosing the
  * entry opens [FillActivity], which authenticates, lists the matches and
  * fills the chosen credential; a save opens [SaveActivity], where the
- * person picks the store file and confirms. The service itself reads and
+ * person picks the store and confirms. The service itself reads and
  * writes no secrets.
  */
 class PasejoAutofillService : AutofillService() {

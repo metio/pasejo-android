@@ -107,7 +107,7 @@ class MainModelTest {
         model.reveal(store, "mail")
         model.back()
         env.finishAll()
-        assertEquals(Route.Entries(store), model.ui.route)
+        assertEquals(Route.Entries(store, Edits.Commits), model.ui.route)
         assertEquals(Shown.Hidden, model.ui.value)
     }
 

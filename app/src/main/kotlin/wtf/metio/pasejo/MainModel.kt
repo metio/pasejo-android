@@ -12,15 +12,57 @@ import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 
-/** What a store allows on this phone: nothing beyond reading (a server's store), reading only, or edits. */
+/**
+ * What a store allows on this phone. A store file is edited in memory and
+ * saved, and has recipients; a server's store takes each change as a
+ * commit of its own and has neither.
+ */
 sealed interface Edits {
+    /** Whether the person may add, change, rename and remove secrets. */
+    val writable: Boolean get() = false
+
+    /** Whether the store is a file with recipients and saves that can be retried. */
+    val file: Boolean get() = false
+
+    /** Nothing beyond reading. */
     data object None : Edits
 
     /** A store file that lists [recipient], which this phone cannot encrypt to. */
-    data class ReadOnly(val recipient: String) : Edits
-    data object Allowed : Edits
+    data class ReadOnly(val recipient: String) : Edits {
+        override val file get() = true
+    }
+
+    /** A store file this phone writes. */
+    data object Allowed : Edits {
+        override val writable get() = true
+        override val file get() = true
+    }
+
+    /** A server's store whose changes are commits. */
+    data object Commits : Edits {
+        override val writable get() = true
+    }
+
+    /** A server's store open from the offline copy, which writes need the server for. */
+    data object Offline : Edits
+
+    /** A server's store whose writes the server refused: the person holds no writer grant. */
+    data object NoGrant : Edits
+}
+
+/**
+ * What a server's store allows: nothing while the stores are open from the
+ * offline copy, nothing after the server refused a write for a missing
+ * grant, and commits otherwise. The core tells no grant before a write, so
+ * a store shows as writable until its first refusal.
+ */
+fun serverEdits(offline: Boolean, refused: Boolean): Edits = when {
+    offline -> Edits.Offline
+    refused -> Edits.NoGrant
+    else -> Edits.Commits
 }
 
 /** What the activity shows; each screen gets everything it needs from here. */
@@ -436,7 +478,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * sign-in is offered beside them.
      */
     private fun signedOut(device: DeviceInterface): Route = when {
-        env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl())
+        // A form of the server's store leaves with the session, as with a lock.
+        env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl()).also { forgetEdits() }
         !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
         else -> openRoute(device)
     }
@@ -468,10 +511,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         store = open
         val editor = env.vault.editor(open.id)
-        val edits = when (editor) {
-            null -> Edits.None
-            else -> editor.unwritable(open.id)?.let(Edits::ReadOnly) ?: Edits.Allowed
-        }
+        val edits = env.vault.edits(open.id)
         conflicts?.let { return Route.Conflicts(open, it, saveProblem) }
         recipientDraft?.let { return Route.AddRecipient(open, it.name, it.publicKey, it.problem) }
         // The edit field lets its value be copied, so a stored secret leaves
@@ -1149,7 +1189,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * Opens the form that changes the value of secret `name`, filled with
      * its current value. The form's field offers copying its text, so
      * while the managed configuration forbids copying, editing is refused
-     * and the entry says why.
+     * and the entry says why. The value is read again for every edit: a
+     * server's store writes on the index its last read fetched, and an
+     * older read, or an autofill query since, would let the edit replace
+     * a change another device made in between.
      */
     fun editSecret(store: StoreView, name: String) {
         if (!env.managed.allowCopy) {
@@ -1180,11 +1223,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val target = current.original ?: name.trim()
         draft = current.copy(name = target, value = value, generateProblem = null)
         if (current.original == null && taken(open, target)) return
-        change(open, { it.setSecret(open.id, target, value) }) {
+        val saved = {
             draft = null
             entry = target
             render()
         }
+        val writer = env.vault.writer(open.id)
+        if (writer != null) commit(open, { writer.setSecret(open.id, target, value) }, saved) else change(open, { it.setSecret(open.id, target, value) }) { saved() }
     }
 
     /**
@@ -1202,18 +1247,29 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
+    /**
+     * Renames secret `from` to `to`. A one-time password of the same name
+     * keeps its name in either kind of store, since neither core moves it;
+     * the rename dialog says so before the person confirms.
+     */
     fun renameSecret(store: StoreView, from: String, to: String) {
         val target = to.trim()
         if (working || target == from || taken(store, target)) return
-        change(store, { it.renameSecret(store.id, from, target) }) {
+        val renamed = {
             entry = target
             render()
         }
+        val writer = env.vault.writer(store.id)
+        if (writer != null) commit(store, { writer.renameSecret(store.id, from, target) }, renamed) else change(store, { it.renameSecret(store.id, from, target) }) { renamed() }
     }
 
-    fun removeSecret(store: StoreView, name: String) = change(store, { it.removeSecret(store.id, name) }) {
-        entry = null
-        render()
+    fun removeSecret(store: StoreView, name: String) {
+        val removed = {
+            entry = null
+            render()
+        }
+        val writer = env.vault.writer(store.id)
+        if (writer != null) commit(store, { writer.removeSecret(store.id, name) }, removed) else change(store, { it.removeSecret(store.id, name) }) { removed() }
     }
 
     /**
@@ -1309,6 +1365,76 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 { (value, outcome) -> saving(store, value, outcome, authenticated = false, saved) },
                 { error -> if (error is Refused) refused(error.reason) else saveFailed(error) },
             )
+        }
+    }
+
+    /**
+     * Runs `write` on a server's store as one request and calls `written`
+     * once the server holds it; the device state is saved either way, since
+     * a write moves the store's pin and the offline copy.
+     */
+    private fun commit(store: StoreView, write: () -> Unit, written: () -> Unit) {
+        if (working) return
+        if (!env.unlocked()) return render()
+        busy(R.string.saving)
+        work({ env.persisting(write) }) { result ->
+            result.fold({
+                saveProblem = null
+                written()
+            }, { commitFailed(store, it) })
+        }
+    }
+
+    /**
+     * Follows a write to a server's store that did not happen. A change
+     * another device made to the same entry is read again, so the person
+     * sees it and the next write builds on it; rotated keys need the stores
+     * opened again; a missing grant or the offline copy stop the edits,
+     * which the store's notice explains. Anything else keeps the form with
+     * what was typed and says why.
+     */
+    private fun commitFailed(store: StoreView, error: Throwable) {
+        env.vault.writeFailed(store.id, error)
+        when (val refusal = (error as? MobileException.Write)?.refusal) {
+            is WriteRefusal.ConcurrentChange -> reload(store, refusal.name, error)
+            WriteRefusal.Rekeyed -> reopen()
+            WriteRefusal.ReadOnly, WriteRefusal.Offline -> {
+                draft = null
+                saveProblem = null
+                render()
+            }
+            else -> saveFailed(error)
+        }
+    }
+
+    /**
+     * Reads `name` again after another device changed it, which moves the
+     * store's index to the server's. A form editing that secret then shows
+     * its current value, and closes when the secret was removed; what the
+     * person typed is not written, and the screen says so.
+     */
+    private fun reload(store: StoreView, name: String, error: Throwable) {
+        busy(R.string.saving)
+        work({ env.persisting { runCatching { env.vault.reveal(store.id, name) } } }) { result ->
+            val current = draft
+            val fresh = result.getOrNull()?.getOrNull()
+            saveProblem = if (current?.original == name && fresh != null) {
+                draft = current.copy(value = fresh, generateProblem = null)
+                env.text(R.string.edit_reloaded, name)
+            } else {
+                if (current?.original == name) draft = null
+                env.describe(error)
+            }
+            render()
+        }
+    }
+
+    /** Opens the server device's stores again under their rotated keys, keeping the form. */
+    private fun reopen() {
+        busy(R.string.add_file_opening)
+        env.reopenDevice { result ->
+            saveProblem = result.fold({ env.text(R.string.write_reopened) }, { env.text(R.string.save_failed, env.describe(it)) })
+            render()
         }
     }
 

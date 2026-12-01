@@ -27,6 +27,7 @@ import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitRemote
@@ -73,6 +74,21 @@ class FakeDevice : DeviceInterface {
     var onUnlock: () -> Unit = {}
     val outsideCalls = mutableListOf<String>()
     val secrets = mutableMapOf("mail" to "hunter2\nuser: me")
+
+    /** The names [stores] lists, which writes change; a write keeps [secrets] in step. */
+    val names = teamStore.secrets.toMutableList()
+
+    /** Whether the stores are open from the offline copy. */
+    var offline = false
+
+    /** Refusals the next writes throw, one each, before they change anything. */
+    val writeErrors = ArrayDeque<Throwable>()
+
+    /** The writes in the order they happened, as `set:name`, `remove:name` and `rename:from>to`. */
+    val writes = mutableListOf<String>()
+
+    /** Runs before a write throws its refusal, standing for what another device changed meanwhile. */
+    var beforeRefusal: () -> Unit = {}
     var matches = listOf(match("mail"))
     var credential = FillCredential("me", "hunter2", "123456")
     val fills = mutableListOf<String>()
@@ -126,7 +142,7 @@ class FakeDevice : DeviceInterface {
         call("lock")
         unlocked = false
     }
-    override fun offline() = false.also { call("offline") }
+    override fun offline() = offline.also { call("offline") }
     override fun organization() = organization.also { call("organization") }
     override fun query(request: FillRequest, verifier: DomainVerifier?): QueryResult {
         call("query")
@@ -138,13 +154,17 @@ class FakeDevice : DeviceInterface {
         refreshError?.let { throw it }
         return OrgInfo("acme", active = orgActive, offlineReads = false)
     }
-    override fun reveal(store: String, name: String) = secrets.getValue(name).also { call("reveal") }
+    override fun reveal(store: String, name: String): String {
+        call("reveal")
+        if (name !in names) throw MobileException.NotFound()
+        return secrets[name] ?: "pw-$name"
+    }
     override fun serverUrl() = "https://pasejo.example".also { call("serverUrl") }
     override fun signOut() = call("signOut")
     override fun signedIn() = signedIn.also { call("signedIn") }
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
-    override fun stores() = listOf(teamStore).also { call("stores") }
+    override fun stores() = listOf(teamStore.copy(secrets = names.toList())).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
     override fun unlock(identity: KeyAgreement): List<StoreView> {
         call("unlock")
@@ -173,6 +193,39 @@ class FakeDevice : DeviceInterface {
     override fun clipboardSeconds(wanted: UInt): UInt {
         call("clipboardSeconds")
         return policy.clipboardClearSeconds?.let { minOf(it, wanted) } ?: wanted
+    }
+
+    /** Refuses as the core does before a write: while locked, from the offline copy, or with a queued refusal. */
+    private fun writing(name: String) {
+        call(name)
+        if (!unlocked) throw MobileException.Locked()
+        if (offline) throw MobileException.Write(WriteRefusal.Offline)
+        writeErrors.removeFirstOrNull()?.let {
+            beforeRefusal()
+            throw it
+        }
+    }
+    override fun setSecret(store: String, name: String, value: String) {
+        writing("setSecret")
+        if (name.isBlank()) throw MobileException.Write(WriteRefusal.NameMissing)
+        if (name !in names) names += name
+        secrets[name] = value
+        writes += "set:$name"
+    }
+    override fun removeSecret(store: String, name: String) {
+        writing("removeSecret")
+        if (name !in names) throw MobileException.NotFound()
+        names -= name
+        secrets -= name
+        writes += "remove:$name"
+    }
+    override fun renameSecret(store: String, from: String, to: String) {
+        writing("renameSecret")
+        if (from !in names) throw MobileException.NotFound()
+        if (to in names) throw MobileException.Write(WriteRefusal.NameTaken)
+        names[names.indexOf(from)] = to
+        secrets.remove(from)?.let { secrets[to] = it }
+        writes += "rename:$from>$to"
     }
 }
 

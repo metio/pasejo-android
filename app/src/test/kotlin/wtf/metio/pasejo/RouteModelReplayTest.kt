@@ -10,7 +10,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
+import wtf.metio.pasejo.core.WriteRefusal
 
 /**
  * Replays the traces of `model/routes.qnt` against [MainModel] and the
@@ -147,6 +149,22 @@ private class Replay(private val trace: String, private val states: JSONArray) {
                 model.saveSecret(form.name, "v$index")
                 env.finishAll()
                 env.core.conflicting.clear()
+            }
+            "saveConcurrent" -> {
+                // Another device changed the secret, or created the new one's name, since the form opened.
+                val form = model.ui.route as Route.EditSecret
+                val name = if (form.new) "s$index" else form.name
+                fake.writeErrors += MobileException.Write(WriteRefusal.ConcurrentChange(name))
+                fake.beforeRefusal = { if (!form.new) fake.secrets[name] = "theirs$index" }
+                model.saveSecret(name, "v$index")
+                env.finishAll()
+                fake.beforeRefusal = {}
+            }
+            "saveRekeyed", "saveRefused" -> {
+                val form = model.ui.route as Route.EditSecret
+                val refusal = if (action == "saveRekeyed") WriteRefusal.Rekeyed else WriteRefusal.ReadOnly
+                fake.writeErrors += MobileException.Write(refusal)
+                model.saveSecret(if (form.new) "s$index" else form.name, "v$index")
             }
             "resolve" -> model.retrySave(shownStore)
             "discard" -> model.discardEdits(shownStore)

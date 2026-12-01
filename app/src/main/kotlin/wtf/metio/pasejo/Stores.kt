@@ -18,6 +18,7 @@ import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitStoresInterface
@@ -44,8 +45,22 @@ interface StoreSource {
     fun copying(store: String, wanted: Int): Int
 }
 
+/**
+ * Writing the secrets of a server's stores. Each call is a commit of its
+ * own, built on the store's index as the device last fetched it, so
+ * nothing waits to be saved; the core refuses with
+ * [MobileException.Write] or [MobileException.Plan].
+ */
+interface SecretWriter {
+    fun setSecret(store: String, name: String, value: String)
+    fun removeSecret(store: String, name: String)
+
+    /** Moves the secret `from` to `to`; a one-time password of the same name keeps its name. */
+    fun renameSecret(store: String, from: String, to: String)
+}
+
 /** The stores of the server device. */
-class DeviceSource(private val device: DeviceInterface) : StoreSource {
+class DeviceSource(private val device: DeviceInterface) : StoreSource, SecretWriter {
     override fun unlocked() = device.unlocked()
     override fun stores() = device.stores()
     override fun reveal(store: String, name: String) = device.reveal(store, name)
@@ -56,6 +71,9 @@ class DeviceSource(private val device: DeviceInterface) : StoreSource {
         device.allowCopy()
         return device.clipboardSeconds(wanted.toUInt()).toInt()
     }
+    override fun setSecret(store: String, name: String, value: String) = device.setSecret(store, name, value)
+    override fun removeSecret(store: String, name: String) = device.removeSecret(store, name)
+    override fun renameSecret(store: String, from: String, to: String) = device.renameSecret(store, from, to)
 }
 
 /**
@@ -837,8 +855,34 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     var deviceError: Throwable? = null
         private set
 
+    /** The server's stores whose writes the server refused for a missing grant, until the next lock. */
+    private val refusedWrites: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     /** The editor of `store`, or `null` for a store no editable source lists, such as a server's. */
     fun editor(store: String): StoreEditor? = files.takeIf { source -> source.stores().any { it.id == store } }
+
+    /** The writer of `store`, or `null` for a store the open server device does not list. */
+    fun writer(store: String): SecretWriter? =
+        device()?.takeIf { it.unlocked() }?.let(::DeviceSource)?.takeIf { source -> source.stores().any { it.id == store } }
+
+    /** What `store` allows on this phone; reads the device, so it runs inside a request or while none runs. */
+    fun edits(store: String): Edits {
+        editor(store)?.let { return it.unwritable(store)?.let(Edits::ReadOnly) ?: Edits.Allowed }
+        if (writer(store) == null) return Edits.None
+        return serverEdits(offline(), store in refusedWrites)
+    }
+
+    /**
+     * Notes a write to `store` that failed with `error`: a refusal for a
+     * missing writer grant makes the store read-only until the next lock,
+     * so its edits stop being offered. Any other error changes nothing.
+     */
+    fun writeFailed(store: String, error: Throwable) {
+        if ((error as? MobileException.Write)?.refusal == WriteRefusal.ReadOnly) refusedWrites += store
+    }
+
+    /** Whether the server device is signed in and joined an organization, so an unlock opens its stores. */
+    fun deviceJoined(): Boolean = device()?.let { it.signedIn() && it.organization() != null } == true
 
     /** Whether the server device's stores are open from its offline copy. */
     fun offline(): Boolean = device()?.let { it.unlocked() && it.offline() } == true
@@ -860,7 +904,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
         val waiting = files.open(identity, fetched)
         deviceError = null
         val device = device()
-        val joined = device?.takeIf { it.signedIn() && it.organization() != null }
+        val joined = device?.takeIf { deviceJoined() }
         if (joined != null) {
             try {
                 joined.unlock(identity)
@@ -896,11 +940,13 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun lock() {
         files.lock()
         deviceError = null
+        refusedWrites.clear()
     }
 
     fun forget() {
         files.forget()
         deviceError = null
+        refusedWrites.clear()
     }
 
     /**

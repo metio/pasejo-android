@@ -8,10 +8,14 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.AppRequest
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.WriteRefusal
 
 class SaveModelTest {
-    private class FakeSaveEnvironment(vararg files: StoreFile) : FakePlatform(null, *files), SaveEnvironment {
+    private class FakeSaveEnvironment(device: FakeDevice?, vararg files: StoreFile) : FakePlatform(device, *files), SaveEnvironment {
         val done = mutableListOf<String>()
         var closed = false
 
@@ -30,12 +34,29 @@ class SaveModelTest {
     private val newSecret = "pw\nusername: me\nurl: https://bank.example"
 
     /** A model whose store files hold `texts` by URI, closed until it starts. */
-    private fun model(vararg files: StoreFile, texts: Map<String, String> = files.associate { it.uri to "mail=old" }): Pair<SaveModel, FakeSaveEnvironment> {
-        val env = FakeSaveEnvironment(*files)
+    private fun model(
+        vararg files: StoreFile,
+        texts: Map<String, String> = files.associate { it.uri to "mail=old" },
+        device: FakeDevice? = null,
+        draft: SaveDraft = site,
+    ): Pair<SaveModel, FakeSaveEnvironment> {
+        val env = FakeSaveEnvironment(device, *files)
         env.documents.putAll(texts)
         env.periodOpen = false
-        return SaveModel(env, site) to env
+        device?.unlocked = false
+        return SaveModel(env, draft) to env
     }
+
+    /** A joined server device whose team store holds `mail` and `bank`. */
+    private fun server() = FakeDevice()
+
+    private val app = SaveDraft(
+        "com.example.mail",
+        "me",
+        "pw",
+        "androidapp://com.example.mail",
+        listOf("14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5"),
+    )
 
     private fun SaveModel.form() = ui as SaveUi.Form
 
@@ -246,5 +267,130 @@ class SaveModelTest {
         assertEquals(2, env.authentications)
         assertTrue(model.ui is SaveUi.Form)
         assertEquals(emptyList<String>(), env.docs.writes)
+    }
+
+    @Test
+    fun aServerAloneIsEnoughToSave() {
+        val (model, env) = model(device = server())
+        model.start()
+        env.finishAll()
+        assertEquals(1, env.authentications)
+        assertEquals(listOf("s1"), model.form().stores.map { it.id })
+    }
+
+    @Test
+    fun aServersStoreIsOfferedBesideTheStoreFiles() {
+        val (model, env) = model(personal, device = server())
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("s1", "file-1"), model.form().stores.map { it.id })
+    }
+
+    @Test
+    fun aServerSaveCommitsTheTextTheCoreWritesForTheRequest() {
+        val (model, env) = model(personal, device = server())
+        model.start()
+        env.finishAll()
+        model.choose("s1")
+        model.save("bank.example")
+        env.finishAll()
+        assertEquals(listOf("set:bank.example"), env.fake.writes)
+        assertEquals("pw\nusername: me\nurl: https://bank.example", env.fake.secrets["bank.example"])
+        assertEquals("mail=old", env.documents[personal.uri])
+        assertEquals(listOf("text ${R.string.save_done} [bank.example, Team]"), env.done)
+    }
+
+    @Test
+    fun anAppsLoginNamesItsPackageAndCertificatesOnTheScreenAndInTheSecret() {
+        val (model, env) = model(device = server(), draft = app)
+        model.start()
+        env.finishAll()
+        val form = model.form()
+        assertEquals("androidapp://com.example.mail", form.url)
+        assertEquals(app.certificates, form.certificates)
+        model.save("mail app")
+        env.finishAll()
+        val text = env.fake.secrets.getValue("mail app")
+        assertTrue(text, text.startsWith("pw\nusername: me\nurl: androidapp://com.example.mail\nandroid-cert: "))
+    }
+
+    @Test
+    fun aServersSecretIsChangedOnlyAfterTheConfirmationAndKeepsItsOtherLines() {
+        val device = server()
+        device.secrets["bank"] = "old\nuser: me\nnotes: keep"
+        val (model, env) = model(device = device)
+        model.start()
+        env.finishAll()
+        model.save("bank")
+        env.finishAll()
+        assertEquals("bank", model.form().replacing)
+        assertEquals(emptyList<String>(), device.writes)
+        model.replace()
+        env.finishAll()
+        assertEquals("pw\nuser: me\nnotes: keep\nurl: https://bank.example", device.secrets["bank"])
+    }
+
+    @Test
+    fun aSecretAnotherDeviceCreatedMeanwhileIsAskedAbout() {
+        val device = server()
+        val (model, env) = model(device = device)
+        model.start()
+        env.finishAll()
+        device.writeErrors += MobileException.Write(WriteRefusal.ConcurrentChange("bank.example"))
+        device.beforeRefusal = { device.names += "bank.example" }
+        model.save("bank.example")
+        env.finishAll()
+        assertEquals(env.text(R.string.write_concurrent, "bank.example"), model.form().problem)
+        model.save("bank.example")
+        env.finishAll()
+        assertEquals("bank.example", model.form().replacing)
+        assertEquals(emptyList<String>(), device.writes)
+    }
+
+    @Test
+    fun aMissingGrantTakesTheStoreOffTheList() {
+        val device = server()
+        val (model, env) = model(personal, device = device)
+        model.start()
+        env.finishAll()
+        device.writeErrors += MobileException.Write(WriteRefusal.ReadOnly)
+        model.choose("s1")
+        model.save("bank.example")
+        env.finishAll()
+        val form = model.form()
+        assertEquals(listOf("file-1"), form.stores.map { it.id })
+        assertEquals(env.text(R.string.save_failed, env.text(R.string.write_read_only)), form.problem)
+    }
+
+    @Test
+    fun rotatedKeysOpenTheDeviceAgainBeforeTheNextSave() {
+        val device = server()
+        val (model, env) = model(device = device)
+        model.start()
+        env.finishAll()
+        device.writeErrors += MobileException.Write(WriteRefusal.Rekeyed)
+        model.save("bank.example")
+        env.finishAll()
+        assertEquals(2, env.authentications)
+        assertEquals(env.text(R.string.write_reopened), model.form().problem)
+        model.save("bank.example")
+        env.finishAll()
+        assertEquals(listOf("set:bank.example"), device.writes)
+    }
+
+    @Test
+    fun theOfflineCopyIsNoSaveTarget() {
+        val device = server()
+        device.offline = true
+        val (model, env) = model(device = device)
+        model.start()
+        env.finishAll()
+        assertEquals(SaveUi.Message("text ${R.string.save_no_writable_store} []"), model.ui)
+    }
+
+    @Test
+    fun theRequestOfADraftIsTheOneItsFillMatches() {
+        assertEquals(FillRequest(listOf("bank.example"), null), Saves.request(site))
+        assertEquals(FillRequest(emptyList(), AppRequest("com.example.mail", app.certificates)), Saves.request(app))
     }
 }

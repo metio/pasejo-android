@@ -835,15 +835,25 @@ fun StoresScreen(
 private fun unlockLabel(seconds: Int): String =
     if (seconds % 60 == 0) stringResource(R.string.unlock_minutes, seconds / 60) else stringResource(R.string.unlock_seconds, seconds)
 
-/** Why a store is read-only, or why its last save did not write, with a way to save again. */
+/**
+ * Why a store is read-only, or why its last change did not write; a store
+ * file's unsaved edits can be saved again, while a server's store has
+ * nothing waiting.
+ */
 @Composable
 private fun EditNotices(edits: Edits, saveProblem: String?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    if (edits !is Edits.ReadOnly && saveProblem == null) return
+    val readOnly = when (edits) {
+        is Edits.ReadOnly -> stringResource(R.string.store_read_only, edits.recipient)
+        Edits.Offline -> stringResource(R.string.write_offline)
+        Edits.NoGrant -> stringResource(R.string.write_read_only)
+        Edits.None, Edits.Allowed, Edits.Commits -> null
+    }
+    if (readOnly == null && saveProblem == null) return
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (edits is Edits.ReadOnly) Notice(stringResource(R.string.store_read_only, edits.recipient), icon = Icons.Filled.Lock)
+        if (readOnly != null) Notice(readOnly, icon = Icons.Filled.Lock)
         if (saveProblem != null) {
             Notice(saveProblem, Tone.ERROR, Icons.Filled.Warning)
-            OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+            if (edits.file) OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
         }
     }
 }
@@ -871,12 +881,12 @@ fun EntriesScreen(
                 Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.action_sync))
             }
         }
-        if (edits != Edits.None) {
+        if (edits.file) {
             IconButton(onClick = onRecipients) {
                 Icon(Icons.Filled.Person, contentDescription = stringResource(R.string.action_recipients))
             }
         }
-        if (edits == Edits.Allowed) {
+        if (edits.writable) {
             IconButton(onClick = onAdd) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.action_add_secret)) }
         }
     },
@@ -938,7 +948,7 @@ fun EntryScreen(
             FilledTonalButton(onClick = onReveal) { Text(stringResource(R.string.action_reveal)) }
             if (allowCopy) OutlinedButton(onClick = onCopyPassword) { Text(stringResource(R.string.action_copy_password)) }
         }
-        if (edits == Edits.Allowed) {
+        if (edits.writable) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
                 OutlinedButton(onClick = { renaming = true }) { Text(stringResource(R.string.action_rename)) }
@@ -960,7 +970,7 @@ fun EntryScreen(
         }
     }
     if (renaming) {
-        RenameDialog(name, onRename = {
+        RenameDialog(name, keepsOtp = otp, onRename = {
             renaming = false
             onRename(it)
         }) { renaming = false }
@@ -979,21 +989,35 @@ fun EntryScreen(
     }
 }
 
+/**
+ * Asks for a secret's new name. A one-time password of the same name
+ * ([keepsOtp]) stays where it is, and autofill attaches a code only to the
+ * login of its name, so the dialog says that the two part.
+ */
 @Composable
-private fun RenameDialog(name: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+private fun RenameDialog(name: String, keepsOtp: Boolean, onRename: (String) -> Unit, onDismiss: () -> Unit) {
     var to by remember { mutableStateOf(name) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.rename_title, name)) },
         text = {
-            OutlinedTextField(
-                value = to,
-                onValueChange = { to = it },
-                label = { Text(stringResource(R.string.edit_name)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                modifier = Modifier.testTag("rename-name"),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = to,
+                    onValueChange = { to = it },
+                    label = { Text(stringResource(R.string.edit_name)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.testTag("rename-name"),
+                )
+                if (keepsOtp) {
+                    Text(
+                        stringResource(R.string.rename_otp_stays, name),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("rename-otp-stays"),
+                    )
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = { onRename(to) }, enabled = to.isNotBlank() && to.trim() != name) {
@@ -1244,6 +1268,7 @@ fun SaveScreen(
     onChoose: (String) -> Unit,
     onSave: (String) -> Unit,
     onCancel: () -> Unit,
+    certificates: List<String> = emptyList(),
 ) = Page(title = stringResource(R.string.save_title), onBack = onCancel) {
     var nameValue by remember(name) { mutableStateOf(name) }
     if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
@@ -1255,6 +1280,15 @@ fun SaveScreen(
         overlineContent = { Text(stringResource(R.string.save_username)) },
         leadingContent = { Icon(Icons.Filled.Person, contentDescription = null) },
     )
+    for (certificate in certificates) {
+        ListItem(
+            headlineContent = {
+                Text(certificate, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.testTag("save-certificate"))
+            },
+            overlineContent = { Text(stringResource(R.string.save_certificate)) },
+            leadingContent = { Icon(Icons.Filled.Lock, contentDescription = null) },
+        )
+    }
     OutlinedTextField(
         value = nameValue,
         onValueChange = { nameValue = it },

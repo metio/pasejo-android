@@ -15,8 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 
 /**
- * Saves the login the autofill service received into a store file once
- * the person confirms; [SaveModel] decides what the screen shows.
+ * Saves the login the autofill service received into a store once the
+ * person confirms; [SaveModel] decides what the screen shows.
  */
 class SaveActivity : ComponentActivity() {
     private var ui by mutableStateOf<SaveUi>(SaveUi.Busy(""))
@@ -48,6 +48,7 @@ class SaveActivity : ComponentActivity() {
                     onChoose = model::choose,
                     onSave = model::save,
                     onCancel = model::cancel,
+                    certificates = ui.certificates,
                 )
                 val replacing = ui.replacing
                 if (replacing != null) {
