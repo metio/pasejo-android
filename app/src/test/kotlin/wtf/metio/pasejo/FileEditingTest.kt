@@ -138,6 +138,18 @@ class FileEditingTest {
     }
 
     @Test
+    fun aRenameMergedWithAnotherDevicesChangeKeepsOnlyTheNewName() {
+        val (model, env) = unlocked("mail=pw;")
+        env.documents[personal.uri] = "!laptop=age1laptop;mail=pw;bank=laptop;"
+        val view = model.openFileEntry("mail")
+        model.renameSecret(view, "mail", "email")
+        env.finishAll()
+        assertEquals("!laptop=age1laptop;bank=laptop;email=pw;", env.documents[personal.uri])
+        assertEquals(listOf("bank", "email"), env.core.stores().single().secrets)
+        assertEquals("email", model.entry().name)
+    }
+
+    @Test
     fun conflictsAreShownAndNothingIsWritten() {
         val (model, env) = unlocked("mail=pw")
         env.documents[personal.uri] = "mail=laptop;"

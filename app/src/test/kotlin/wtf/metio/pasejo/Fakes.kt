@@ -187,8 +187,9 @@ const val PHONE_KEY = "age1phone"
  * [PHONE_KEY], and keys starting `age1plugin` cannot be encrypted to.
  * Documents in [refused] are not encrypted to this phone. Edits, saves and
  * commits follow the core's contract: a save of an unchanged document
- * writes, a changed one needs an identity and merges (conflicting on the
- * names in [conflicting], and keeping the higher of two HOTP counters),
+ * writes, a changed one needs an identity and merges three ways against the
+ * last document read or written (conflicting on the names in [conflicting],
+ * and keeping the higher of two HOTP counters),
  * and edits wait while a save is not committed. A HOTP code is held from
  * its advance until the commit of a save that wrote its counter, and
  * dropped when the commit wrote another device's higher counter.
@@ -248,8 +249,13 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         )
     }
 
-    private fun text(store: Open, secrets: Map<String, String> = store.secrets, hotp: Map<String, Int> = store.hotp) =
-        (store.recipients.map { "!${it.first}=${it.second};" } + secrets.map { "${it.key}=${it.value};" } +
+    private fun text(
+        store: Open,
+        secrets: Map<String, String> = store.secrets,
+        hotp: Map<String, Int> = store.hotp,
+        recipients: List<Pair<String, String>> = store.recipients,
+    ) =
+        (recipients.map { "!${it.first}=${it.second};" } + secrets.map { "${it.key}=${it.value};" } +
             hotp.map { "#${it.key}=${it.value};" } + store.totp.map { "@${it.key}=${it.value};" }).joinToString("")
 
     private fun keep(id: String, label: String, text: String) {
@@ -400,9 +406,15 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         } else {
             if (identity == null) return SaveOutcome.NeedsIdentity
             if (conflicting.isNotEmpty()) return SaveOutcome.Conflicts(conflicting.toList())
+            val base = parse(store.base)
             val theirs = parse(text)
             val counters = (theirs.hotp.keys + store.hotp.keys).associateWith { maxOf(theirs.hotp[it] ?: 0, store.hotp[it] ?: 0) }
-            text(store, theirs.secrets + store.secrets, counters)
+            val recipients = merged(
+                base.recipients.associate { it.second to it.first },
+                theirs.recipients.associate { it.second to it.first },
+                store.recipients.associate { it.second to it.first },
+            ).map { (key, name) -> name to key }
+            text(store, merged(base.secrets, theirs.secrets, store.secrets), counters, recipients)
         }
         unwritable[id]?.let { return SaveOutcome.Unwritable(it) }
         store.pending = target
@@ -410,6 +422,21 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun setSecret(id: String, name: String, value: String) {
         edit(id).secrets[name] = value
+    }
+
+    /**
+     * The three-way merge of the core's store merge: an entry only one side
+     * changed, added or removed since `base` takes that side; the names in
+     * [conflicting] stand for entries both sides changed, so for any other
+     * entry both changed this side wins.
+     */
+    private fun <V> merged(base: Map<String, V>, theirs: Map<String, V>, ours: Map<String, V>): Map<String, V> {
+        val result = linkedMapOf<String, V>()
+        for (name in theirs.keys + ours.keys) {
+            val value = if (ours[name] == base[name]) theirs[name] else ours[name]
+            if (value != null) result[name] = value
+        }
+        return result
     }
 }
 
