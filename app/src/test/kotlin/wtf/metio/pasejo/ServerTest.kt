@@ -92,6 +92,14 @@ class ServerTest {
         Device.create(url, "test", softwareSigner(seed), softwareAgreement(generateSecret()).publicKey(), emptyList())
 
     @Test
+    fun aServerWithoutAnIdentityProviderOrPasskeysOffersNoSignIn() {
+        val info = device().connect(null)
+        assertFalse(info.oidc)
+        assertFalse(info.passkeys)
+        assertFalse(info.signsIn)
+    }
+
+    @Test
     fun theServerDescribesItselfAndItsCheckpointKeyIsPinned() {
         val seed = generateSecret()
         val phone = device(seed.copyOf())

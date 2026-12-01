@@ -10,6 +10,7 @@ import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.core.WriteRefusal
@@ -208,6 +209,16 @@ sealed interface Route {
     /** Entries the store file and this phone changed differently; the edits stay unsaved. */
     data class Conflicts(val store: StoreView, val conflicts: List<FileConflict>, val problem: String? = null) : Route
 }
+
+/**
+ * Whether a person can sign in to the server from this app. The app's
+ * sign-in opens the server's page in the browser, which signs in at the
+ * identity provider or with a passkey, whichever the server offers.
+ */
+val ServerInfo.signsIn: Boolean get() = oidc || passkeys
+
+/** A server that offers people neither an identity provider nor passkeys, so the app cannot sign in to it. */
+class NoSignInException(val server: String) : Exception()
 
 /** The steps of adding a store from a git repository. */
 enum class RepositoryStep {
@@ -1607,7 +1618,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         // screen still being there when it finishes.
         work({
             try {
-                env.create(values.server).connect(values.checkpoint.ifEmpty { null })
+                val info = env.create(values.server).connect(values.checkpoint.ifEmpty { null })
+                if (!info.signsIn) throw NoSignInException(values.server)
                 env.save()
             } catch (error: Exception) {
                 env.forgetServer()
@@ -1625,14 +1637,21 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Opens the server's sign-in page. The pending sign-in is part of the
-     * saved state, so it is saved before the browser comes to the front,
-     * where the system may end the app.
+     * Opens the server's sign-in page. The server is asked first whether it
+     * still offers a sign-in, since its operator may have turned off the one
+     * the device was set up with. The pending sign-in is part of the saved
+     * state, so it is saved before the browser comes to the front, where the
+     * system may end the app.
      */
     fun signIn() {
         if (working) return
         val device = env.device ?: return
-        work({ env.persisting { device.startSignIn(MainActivity.REDIRECT) } }) { result ->
+        work({
+            env.persisting {
+                if (!device.connect(null).signsIn) throw NoSignInException(device.serverUrl())
+                device.startSignIn(MainActivity.REDIRECT)
+            }
+        }) { result ->
             result.mapCatching(env::browse).onFailure(::failed)
         }
     }
