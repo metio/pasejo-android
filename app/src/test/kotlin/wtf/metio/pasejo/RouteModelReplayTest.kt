@@ -61,7 +61,12 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             allowCopy = first.getBoolean("allowCopy"),
         )
         env.periodOpen = false
-        (env.device as? FakeDevice)?.unlocked = false
+        // Traces written before the model followed the writer grant hold none and had it.
+        env.createWritable = !first.optBoolean("serverReadOnly", false)
+        (env.device as? FakeDevice)?.let {
+            it.unlocked = false
+            it.writable = env.createWritable
+        }
     }
 
     fun run() {
@@ -176,6 +181,11 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "removeSecret" -> model.removeSecret(shownStore, (model.ui.route as Route.Entry).name)
             "sessionEnds" -> {
                 fake.signedIn = false
+                model.render()
+            }
+            "grantRevoked", "grantGiven" -> {
+                env.createWritable = action == "grantGiven"
+                fake.writable = env.createWritable
                 model.render()
             }
             "forbidCopy", "permitCopy" -> {

@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">Rimuovere %1$s?</string>
     <string name="remove_recipient_message">I salvataggi successivi del file di archivio non sono più cifrati per questo destinatario. Le copie e le versioni precedenti del file, come i backup o la cronologia git, restano leggibili con la sua chiave.</string>
     <string name="refusal_save_not_written">L’ultimo salvataggio non è ancora scritto. Salva di nuovo prima.</string>
+    <string name="refusal_read_only">Questo archivio contiene un destinatario per cui questo telefono non può cifrare, quindi le sue voci non si possono modificare.</string>
     <string name="refusal_name_missing">Inserisci un nome.</string>
     <string name="refusal_name_taken">Il nome è vuoto o già in uso.</string>
     <string name="refusal_not_hotp">Questa password monouso non è una voce HOTP.</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">L’ha impostato l’operatore del server.</string>
     <string name="save_certificate">Firmata con il certificato</string>
     <string name="write_read_only">Non puoi modificare questo archivio: la tua organizzazione ti concede solo l’accesso in lettura.</string>
+    <string name="write_outdated">Non puoi modificare questo archivio con questa versione: la tua organizzazione richiede pasejo %1$s o successivo.</string>
     <string name="write_offline">pasejo non raggiunge il server, quindi i suoi archivi sono aperti dalla copia su questo telefono. Le modifiche richiedono il server.</string>
     <string name="write_multiline">Il nome utente o la password occupano più righe, che un accesso non può contenere.</string>
     <string name="write_concurrent">Un altro dispositivo ha modificato %1$s mentre ci lavoravi. Non è stato salvato nulla.</string>

@@ -348,7 +348,17 @@ class SaveModelTest {
     }
 
     @Test
-    fun aMissingGrantTakesTheStoreOffTheList() {
+    fun aServersStoreWithoutAWriterGrantIsNotOffered() {
+        val device = server()
+        device.writable = false
+        val (model, env) = model(personal, device = device)
+        model.start()
+        env.finishAll()
+        assertEquals(listOf("file-1"), model.form().stores.map { it.id })
+    }
+
+    @Test
+    fun aRefusalByTheServerKeepsTheStoreAndSaysWhy() {
         val device = server()
         val (model, env) = model(personal, device = device)
         model.start()
@@ -358,8 +368,9 @@ class SaveModelTest {
         model.save("bank.example")
         env.finishAll()
         val form = model.form()
-        assertEquals(listOf("file-1"), form.stores.map { it.id })
+        assertEquals(listOf("file-1", "s1"), form.stores.map { it.id }.sorted())
         assertEquals(env.text(R.string.save_failed, env.text(R.string.write_read_only)), form.problem)
+        assertEquals(emptyList<String>(), device.writes)
     }
 
     @Test

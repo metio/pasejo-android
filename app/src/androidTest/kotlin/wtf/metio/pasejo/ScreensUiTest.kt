@@ -60,7 +60,7 @@ class ScreensUiTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
 
-    private val store = StoreView(id = "s", label = "Team", secrets = listOf("mail", "bank"), otp = listOf("bank", "github"))
+    private val store = StoreView(id = "s", label = "Team", secrets = listOf("mail", "bank"), otp = listOf("bank", "github"), writable = true)
 
     private val defaults = PasswordOptions(
         length = 25u,
@@ -764,7 +764,7 @@ class ScreensUiTest {
 
     @Test
     fun theSaveScreenShowsTheLoginAndSavesIntoTheChosenStore() {
-        val work = StoreView(id = "w", label = "Work", secrets = emptyList(), otp = emptyList())
+        val work = StoreView(id = "w", label = "Work", secrets = emptyList(), otp = emptyList(), writable = true)
         var chosen by mutableStateOf("s")
         var saved: String? = null
         compose.setContent {
@@ -845,6 +845,9 @@ class ScreensUiTest {
         edits = Edits.Offline
         compose.onNodeWithText(text(R.string.write_offline)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.action_rename)).assertDoesNotExist()
+        edits = Edits.Outdated("2027.1.4")
+        compose.onNodeWithText(text(R.string.write_outdated, "2027.1.4")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_remove)).assertDoesNotExist()
     }
 
     @Test

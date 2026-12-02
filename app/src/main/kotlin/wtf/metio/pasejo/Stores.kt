@@ -21,7 +21,6 @@ import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
-import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitStoresInterface
@@ -874,9 +873,6 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     var deviceError: Throwable? = null
         private set
 
-    /** The server's stores whose writes the server refused for a missing grant, until the next lock. */
-    private val refusedWrites: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
     /** The editor of `store`, or `null` for a store no editable source lists, such as a server's. */
     fun editor(store: String): StoreEditor? = files.takeIf { source -> source.stores().any { it.id == store } }
 
@@ -884,20 +880,21 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun writer(store: String): SecretWriter? =
         device()?.takeIf { it.unlocked() }?.let(::DeviceSource)?.takeIf { source -> source.stores().any { it.id == store } }
 
-    /** What `store` allows on this phone; reads the device, so it runs inside a request or while none runs. */
-    fun edits(store: String): Edits {
-        editor(store)?.let { return it.unwritable(store)?.let(Edits::ReadOnly) ?: Edits.Allowed }
-        if (writer(store) == null) return Edits.None
-        return serverEdits(offline(), store in refusedWrites)
-    }
-
     /**
-     * Notes a write to `store` that failed with `error`: a refusal for a
-     * missing writer grant makes the store read-only until the next lock,
-     * so its edits stop being offered. Any other error changes nothing.
+     * What `store` allows on this phone, as the core's [StoreView.writable]
+     * says before any write: a store file that lists a recipient this phone
+     * cannot encrypt to is read-only and names it, and a server's store
+     * takes no writes from the offline copy, from a release older than the
+     * organization requires, or without a writer grant. Reads the device,
+     * so it runs inside a request or while none runs.
      */
-    fun writeFailed(store: String, error: Throwable) {
-        if ((error as? MobileException.Write)?.refusal == WriteRefusal.ReadOnly) refusedWrites += store
+    fun edits(store: String): Edits {
+        files.stores().firstOrNull { it.id == store }?.let { view ->
+            return if (view.writable) Edits.Allowed else Edits.ReadOnly(files.unwritable(store).orEmpty())
+        }
+        val view = device()?.takeIf { it.unlocked() }?.stores()?.firstOrNull { it.id == store } ?: return Edits.None
+        val outdated = if (view.writable) null else device()?.policy()?.takeIf { it.outdated }?.minClientVersion
+        return serverEdits(offline(), view.writable, outdated)
     }
 
     /** Whether the server device is signed in and joined an organization, so an unlock opens its stores. */
@@ -959,13 +956,11 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun lock() {
         files.lock()
         deviceError = null
-        refusedWrites.clear()
     }
 
     fun forget() {
         files.forget()
         deviceError = null
-        refusedWrites.clear()
     }
 
     /**

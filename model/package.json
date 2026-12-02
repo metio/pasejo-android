@@ -6,7 +6,7 @@
   "scripts": {
     "typecheck": "quint typecheck routes.qnt && quint typecheck routes_test.qnt",
     "test": "./test.sh",
-    "simulate": "quint run routes.qnt --main routes --max-samples 20000 --max-steps 40 --invariant allInvariants --verbosity 1 --witnesses conflictsShown storedDraftShown recipientDraftShown lockedSyncShown setupCancellable deployKeyShown repositoryEntryShown signInShown filesLockedShown createdStoreShown phoneSyncShown draftDroppedByPolicy serverDraftReloaded serverReadOnlyShown serverSecretAdded migrationImported",
+    "simulate": "quint run routes.qnt --main routes --max-samples 20000 --max-steps 40 --invariant allInvariants --verbosity 1 --witnesses conflictsShown storedDraftShown recipientDraftShown lockedSyncShown setupCancellable deployKeyShown repositoryEntryShown signInShown filesLockedShown createdStoreShown phoneSyncShown draftDroppedByPolicy serverDraftReloaded serverReadOnlyShown serverDraftClosedByGrant serverSecretAdded migrationImported",
     "traces": "./traces.sh"
   },
   "devDependencies": {

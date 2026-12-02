@@ -46,7 +46,7 @@ import wtf.metio.pasejo.git.StoreMerge
 import wtf.metio.pasejo.git.SyncOutcome
 import wtf.metio.pasejo.git.Unpushed
 
-val teamStore = StoreView("s1", "Team", listOf("mail", "bank"), listOf("mail"))
+val teamStore = StoreView("s1", "Team", listOf("mail", "bank"), listOf("mail"), writable = true)
 
 fun match(name: String, confirm: Boolean = false) =
     FillMatch(store = "s1", storeLabel = "Team", name = name, username = "me", url = null, exact = true, confirm = confirm, score = 1.0)
@@ -91,6 +91,9 @@ class FakeDevice : DeviceInterface {
 
     /** Whether the stores are open from the offline copy. */
     var offline = false
+
+    /** Whether the verified log gives the person a writer grant on the store, which its view reports. */
+    var writable = true
 
     /** Refusals the next writes throw, one each, before they change anything. */
     val writeErrors = ArrayDeque<Throwable>()
@@ -175,7 +178,7 @@ class FakeDevice : DeviceInterface {
     override fun signedIn() = signedIn.also { call("signedIn") }
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
-    override fun stores() = listOf(teamStore.copy(secrets = names.toList())).also { call("stores") }
+    override fun stores() = listOf(teamStore.copy(secrets = names.toList(), writable = writable && !offline)).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
     override fun unlock(identity: KeyAgreement): List<StoreView> {
         call("unlock")
@@ -206,11 +209,16 @@ class FakeDevice : DeviceInterface {
         return policy.clipboardClearSeconds?.let { minOf(it, wanted) } ?: wanted
     }
 
-    /** Refuses as the core does before a write: while locked, from the offline copy, or with a queued refusal. */
+    /**
+     * Refuses as the core does before a write: while locked, from the
+     * offline copy, without a writer grant, or with a queued refusal, which
+     * stands for the server's.
+     */
     private fun writing(name: String) {
         call(name)
         if (!unlocked) throw MobileException.Locked()
         if (offline) throw MobileException.Write(WriteRefusal.Offline)
+        if (!writable) throw MobileException.Write(WriteRefusal.ReadOnly)
         writeErrors.removeFirstOrNull()?.let {
             beforeRefusal()
             throw it
@@ -363,7 +371,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         return name in store.hotp
     }
     private fun view(id: String) =
-        open.getValue(id).let { StoreView(id, it.label, it.secrets.keys.toList(), it.hotp.keys.toList() + it.totp.keys) }
+        open.getValue(id).let { StoreView(id, it.label, it.secrets.keys.toList(), it.hotp.keys.toList() + it.totp.keys, writable = id !in unwritable) }
     private fun file(id: String): Open {
         if (open.isEmpty()) throw MobileException.Locked()
         return open[id] ?: throw MobileException.NotFound()
@@ -372,6 +380,13 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     private fun edit(id: String): Open = file(id).also {
         if (it.pending != null) throw MobileException.File(FileRefusal.SAVE_NOT_WRITTEN)
         it.edited = true
+    }
+
+    /** The store for an edit of its entries, which the core refuses while it lists a recipient in [unwritable]. */
+    private fun editEntries(id: String): Open {
+        file(id)
+        if (id in unwritable) throw MobileException.File(FileRefusal.READ_ONLY)
+        return edit(id)
     }
 
     override fun lock() = open.clear()
@@ -419,7 +434,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun advanceHotp(id: String, name: String) {
         val counter = file(id).hotp[name] ?: throw MobileException.NotFound()
-        val store = edit(id)
+        val store = editEntries(id)
         store.hotp[name] = counter + 1
         store.released.remove(name)
         store.held[name] = "code-$counter"
@@ -450,12 +465,12 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun removeSecret(id: String, name: String) {
         secret(id, name)
-        edit(id).secrets.remove(name)
+        editEntries(id).secrets.remove(name)
     }
     override fun renameSecret(id: String, from: String, to: String) {
         val value = secret(id, from)
         if (to in file(id).secrets) throw MobileException.File(FileRefusal.NAME_TAKEN)
-        edit(id).secrets.remove(from)
+        editEntries(id).secrets.remove(from)
         file(id).secrets[to] = value
     }
     override fun save(id: String, current: ByteArray, identity: KeyAgreement?): SaveOutcome {
@@ -485,7 +500,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         return SaveOutcome.Write(target.toByteArray())
     }
     override fun setSecret(id: String, name: String, value: String) {
-        edit(id).secrets[name] = value
+        editEntries(id).secrets[name] = value
     }
 
     /**
@@ -929,9 +944,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         savesBeforeBrowsing = saves
     }
     var savesBeforeBrowsing = -1
+    /** Whether a device [create] makes holds a writer grant on its store. */
+    var createWritable = true
     override fun create(server: String): DeviceInterface = FakeDevice().also {
         it.connectError = createError
         it.info = createInfo
+        it.writable = createWritable
         device = it
     }
     override fun autofillMissing() = false

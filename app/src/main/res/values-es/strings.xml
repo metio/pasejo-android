@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">¿Quitar %1$s?</string>
     <string name="remove_recipient_message">Los guardados posteriores del archivo de almacén ya no se cifran para este destinatario. Las copias y versiones anteriores del archivo, como copias de seguridad o el historial de git, siguen siendo legibles con su clave.</string>
     <string name="refusal_save_not_written">El último guardado aún no está escrito. Guarda de nuevo primero.</string>
+    <string name="refusal_read_only">Este almacén incluye un destinatario para el que este teléfono no puede cifrar, así que sus entradas no se pueden cambiar.</string>
     <string name="refusal_name_missing">Introduce un nombre.</string>
     <string name="refusal_name_taken">Ese nombre está vacío o ya existe.</string>
     <string name="refusal_not_hotp">Esta contraseña de un solo uso no es una entrada HOTP.</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">La estableció el operador del servidor.</string>
     <string name="save_certificate">Firmada con el certificado</string>
     <string name="write_read_only">No puedes cambiar este almacén: tu organización solo te concede acceso de lectura.</string>
+    <string name="write_outdated">No puedes cambiar este almacén con esta versión: tu organización requiere pasejo %1$s o posterior.</string>
     <string name="write_offline">pasejo no puede conectar con el servidor, así que sus almacenes están abiertos desde la copia de este teléfono. Los cambios necesitan el servidor.</string>
     <string name="write_multiline">El nombre de usuario o la contraseña ocupan varias líneas, que un inicio de sesión no puede contener.</string>
     <string name="write_concurrent">Otro dispositivo cambió %1$s mientras trabajabas en ello. No se guardó nada.</string>

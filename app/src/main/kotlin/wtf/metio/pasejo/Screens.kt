@@ -165,6 +165,7 @@ fun shortKey(key: String): String = if (key.length <= 24) key else key.take(14) 
 /** The text saying why a store file refused a read or an edit. */
 fun refusalText(refusal: FileRefusal): Int = when (refusal) {
     FileRefusal.SAVE_NOT_WRITTEN -> R.string.refusal_save_not_written
+    FileRefusal.READ_ONLY -> R.string.refusal_read_only
     FileRefusal.NAME_MISSING -> R.string.refusal_name_missing
     FileRefusal.NAME_TAKEN -> R.string.refusal_name_taken
     FileRefusal.NOT_HOTP -> R.string.refusal_not_hotp
@@ -884,6 +885,7 @@ private fun EditNotices(edits: Edits, saveProblem: String?, onRetry: () -> Unit,
         is Edits.ReadOnly -> stringResource(R.string.store_read_only, edits.recipient)
         Edits.Offline -> stringResource(R.string.write_offline)
         Edits.NoGrant -> stringResource(R.string.write_read_only)
+        is Edits.Outdated -> stringResource(R.string.write_outdated, edits.minimum)
         Edits.None, Edits.Allowed, Edits.Commits -> null
     }
     if (readOnly == null && saveProblem == null) return

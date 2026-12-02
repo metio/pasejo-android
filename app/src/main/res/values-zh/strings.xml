@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">移除 %1$s？</string>
     <string name="remove_recipient_message">此后保存存储库文件时将不再为此接收者加密。文件的副本和早期版本（例如备份或 git 历史）仍可用其密钥读取。</string>
     <string name="refusal_save_not_written">上次保存尚未写入。请先再次保存。</string>
+    <string name="refusal_read_only">此存储库包含这部手机无法为其加密的接收者，因此无法更改其条目。</string>
     <string name="refusal_name_missing">请输入名称。</string>
     <string name="refusal_name_taken">该名称为空或已被使用。</string>
     <string name="refusal_not_hotp">此一次性密码不是 HOTP 条目。</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">由服务器的运营方设置。</string>
     <string name="save_certificate">签名证书</string>
     <string name="write_read_only">你无法更改此存储库：你的组织只授予你读取权限。</string>
+    <string name="write_outdated">你无法用此版本更改此存储库：你的组织要求 pasejo %1$s 或更高版本。</string>
     <string name="write_offline">pasejo 无法连接服务器，因此服务器的存储库是从此手机上的副本打开的。更改需要服务器。</string>
     <string name="write_multiline">用户名或密码跨越多行，登录无法保存。</string>
     <string name="write_concurrent">在你处理 %1$s 时，另一台设备更改了它。没有保存任何内容。</string>

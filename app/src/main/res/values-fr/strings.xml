@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">Retirer %1$s ?</string>
     <string name="remove_recipient_message">Les enregistrements suivants du fichier de coffre ne sont plus chiffrés pour ce destinataire. Les copies et les versions antérieures du fichier, comme les sauvegardes ou l’historique git, restent lisibles avec sa clé.</string>
     <string name="refusal_save_not_written">La dernière sauvegarde n’est pas encore écrite. Enregistrez d’abord à nouveau.</string>
+    <string name="refusal_read_only">Ce coffre contient un destinataire pour lequel ce téléphone ne sait pas chiffrer, ses entrées ne peuvent donc pas être modifiées.</string>
     <string name="refusal_name_missing">Saisissez un nom.</string>
     <string name="refusal_name_taken">Ce nom est vide ou déjà pris.</string>
     <string name="refusal_not_hotp">Ce mot de passe à usage unique n’est pas une entrée HOTP.</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">L’opérateur du serveur l’a définie.</string>
     <string name="save_certificate">Signée avec le certificat</string>
     <string name="write_read_only">Vous ne pouvez pas modifier ce coffre : votre organisation ne vous accorde qu’un accès en lecture.</string>
+    <string name="write_outdated">Vous ne pouvez pas modifier ce coffre avec cette version : votre organisation exige pasejo %1$s ou une version ultérieure.</string>
     <string name="write_offline">pasejo ne joint pas le serveur, ses coffres sont donc ouverts depuis la copie de ce téléphone. Les modifications ont besoin du serveur.</string>
     <string name="write_multiline">Le nom d’utilisateur ou le mot de passe s’étend sur plusieurs lignes, ce qu’un identifiant ne peut pas contenir.</string>
     <string name="write_concurrent">Un autre appareil a modifié %1$s pendant que vous y travailliez. Rien n’a été enregistré.</string>

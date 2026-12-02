@@ -201,6 +201,55 @@ class FileEditingTest {
     }
 
     @Test
+    fun anUnwritableStoreRefusesEveryEditPathWithoutAnEdit() {
+        val (model, env) = unlocked("mail=pw;#bank=0")
+        env.core.unwritable["file-1"] = "age1fido2-hmac1xyz"
+        val view = model.openFileEntry("mail")
+        model.editSecret(view, "mail")
+        env.finishAll()
+        assertTrue(model.ui.route is Route.Entry)
+        model.renameSecret(view, "mail", "post")
+        env.finishAll()
+        model.removeSecret(view, "mail")
+        env.finishAll()
+        model.nextHotp(view, "bank")
+        env.finishAll()
+        model.back()
+        model.addSecret()
+        assertTrue(model.ui.route is Route.Entries)
+        assertFalse(env.core.edited("file-1"))
+        assertEquals("mail=pw;#bank=0", env.documents[personal.uri])
+    }
+
+    @Test
+    fun anEditTheCoreRefusesAsReadOnlyClosesTheFormAndNamesTheRecipient() {
+        val (model, env) = unlocked("mail=pw")
+        val view = model.openFileEntry("mail")
+        model.editSecret(view, "mail")
+        env.finishAll()
+        // A sync brought in a recipient this phone cannot encrypt to while the form was open.
+        env.core.unwritable["file-1"] = "age1fido2-hmac1xyz"
+        model.saveSecret("mail", "new")
+        env.finishAll()
+        val entry = model.entry()
+        assertEquals(Edits.ReadOnly("age1fido2-hmac1xyz"), entry.edits)
+        assertEquals(null, entry.saveProblem)
+        assertFalse(env.core.edited("file-1"))
+        assertEquals("mail=pw", env.documents[personal.uri])
+    }
+
+    @Test
+    fun aStoreBecomingUnwritableClosesAnOpenForm() {
+        val (model, env) = unlocked("mail=pw")
+        model.openStore(model.fileView())
+        model.addSecret()
+        assertTrue(model.ui.route is Route.EditSecret)
+        env.core.unwritable["file-1"] = "age1fido2-hmac1xyz"
+        model.render()
+        assertEquals(Edits.ReadOnly("age1fido2-hmac1xyz"), (model.ui.route as Route.Entries).edits)
+    }
+
+    @Test
     fun remoteStoresOfferCommitsWithoutRecipientsOrCounters() {
         val (model, _) = unlocked("mail=pw", FakeDevice())
         model.openStore(teamStore)
