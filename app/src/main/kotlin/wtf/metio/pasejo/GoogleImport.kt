@@ -257,7 +257,7 @@ class ImportModel(private val env: ImportEnvironment, private val changed: (Impo
                 opened.onFailure { ui = ImportUi.Message(env.describe(it)) }
             }
         }
-        env.background({ env.vault.files.stores().filter { env.vault.files.unwritable(it.id) == null } }) { result ->
+        env.background({ env.vault.files.stores().filter { it.writable } }) { result ->
             result.onFailure { ui = ImportUi.Message(env.describe(it)) }
             result.onSuccess { stores ->
                 if (stores.isEmpty()) return@onSuccess run { ui = ImportUi.Message(env.text(R.string.import_no_store)) }
@@ -327,7 +327,7 @@ class ImportModel(private val env: ImportEnvironment, private val changed: (Impo
     /** Previews again with `problem`, after a save that did not write. */
     private fun stores(problem: String) {
         if (!env.unlocked()) return stores()
-        env.background({ env.vault.files.stores().filter { env.vault.files.unwritable(it.id) == null } }) { result ->
+        env.background({ env.vault.files.stores().filter { it.writable } }) { result ->
             result.onFailure { ui = ImportUi.Message(env.describe(it)) }
             result.onSuccess { stores ->
                 val store = chosen?.takeIf { id -> stores.any { it.id == id } } ?: stores.firstOrNull()?.id

@@ -242,12 +242,13 @@ class SaveModel(
     /**
      * Follows a commit that did not happen: a secret another device
      * created or changed meanwhile is read again, so the form asks before
-     * replacing it; rotated keys need the stores opened again; a missing
-     * grant takes the store off the list, and the offline copy every
-     * server's store.
+     * replacing it; rotated keys need the stores opened again. A store
+     * without a writer grant, and every server's store while the offline
+     * copy is open, is no target to begin with, since the core's view says
+     * it takes no writes; a refusal by the server shows the form again with
+     * why.
      */
     private fun commitFailed(store: String, target: String, error: Throwable) {
-        env.vault.writeFailed(store, error)
         val refusal = (error as? MobileException.Write)?.refusal
         when {
             refusal is WriteRefusal.ConcurrentChange -> {

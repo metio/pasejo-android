@@ -181,6 +181,7 @@
     <string name="remove_recipient_title">Remove %1$s?</string>
     <string name="remove_recipient_message">Later saves of the store file are no longer encrypted to this recipient. Copies and earlier versions of the file, such as backups or git history, stay readable with its key.</string>
     <string name="refusal_save_not_written">The last save is not written yet. Save again first.</string>
+    <string name="refusal_read_only">This store lists a recipient this phone cannot encrypt to, so its entries cannot be changed.</string>
     <string name="refusal_name_missing">Enter a name.</string>
     <string name="refusal_name_taken">That name is empty or already taken.</string>
     <string name="refusal_not_hotp">This one-time password is not a HOTP entry.</string>
@@ -338,6 +339,7 @@
     <string name="policy_source_operator">The server’s operator set it.</string>
     <string name="save_certificate">Signed with the certificate</string>
     <string name="write_read_only">You cannot change this store: your organization grants you read access only.</string>
+    <string name="write_outdated">You cannot change this store from this release: your organization requires pasejo %1$s or later.</string>
     <string name="write_offline">pasejo cannot reach the server, so its stores are open from the copy on this phone. Changes need the server.</string>
     <string name="write_multiline">The username or the password spans several lines, which a login cannot hold.</string>
     <string name="write_concurrent">Another device changed %1$s while you worked on it. Nothing was saved.</string>

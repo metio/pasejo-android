@@ -110,21 +110,63 @@ class ServerEditingTest {
     }
 
     @Test
-    fun aMissingGrantStopsTheEditsUntilTheNextLock() {
+    fun aStoreWithoutAWriterGrantOffersNoEditsBeforeAnyWrite() {
+        val (model, env) = model()
+        env.fake.writable = false
+        model.openStore(teamStore)
+        val edits = (model.ui.route as Route.Entries).edits
+        assertEquals(Edits.NoGrant, edits)
+        assertFalse(edits.writable)
+        model.addSecret()
+        assertTrue(model.ui.route is Route.Entries)
+        model.openEntry("mail")
+        assertEquals(Edits.NoGrant, model.entry().edits)
+        model.editSecret(teamStore, "mail")
+        env.finishAll()
+        model.renameSecret(teamStore, "mail", "post")
+        env.finishAll()
+        model.removeSecret(teamStore, "mail")
+        env.finishAll()
+        assertEquals("mail", model.entry().name)
+        assertEquals(emptyList<String>(), env.fake.writes)
+        assertNull(model.entry().saveProblem)
+    }
+
+    @Test
+    fun aStoreOfAnOutdatedReleaseNamesTheReleaseItNeeds() {
+        val (model, env) = model()
+        env.fake.writable = false
+        env.fake.policy = env.fake.policy.copy(minClientVersion = "2027.1.4", outdated = true)
+        model.openStore(teamStore)
+        val edits = (model.ui.route as Route.Entries).edits
+        assertEquals(Edits.Outdated("2027.1.4"), edits)
+        assertFalse(edits.writable)
+    }
+
+    @Test
+    fun aGrantLostWhileTheFormIsOpenClosesIt() {
+        val (model, env) = model()
+        model.editing(env)
+        env.fake.writable = false
+        model.render()
+        assertEquals(Edits.NoGrant, model.entry().edits)
+        model.saveSecret("mail", "mine")
+        env.finishAll()
+        assertEquals(emptyList<String>(), env.fake.writes)
+    }
+
+    @Test
+    fun aRefusalByTheServerKeepsTheFormAndSaysWhy() {
         val (model, env) = model()
         model.editing(env)
         env.fake.writeErrors += MobileException.Write(WriteRefusal.ReadOnly)
         model.saveSecret("mail", "mine")
         env.finishAll()
-        assertEquals(Edits.NoGrant, model.entry().edits)
-        assertFalse(model.entry().edits.writable)
+        val form = model.form()
+        assertEquals("mine", form.value)
+        assertEquals(env.text(R.string.save_failed, env.text(R.string.write_read_only)), form.saveProblem)
         model.back()
-        assertEquals(Edits.NoGrant, (model.ui.route as Route.Entries).edits)
-        model.lock()
-        env.finishAll()
-        model.unlock()
-        env.finishAll()
-        assertEquals(Edits.Commits, (model.ui.route as Route.Entries).edits)
+        assertEquals(Edits.Commits, model.entry().edits)
     }
 
     @Test

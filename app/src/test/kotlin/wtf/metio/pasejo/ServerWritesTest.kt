@@ -150,15 +150,15 @@ class ServerWritesTest {
     }
 
     @Test
-    fun aReaderIsRefusedAndTheStoreStopsOfferingEdits() {
+    fun aReadersStoreOffersNoEditsAndTheCoreRefusesItsWrites() {
         val (model, env) = main(bobsPhone)
         val store = team(bobsPhone)
+        assertFalse(store.writable)
+        assertTrue(team(phone).writable)
         model.openStore(store)
-        assertEquals(Edits.Commits, (model.ui.route as Route.Entries).edits)
+        assertEquals(Edits.NoGrant, (model.ui.route as Route.Entries).edits)
         model.openEntry("mail")
         model.editSecret(store, "mail")
-        env.finishAll()
-        model.saveSecret("mail", "bob's")
         env.finishAll()
         assertEquals(Edits.NoGrant, (model.ui.route as Route.Entry).edits)
         assertTrue(secretOnTheComputer("mail").startsWith("hunter2"))

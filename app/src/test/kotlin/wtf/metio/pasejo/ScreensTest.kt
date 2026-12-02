@@ -15,6 +15,7 @@ class ScreensTest {
         label = "Team",
         secrets = listOf("mail/work", "bank", "Mail/home"),
         otp = listOf("bank", "github"),
+        writable = true,
     )
 
     private fun match(username: String, store: String) =

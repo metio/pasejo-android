@@ -109,8 +109,8 @@ module routes_test {
       .then(all { assert(route == "AddRepositoryKey"), does("back") })
       .then(all { assert(route == "Welcome"), assert(s.pending), unchanged_all })
 
-  /** The server's store keeps the form after a concurrent change, and a missing grant ends its edits until a lock. */
-  run serverEditsEndWithAMissingGrantTest =
+  /** The server's store keeps the form after a concurrent change and after a refusal by the server. */
+  run serverEditsKeepTheFormAfterARefusalTest =
     start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
       .then(does("openServer"))
       .then(does("openEntry"))
@@ -118,9 +118,19 @@ module routes_test {
       .then(does("saveConcurrent"))
       .then(all { assert(route == "EditSecret"), assert(s.draft == "edit"), does("saveRekeyed") })
       .then(all { assert(route == "EditSecret"), does("saveRefused") })
-      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("editSecret"))), does("lock") })
+      .then(all { assert(route == "EditSecret"), assert(s.draft == "edit"), unchanged_all })
+
+  /** A store without a writer grant offers no edits from the start, a lost grant closes the form, and a lock keeps the grant as the log has it. */
+  run serverEditsFollowTheWriterGrantTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true).with("serverReadOnly", true))
+      .then(does("openServer"))
+      .then(all { assert(route == "Entries"), assert(not(offered(route, s).contains("addSecret"))), does("openEntry") })
+      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("editSecret"))), does("grantGiven") })
+      .then(all { assert(offered(route, s).contains("editSecret")), does("editSecret") })
+      .then(all { assert(route == "EditSecret"), does("grantRevoked") })
+      .then(all { assert(route == "Entry"), assert(s.draft == ""), does("lock") })
       .then(does("unlock"))
-      .then(all { assert(route == "Entry"), assert(offered(route, s).contains("editSecret")), unchanged_all })
+      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("editSecret"))), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 }

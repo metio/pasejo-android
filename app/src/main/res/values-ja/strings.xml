@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">%1$s を削除しますか?</string>
     <string name="remove_recipient_message">今後のストアファイルの保存はこの受信者向けに暗号化されません。バックアップや git の履歴など、ファイルのコピーや以前のバージョンはこの受信者の鍵で引き続き読めます。</string>
     <string name="refusal_save_not_written">前回の保存がまだ書き込まれていません。先にもう一度保存してください。</string>
+    <string name="refusal_read_only">このストアにはこのスマートフォンが暗号化できない受信者が含まれているため、エントリーを変更できません。</string>
     <string name="refusal_name_missing">名前を入力してください。</string>
     <string name="refusal_name_taken">その名前は空か、すでに使われています。</string>
     <string name="refusal_not_hotp">このワンタイムパスワードは HOTP エントリではありません。</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">サーバーの運営者が設定しました。</string>
     <string name="save_certificate">署名した証明書</string>
     <string name="write_read_only">このストアは変更できません。組織があなたに許可しているのは読み取りだけです。</string>
+    <string name="write_outdated">このバージョンではこのストアを変更できません。組織では pasejo %1$s 以降が必要です。</string>
     <string name="write_offline">pasejo はサーバーに接続できないため、サーバーのストアはこのスマートフォンのコピーから開いています。変更にはサーバーが必要です。</string>
     <string name="write_multiline">ユーザー名またはパスワードが複数行にわたっています。ログインには保存できません。</string>
     <string name="write_concurrent">作業中に別のデバイスが %1$s を変更しました。何も保存されていません。</string>

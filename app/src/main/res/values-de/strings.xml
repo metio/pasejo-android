@@ -179,6 +179,7 @@
     <string name="remove_recipient_title">%1$s entfernen?</string>
     <string name="remove_recipient_message">Was danach in der Speicherdatei gespeichert wird, wird nicht mehr für diesen Empfänger verschlüsselt. Kopien und frühere Versionen der Datei, etwa in Backups oder in der Git-Historie, bleiben mit seinem Schlüssel lesbar.</string>
     <string name="refusal_save_not_written">Die letzte Speicherung ist noch nicht geschrieben. Speichere zuerst erneut.</string>
+    <string name="refusal_read_only">Dieser Speicher enthält einen Empfänger, für den dieses Telefon nicht verschlüsseln kann, daher lassen sich seine Einträge nicht ändern.</string>
     <string name="refusal_name_missing">Gib einen Namen ein.</string>
     <string name="refusal_name_taken">Der Name ist leer oder schon vergeben.</string>
     <string name="refusal_not_hotp">Dieses Einmalpasswort ist kein HOTP-Eintrag.</string>
@@ -336,6 +337,7 @@
     <string name="policy_source_operator">Der Betreiber des Servers hat sie festgelegt.</string>
     <string name="save_certificate">Signiert mit dem Zertifikat</string>
     <string name="write_read_only">Du kannst diesen Speicher nicht ändern: Deine Organisation gewährt dir nur Lesezugriff.</string>
+    <string name="write_outdated">Du kannst diesen Speicher mit dieser Version nicht ändern: Deine Organisation verlangt pasejo %1$s oder neuer.</string>
     <string name="write_offline">pasejo erreicht den Server nicht, deshalb sind seine Speicher aus der Kopie auf diesem Telefon geöffnet. Änderungen brauchen den Server.</string>
     <string name="write_multiline">Benutzername oder Passwort erstrecken sich über mehrere Zeilen, die eine Anmeldung nicht aufnehmen kann.</string>
     <string name="write_concurrent">Ein anderes Gerät hat %1$s geändert, während du daran gearbeitet hast. Nichts wurde gespeichert.</string>

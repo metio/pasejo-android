@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordOptions
@@ -50,20 +51,25 @@ sealed interface Edits {
     /** A server's store open from the offline copy, which writes need the server for. */
     data object Offline : Edits
 
-    /** A server's store whose writes the server refused: the person holds no writer grant. */
+    /** A server's store whose writes the core refuses: the person holds no writer grant. */
     data object NoGrant : Edits
+
+    /** A server's store whose writes the organization refuses from releases older than [minimum]. */
+    data class Outdated(val minimum: String) : Edits
 }
 
 /**
  * What a server's store allows: nothing while the stores are open from the
- * offline copy, nothing after the server refused a write for a missing
- * grant, and commits otherwise. The core tells no grant before a write, so
- * a store shows as writable until its first refusal.
+ * offline copy or while the core's view says the store takes no writes,
+ * and commits otherwise. A store the core refuses writes to is [Edits.Outdated]
+ * when the organization requires a newer release, which `outdated` names,
+ * and [Edits.NoGrant] otherwise.
  */
-fun serverEdits(offline: Boolean, refused: Boolean): Edits = when {
+fun serverEdits(offline: Boolean, writable: Boolean, outdated: String? = null): Edits = when {
     offline -> Edits.Offline
-    refused -> Edits.NoGrant
-    else -> Edits.Commits
+    writable -> Edits.Commits
+    outdated != null -> Edits.Outdated(outdated)
+    else -> Edits.NoGrant
 }
 
 /** What the activity shows; each screen gets everything it needs from here. */
@@ -541,6 +547,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             draft = null
             saveProblem = null
             editRefused = true
+        }
+        // A store whose view stops taking writes, such as a store file whose
+        // merge brought in a recipient this phone cannot encrypt to, closes
+        // its form; the store's notice says why.
+        if (draft != null && !edits.writable) {
+            draft = null
+            saveProblem = null
         }
         draft?.let {
             return Route.EditSecret(open, it.name, it.value, new = it.original == null, env.passwordDefaults(), saveProblem, it.generateProblem, env.managed.allowCopy)
@@ -1220,7 +1233,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** Opens the form for a new secret in the open store. */
     fun addSecret() {
-        if (store == null) return
+        val open = store ?: return
+        if (!writable(open)) return render()
         draft = Draft(null, "", "")
         saveProblem = null
         render()
@@ -1236,6 +1250,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * a change another device made in between.
      */
     fun editSecret(store: StoreView, name: String) {
+        if (!writable(store)) return render()
         if (!env.managed.allowCopy) {
             ui = ui.copy(value = Shown.Message(env.text(R.string.edit_copy_forbidden)))
             return
@@ -1296,6 +1311,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun renameSecret(store: StoreView, from: String, to: String) {
         val target = to.trim()
         if (working || target == from || taken(store, target)) return
+        if (!writable(store)) return render()
         val renamed = {
             entry = target
             render()
@@ -1305,6 +1321,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun removeSecret(store: StoreView, name: String) {
+        if (!writable(store)) return render()
         val removed = {
             entry = null
             render()
@@ -1321,7 +1338,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * merge that wrote another device's higher counter, shows no code and
      * says why.
      */
-    fun nextHotp(store: StoreView, name: String) = change(store, { it.advanceHotp(store.id, name) }) {
+    fun nextHotp(store: StoreView, name: String) {
+        if (env.vault.edits(store.id) != Edits.Allowed) return render()
+        change(store, { it.advanceHotp(store.id, name) }) { hotpAdvanced(store, name) }
+    }
+
+    private fun hotpAdvanced(store: StoreView, name: String) {
         work({ editorOf(store).hotpCode(store.id, name) }) { result ->
             render()
             if ((ui.route as? Route.Entry)?.name == name) {
@@ -1377,6 +1399,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         return true
     }
 
+    /** Whether the person may change the secrets of `store` now, as [Vault.edits] says. */
+    private fun writable(store: StoreView): Boolean = env.vault.edits(store.id).writable
+
     private fun editorOf(store: StoreView): StoreEditor = env.vault.editor(store.id) ?: throw MobileException.NotFound()
 
     /**
@@ -1387,7 +1412,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun <T> change(
         store: StoreView,
         edit: (StoreEditor) -> T,
-        refused: (MobileException.File) -> Unit = ::saveFailed,
+        refused: (MobileException.File) -> Unit = ::entriesRefused,
         saved: (T) -> Unit,
     ) {
         if (working) return
@@ -1430,16 +1455,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * Follows a write to a server's store that did not happen. A change
      * another device made to the same entry is read again, so the person
      * sees it and the next write builds on it; rotated keys need the stores
-     * opened again; a missing grant or the offline copy stop the edits,
-     * which the store's notice explains. Anything else keeps the form with
-     * what was typed and says why.
+     * opened again; the offline copy stops the edits, which the store's
+     * notice explains. Anything else, a refusal by the server for a grant
+     * the verified log still shows included, keeps the form with what was
+     * typed and says why.
      */
     private fun commitFailed(store: StoreView, error: Throwable) {
-        env.vault.writeFailed(store.id, error)
         when (val refusal = (error as? MobileException.Write)?.refusal) {
             is WriteRefusal.ConcurrentChange -> reload(store, refusal.name, error)
             WriteRefusal.Rekeyed -> reopen()
-            WriteRefusal.ReadOnly, WriteRefusal.Offline -> {
+            WriteRefusal.Offline -> {
                 draft = null
                 saveProblem = null
                 render()
@@ -1522,6 +1547,19 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 render()
             }
         }
+    }
+
+    /**
+     * Follows an edit of a store file that the core refused. A store that
+     * lists a recipient this phone cannot encrypt to takes no edits of its
+     * entries, so the form closes and the store's notice names the
+     * recipient; anything else keeps the form and says why.
+     */
+    private fun entriesRefused(error: MobileException.File) {
+        if (error.refusal != FileRefusal.READ_ONLY) return saveFailed(error)
+        draft = null
+        saveProblem = null
+        render()
     }
 
     private fun saveFailed(error: Throwable) {

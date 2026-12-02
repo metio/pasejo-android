@@ -10,8 +10,9 @@
  * every queued request before it compares, so Busy and Failed never show.
  * Stores are "server" (the server device's), "file" (a store file) and
  * "repo" (a store in a git repository); "" is none. A store file is edited
- * and saved; the server's store takes each change as a commit, which the
- * server may refuse for a missing writer grant until the next lock. RouteModelReplayTest
+ * and saved; the server's store takes each change as a commit, and offers
+ * none while the core's view of it says it takes no writes, which follows
+ * the writer grant in the verified log. RouteModelReplayTest
  * replays the traces against MainModel and its fakes.
  */
 module routes {
@@ -44,7 +45,8 @@ module routes {
     pending: bool,
     // how many secrets each store holds
     secrets: str -> int,
-    // the server refused a write to its store for a missing grant (Vault.writeFailed)
+    // the core's view of the server's store says it takes no writes: the
+    // verified log gives the person no writer grant (StoreView.writable)
     serverReadOnly: bool,
     // how often the import and the export of Google's CSV were opened
     imports: int,
@@ -87,7 +89,7 @@ module routes {
   pure def forgetEdits(s: S): S = s.with("draft", "").with("recipientDraft", false).with("conflicts", false)
 
   pure def lockAll(s: S): S =
-    s.with("period", false).with("deviceOpen", false).with("filesOpen", false).with("serverReadOnly", false)
+    s.with("period", false).with("deviceOpen", false).with("filesOpen", false)
 
   /** deviceArrived(): a device that came into the app locks the open files, so one unlock opens both. */
   pure def arrived(s: S): S = if (s.device != "none" and unlocked(s)) lockAll(s) else s
@@ -232,7 +234,7 @@ module routes {
         .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
-        .with("pending", false).with("serverReadOnly", false)
+        .with("pending", false)
     else if (a == "lock") lockAll(s)
     else if (a == "openServer") openStore(s, "server")
     else if (a == "openFile") openStore(s, "file")
@@ -255,8 +257,8 @@ module routes {
     else if (a == "saveConcurrent") s
     // the store's keys rotated: the device opens again and the form stays
     else if (a == "saveRekeyed") s
-    // the server refused the write for a missing grant
-    else if (a == "saveRefused") s.with("draft", "").with("serverReadOnly", true)
+    // the server refused the write although the verified log shows a grant: the form stays and says why
+    else if (a == "saveRefused") s
     else if (a == "resolve") s.with("conflicts", false)
     else if (a == "discard") forgetEdits(s)
     else if (a == "editSecret") (if (s.allowCopy) s.with("draft", "edit") else s)
@@ -266,6 +268,9 @@ module routes {
     else if (a == "sessionEnds") s.with("device", "signedOut").with("deviceOpen", s.deviceOpen and not(s.period))
     else if (a == "forbidCopy") s.with("allowCopy", false)
     else if (a == "permitCopy") s.with("allowCopy", true)
+    // a fetched log takes the writer grant away, which closes a form of the server's store, or gives it back
+    else if (a == "grantRevoked") s.with("serverReadOnly", true).with("draft", if (s.store == "server") "" else s.draft)
+    else if (a == "grantGiven") s.with("serverReadOnly", false)
     else s
 
   pure def when(condition: bool, actions: Set[str]): Set[str] = if (condition) actions else Set()
@@ -312,9 +317,10 @@ module routes {
   /** Everything the person can do on `route`. */
   pure def offered(route: str, s: S): Set[str] = screenActions(route, s).union(when(navigable(route), Set("back")))
 
-  /** What can happen on any screen: the screen turns off, the session ends, the policy changes. */
+  /** What can happen on any screen: the screen turns off, the session ends, the policy or the writer grant changes. */
   pure def events(s: S): Set[str] =
-    Set("lock", if (s.allowCopy) "forbidCopy" else "permitCopy").union(when(s.device == "joined", Set("sessionEnds")))
+    Set("lock", if (s.allowCopy) "forbidCopy" else "permitCopy")
+      .union(when(s.device == "joined", Set("sessionEnds", if (s.serverReadOnly) "grantGiven" else "grantRevoked")))
 
   // ---------------------------------------------------------------- the machine
 
@@ -345,6 +351,7 @@ module routes {
     nondet period = Set(true, false).oneOf()
     nondet managedServer = Set(true, false).oneOf()
     nondet allowCopy = Set(true, false).oneOf()
+    nondet serverReadOnly = Set(true, false).oneOf()
     begin({
       adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
       connecting: false, syncStore: false, phoneOpen: false,
@@ -355,7 +362,7 @@ module routes {
       filesOpen: period and files != Set(),
       managedServer: managedServer, allowCopy: allowCopy, pending: false,
       secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
-      serverReadOnly: false,
+      serverReadOnly: serverReadOnly,
       imports: 0, exports: 0,
     })
   }
@@ -386,7 +393,7 @@ module routes {
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.connecting),
   }
 
-  /** The server's store holds no draft once the server refused a write for a missing grant. */
+  /** The server's store holds no draft while its view says it takes no writes. */
   val noServerDraftWithoutGrant = (s.store == "server" and s.serverReadOnly) implies s.draft == ""
 
   /** A store's screens show only an open store. */
@@ -434,5 +441,6 @@ module routes {
   val draftDroppedByPolicy = lastAction == "forbidCopy" and previous == "EditSecret" and route == "Entry"
   val serverDraftReloaded = lastAction == "saveConcurrent" and route == "EditSecret" and s.draft == "edit"
   val serverReadOnlyShown = route == "Entry" and s.store == "server" and s.serverReadOnly
+  val serverDraftClosedByGrant = lastAction == "grantRevoked" and previous == "EditSecret" and route == "Entry"
   val serverSecretAdded = lastAction == "saveSecret" and route == "Entry" and s.store == "server" and count(s) == 3
 }
