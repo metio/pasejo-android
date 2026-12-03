@@ -82,6 +82,7 @@
     <string name="fill_confirm_title">Diesen Eintrag ausfüllen?</string>
     <string name="fill_confirm_message">%1$s verlangt eine Bestätigung vor dem Ausfüllen. %2$s.</string>
     <string name="fill_empty">Der Eintrag hat keinen Wert für die Felder dieses Formulars.</string>
+    <string name="fill_no_code">pasejo füllt hier keinen Code aus. %1$s</string>
 
     <string name="error_title">Etwas ist schiefgelaufen</string>
     <string name="error_network">Der Server ist nicht erreichbar: %1$s</string>

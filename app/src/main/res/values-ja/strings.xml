@@ -82,6 +82,7 @@
     <string name="fill_confirm_title">このエントリを入力しますか?</string>
     <string name="fill_confirm_message">%1$s は入力前に確認を求めています。%2$s。</string>
     <string name="fill_empty">このエントリには、このフォームのフィールドに対応する値がありません。</string>
+    <string name="fill_no_code">pasejo はここにコードを入力しません。%1$s</string>
 
     <string name="error_title">問題が発生しました</string>
     <string name="error_network">サーバーに接続できません: %1$s</string>

@@ -82,6 +82,7 @@
     <string name="fill_confirm_title">¿Rellenar esta entrada?</string>
     <string name="fill_confirm_message">%1$s pide confirmación antes de rellenarse. %2$s.</string>
     <string name="fill_empty">La entrada no tiene valor para los campos de este formulario.</string>
+    <string name="fill_no_code">pasejo no rellena ningún código aquí. %1$s</string>
 
     <string name="error_title">Algo salió mal</string>
     <string name="error_network">No se puede contactar con el servidor: %1$s</string>

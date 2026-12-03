@@ -7,6 +7,7 @@ import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.HotpFill
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.QueryResult
 
@@ -34,15 +35,21 @@ interface FillEnvironment<Id> : Platform {
     fun close()
 }
 
-/** The credential's values for the form's fields, in the order username, password, code. */
-fun <Id> fillValues(targets: Targets<Id>, credential: FillCredential): List<Pair<Id, String>> =
-    listOf(targets.username to credential.username, targets.password to credential.password, targets.otp to credential.totp)
+/**
+ * The credential's values for the form's fields, in the order username,
+ * password, code; `code` is the TOTP code the fill attached, or the HOTP
+ * code the core released once the advanced counter was written.
+ */
+fun <Id> fillValues(targets: Targets<Id>, credential: FillCredential, code: String? = credential.totp): List<Pair<Id, String>> =
+    listOf(targets.username to credential.username, targets.password to credential.password, targets.otp to code)
         .mapNotNull { (id, value) -> if (id != null && !value.isNullOrEmpty()) id to value else null }
 
 /**
  * Fills one login form: builds the request (trusting a web domain only from
  * a listed browser), unlocks when needed, lists the matches and delivers the
- * chosen credential; secrets that ask for it are confirmed first.
+ * chosen credential; secrets that ask for it are confirmed first. A HOTP
+ * code from a store file reaches the form only once the store file holds
+ * the counter its fill advanced.
  */
 class FillModel<Id>(
     private val env: FillEnvironment<Id>,
@@ -113,13 +120,54 @@ class FillModel<Id>(
         if (env.requests.busy) return
         env.background({
             if (!env.unlocked()) throw MobileException.Locked()
-            env.persisting { stores.fill(request, match.store, match.name) }
+            val credential = env.persisting { stores.fill(request, match.store, match.name) }
+            val saved = if (credential.hotp is HotpFill.Advanced) runCatching { editor(match).save(match.store, null) } else null
+            credential to saved
         }) { result ->
             result.onFailure { ui = FillUi(text = env.describe(it)) }
-            result.onSuccess { credential ->
-                val values = fillValues(targets, credential)
-                if (values.isEmpty()) message(R.string.fill_empty) else env.deliver(values)
+            result.onSuccess { (credential, saved) ->
+                when {
+                    saved == null -> deliver(credential, withheld = (credential.hotp as? HotpFill.Refused)?.let { MobileException.File(it.refusal) })
+                    saved.getOrNull() == SaveResult.NeedsIdentity -> env.withIdentityAfter(
+                        { editor(match).reread(match.store) },
+                        { identity, read -> editor(match).save(match.store, identity, read) },
+                    ) { merged -> hotpCode(match, credential, merged) }
+                    else -> hotpCode(match, credential, saved)
+                }
             }
+        }
+    }
+
+    /**
+     * The fill advanced the HOTP entry of the filled secret, and `saved`
+     * says how saving the advance went. The core releases the code only
+     * once the advanced counter is written, so a save that waits for a
+     * repository, conflicts or fails fills without it. Stores that locked
+     * meanwhile fill nothing.
+     */
+    private fun hotpCode(match: FillMatch, credential: FillCredential, saved: Result<SaveResult>) {
+        saved.exceptionOrNull()?.let { error ->
+            if (error is MobileException.Locked) return message(R.string.error_locked)
+            return deliver(credential, withheld = error)
+        }
+        env.background({ editor(match).hotpCode(match.store, match.name) }) { code ->
+            deliver(credential, code.getOrNull(), code.exceptionOrNull())
+        }
+    }
+
+    private fun editor(match: FillMatch): StoreEditor = env.vault.editor(match.store) ?: throw MobileException.NotFound()
+
+    /**
+     * Hands the form what it has fields for. A form left with nothing to
+     * fill says why: the entry has no value for it, or, for a form asking
+     * for a code, why the code stayed out.
+     */
+    private fun deliver(credential: FillCredential, code: String? = credential.totp, withheld: Throwable? = null) {
+        val values = fillValues(targets, credential, code)
+        when {
+            values.isNotEmpty() -> env.deliver(values)
+            withheld != null && targets.otp != null -> message(R.string.fill_no_code, env.describe(withheld))
+            else -> message(R.string.fill_empty)
         }
     }
 

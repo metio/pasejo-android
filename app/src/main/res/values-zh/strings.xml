@@ -82,6 +82,7 @@
     <string name="fill_confirm_title">填充此条目？</string>
     <string name="fill_confirm_message">%1$s 要求在填充前确认。%2$s。</string>
     <string name="fill_empty">该条目没有适用于此表单字段的值。</string>
+    <string name="fill_no_code">pasejo 不会在此处填写代码。%1$s</string>
 
     <string name="error_title">出现问题</string>
     <string name="error_network">无法连接服务器：%1$s</string>

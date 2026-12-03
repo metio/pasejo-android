@@ -82,6 +82,7 @@
     <string name="fill_confirm_title">Compilare questa voce?</string>
     <string name="fill_confirm_message">%1$s chiede una conferma prima di essere compilata. %2$s.</string>
     <string name="fill_empty">La voce non ha un valore per i campi di questo modulo.</string>
+    <string name="fill_no_code">pasejo non compila alcun codice qui. %1$s</string>
 
     <string name="error_title">Qualcosa è andato storto</string>
     <string name="error_network">Il server non è raggiungibile: %1$s</string>

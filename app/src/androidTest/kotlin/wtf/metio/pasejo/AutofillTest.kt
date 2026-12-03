@@ -23,6 +23,7 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.testapp.CodeActivity
 import wtf.metio.pasejo.testapp.LoginActivity
 import wtf.metio.pasejo.testapp.SearchActivity
 
@@ -226,6 +227,34 @@ class AutofillTest {
         assertNotNull("no save screen", ui.wait(Until.findObject(By.pkg(pasejo).text(message)), TIMEOUT))
         ui.findObject(By.pkg(pasejo).text(instrumentation.targetContext.getString(android.R.string.cancel))).click()
         assertTrue(ui.wait(Until.gone(By.pkg(pasejo).text(message)), TIMEOUT))
+    }
+
+    /**
+     * pasejo's entry on the form with only a code field, opened again as
+     * [loginEntry] does when a slow emulator misses the first focus.
+     */
+    private fun codeEntry(): UiObject2? {
+        repeat(ATTEMPTS) {
+            open(CodeActivity::class.java)
+            focus("code")
+            ui.wait(Until.findObject(By.text(entry)), TIMEOUT)?.let { return it }
+        }
+        return null
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldOffersPasejo() {
+        assertNotNull("no autofill entry on the code form", codeEntry())
+    }
+
+    @Test
+    fun choosingTheEntryOnACodeFormWithoutDeviceFillsNothing() {
+        val offered = codeEntry()
+        assertNotNull("no autofill entry on the code form", offered)
+        offered!!.click()
+        assertNotNull(ui.wait(Until.hasObject(By.desc("code")), TIMEOUT))
+        ui.waitForIdle()
+        assertTrue(ui.findObject(By.desc("code")).text in setOf(null, "", "Code"))
     }
 
     @Test

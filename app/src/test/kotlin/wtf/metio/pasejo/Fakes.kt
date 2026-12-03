@@ -18,6 +18,7 @@ import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.HotpFill
 import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.LeftOutEntry
@@ -104,7 +105,7 @@ class FakeDevice : DeviceInterface {
     /** Runs before a write throws its refusal, standing for what another device changed meanwhile. */
     var beforeRefusal: () -> Unit = {}
     var matches = listOf(match("mail"))
-    var credential = FillCredential("me", "hunter2", "123456")
+    var credential = FillCredential("me", "hunter2", "123456", null)
     val fills = mutableListOf<String>()
     val queries = mutableListOf<FillRequest>()
 
@@ -287,6 +288,12 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     val fills = mutableListOf<Pair<String, String>>()
     var opens = 0
 
+    /**
+     * Whether a fill names the requested host exactly, so that it advances
+     * the HOTP entry of the filled secret's name, as the core does.
+     */
+    var exactFills = true
+
     /** The recipient each store cannot be encrypted to, by store id. */
     val unwritable = mutableMapOf<String, String>()
 
@@ -411,7 +418,14 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     override fun fill(request: FillRequest, store: String, name: String): FillCredential {
         val value = secret(store, name)
         fills += store to name
-        return FillCredential("file-user", value, null)
+        if (!exactFills || name !in file(store).hotp) return FillCredential("file-user", value, null, null)
+        val hotp = try {
+            advanceHotp(store, name)
+            HotpFill.Advanced
+        } catch (refused: MobileException.File) {
+            HotpFill.Refused(refused.refusal)
+        }
+        return FillCredential("file-user", value, null, hotp)
     }
     override fun unwritable(id: String): String? = file(id).let { unwritable[id] }
     override fun edited(id: String) = file(id).edited

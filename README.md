@@ -30,6 +30,7 @@ The app needs Android 13 (API 33) or later and a secure lock screen.
   - An app receives the credentials of a domain whose `/.well-known/assetlinks.json` names the app. The domains checked are the ones its package name spells and the other URLs of entries whose `url` names `androidapp://<package>`, at most eight per fill.
   - An app also receives entries whose `url` names `androidapp://<package>` and whose `android-cert` field holds the app's certificate fingerprint.
   - The chosen credential is released only when it still matches.
+  - A one-time code is filled only when a URL of the entry names the requested host itself, also into a form that asks for nothing but the code. A TOTP code comes with the credential. A HOTP entry of a store file advances its counter, and its code reaches the form only once the file holds the advanced counter, for a store in a git repository once the push was accepted; a file that changed elsewhere is merged after one more authentication. A store the phone cannot write, a save that waits or fails, and a higher counter that another device wrote fill no code, and a form with only a code field says why. Server stores fill no HOTP codes.
 - **Screens.** They are excluded from screenshots and the recents list. Copied passwords are marked sensitive and cleared after 45 seconds.
 
 ## Managed configuration

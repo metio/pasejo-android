@@ -8,6 +8,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.MobileException
@@ -35,6 +36,7 @@ class FillModelTest {
         caller: Caller = site,
         browser: Boolean = true,
         vararg files: StoreFile,
+        targets: Targets<String> = this.targets,
     ): Pair<FillModel<String>, FakeFillEnvironment> {
         val env = FakeFillEnvironment(device, browser, *files)
         return FillModel(env, targets, caller) to env
@@ -152,7 +154,7 @@ class FillModelTest {
     @Test
     fun aCredentialWithNothingForTheFormSaysSo() {
         val (model, env) = model()
-        env.fake.credential = FillCredential("", "", null)
+        env.fake.credential = FillCredential("", "", null, null)
         model.start()
         env.finishAll()
         model.choose(match("mail"))
@@ -176,7 +178,7 @@ class FillModelTest {
     fun valuesGoOnlyToFieldsTheFormHas() =
         assertEquals(
             listOf("p" to "hunter2"),
-            fillValues(Targets(null, "p", "o"), FillCredential("me", "hunter2", null)),
+            fillValues(Targets(null, "p", "o"), FillCredential("me", "hunter2", null, null)),
         )
 
     private val personal = StoreFile("file-1", "content://personal", "Personal")
@@ -288,5 +290,199 @@ class FillModelTest {
         env.finishAll()
         assertEquals(listOf("bank"), model.ui.found?.matches?.map { it.name })
         assertEquals(env.text(R.string.stores_device_problem, env.describe(error)), model.ui.notice)
+    }
+    private val codeOnly = Targets<String>(null, null, "o")
+
+    @Test
+    fun aFormWithOnlyACodeFieldGetsTheTotpCode() {
+        val (model, env) = model(targets = codeOnly)
+        model.start()
+        env.finishAll()
+        model.choose(match("mail"))
+        env.finishAll()
+        assertEquals(listOf(listOf("o" to "123456")), env.delivered)
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldAndNoCodeSaysTheEntryHasNoValue() {
+        val (model, env) = model(targets = codeOnly)
+        env.fake.credential = FillCredential("me", "hunter2", null, null)
+        model.start()
+        env.finishAll()
+        model.choose(match("mail"))
+        env.finishAll()
+        assertEquals("text ${R.string.fill_empty} []", model.ui.text)
+        assertEquals(emptyList<Any>(), env.delivered)
+    }
+
+    /** A model over the store file [personal] holding `text`, listing its secret `bank` as an exact match. */
+    private fun hotpFile(text: String, targets: Targets<String> = this.targets): Pair<FillModel<String>, FakeFillEnvironment> {
+        val (model, env) = model(device = null, files = arrayOf(personal), targets = targets)
+        env.periodOpen = false
+        env.documents[personal.uri] = text
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        return model to env
+    }
+
+    private fun FillModel<String>.chooseBank(env: FakeFillEnvironment) {
+        choose(ui.found!!.matches.single())
+        env.finishAll()
+    }
+
+    @Test
+    fun aHotpCodeIsFilledOnlyOnceItsAdvancedCounterIsWritten() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;")
+        env.core.onCommit = {
+            assertEquals("the document holds the advanced counter before the commit", "bank=s3cret;#bank=5;", env.documents[personal.uri])
+            assertEquals("nothing reaches the form before the commit", emptyList<Any>(), env.delivered)
+        }
+        model.chooseBank(env)
+        assertEquals(listOf(listOf("u" to "file-user", "p" to "s3cret", "o" to "code-4")), env.delivered)
+        assertEquals(listOf("file-1"), env.core.commits)
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldGetsTheHotpCode() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        model.chooseBank(env)
+        assertEquals(listOf(listOf("o" to "code-4")), env.delivered)
+        assertEquals("bank=s3cret;#bank=5;", env.documents[personal.uri])
+    }
+
+    @Test
+    fun aFillWithoutAnExactHostLeavesTheHotpCounter() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;")
+        env.core.exactFills = false
+        model.chooseBank(env)
+        assertEquals(listOf(listOf("u" to "file-user", "p" to "s3cret")), env.delivered)
+        assertEquals("bank=s3cret;#bank=4;", env.documents[personal.uri])
+        assertEquals(emptyList<String>(), env.docs.writes)
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldWithoutAnExactHostSaysTheEntryHasNoValue() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        env.core.exactFills = false
+        model.chooseBank(env)
+        assertEquals("text ${R.string.fill_empty} []", model.ui.text)
+        assertEquals(emptyList<Any>(), env.delivered)
+    }
+
+    @Test
+    fun aHotpCodeWhoseWriteFailsIsNotFilled() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;")
+        env.docs.writeError = java.io.IOException("provider gone")
+        model.chooseBank(env)
+        assertEquals(listOf(listOf("u" to "file-user", "p" to "s3cret")), env.delivered)
+        assertEquals("bank=s3cret;#bank=4;", env.documents[personal.uri])
+        assertEquals(emptyList<String>(), env.core.commits)
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldSaysWhyAnUnwrittenCodeStaysOut() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        env.docs.writeError = java.io.IOException("provider gone")
+        model.chooseBank(env)
+        assertEquals(emptyList<Any>(), env.delivered)
+        assertEquals("text ${R.string.fill_no_code} [${env.describe(java.io.IOException("provider gone"))}]", model.ui.text)
+    }
+
+    @Test
+    fun aReadOnlyStoreFillsNoHotpCodeAndSaysWhy() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        env.core.unwritable[personal.id] = "age1plugin-token"
+        model.chooseBank(env)
+        assertEquals(emptyList<Any>(), env.delivered)
+        assertEquals(
+            "text ${R.string.fill_no_code} [${env.describe(MobileException.File(FileRefusal.READ_ONLY))}]",
+            model.ui.text,
+        )
+        assertEquals(emptyList<String>(), env.docs.writes)
+    }
+
+    @Test
+    fun aDocumentThatMovedOnIsMergedWithTheKeyBeforeTheHotpCodeIsFilled() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        env.documents[personal.uri] = "bank=s3cret;#bank=4;mail=x;"
+        model.chooseBank(env)
+        assertEquals("the merge needed the key", 2, env.authentications)
+        assertEquals(listOf(listOf("o" to "code-4")), env.delivered)
+        assertEquals("bank=s3cret;mail=x;#bank=5;", env.documents[personal.uri])
+    }
+
+    @Test
+    fun storesThatLockDuringTheMergeFillNothing() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;")
+        env.documents[personal.uri] = "bank=s3cret;#bank=4;mail=x;"
+        env.authentication = Result.success {
+            env.lock()
+            unusedIdentity
+        }
+        model.chooseBank(env)
+        assertEquals(emptyList<Any>(), env.delivered)
+        assertEquals("text ${R.string.error_locked} []", model.ui.text)
+    }
+
+    @Test
+    fun aHigherCounterFromAnotherDeviceFillsNoHotpCode() {
+        val (model, env) = hotpFile("bank=s3cret;#bank=4;", codeOnly)
+        env.documents[personal.uri] = "bank=s3cret;#bank=9;"
+        model.chooseBank(env)
+        assertEquals(emptyList<Any>(), env.delivered)
+        assertEquals(
+            "text ${R.string.fill_no_code} [${env.describe(MobileException.File(FileRefusal.HOTP_NOT_ADVANCED))}]",
+            model.ui.text,
+        )
+        assertEquals("bank=s3cret;#bank=9;", env.documents[personal.uri])
+    }
+
+    @Test
+    fun aHotpCodeWaitingForTheRepositoryIsNotFilled() {
+        val env = FakeFillEnvironment(null, true)
+        val (file, host) = env.repositoryStore("bank=s3cret;#bank=4;")
+        val model = FillModel(env, codeOnly, site)
+        env.periodOpen = false
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        host.offline = true
+        model.choose(model.ui.found!!.matches.single())
+        env.finishAll()
+        assertEquals(emptyList<Any>(), env.delivered)
+        assertEquals(
+            "text ${R.string.fill_no_code} [${env.describe(MobileException.File(FileRefusal.HOTP_NOT_WRITTEN))}]",
+            model.ui.text,
+        )
+        assertEquals("bank=s3cret;#bank=4;", host.bytes)
+        assertEquals(file.id, env.core.fills.single().first)
+    }
+
+    @Test
+    fun aHotpCodeIsFilledOnceThePushOfItsCounterIsAccepted() {
+        val env = FakeFillEnvironment(null, true)
+        val (_, host) = env.repositoryStore("bank=s3cret;#bank=4;")
+        val model = FillModel(env, targets, site)
+        env.periodOpen = false
+        env.core.matches = { listOf(fileMatch(it)) }
+        model.start()
+        env.finishAll()
+        model.choose(model.ui.found!!.matches.single())
+        env.finishAll()
+        assertEquals(listOf(listOf("u" to "file-user", "p" to "s3cret", "o" to "code-4")), env.delivered)
+        assertEquals("bank=s3cret;#bank=5;", host.bytes)
+    }
+
+    @Test
+    fun aServerStoreFillsWithoutTouchingTheStoreFiles() {
+        val (model, env) = model(files = arrayOf(personal))
+        env.documents[personal.uri] = "bank=s3cret;#bank=4;"
+        model.start()
+        env.finishAll()
+        model.choose(match("mail"))
+        env.finishAll()
+        assertEquals(emptyList<String>(), env.docs.writes)
+        assertEquals(listOf(listOf("u" to "me", "p" to "hunter2", "o" to "123456")), env.delivered)
     }
 }
