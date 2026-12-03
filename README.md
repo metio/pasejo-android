@@ -61,6 +61,21 @@ Instrumented test runs install and remove only the debug build, so a release bui
 
 The Gradle build cross-compiles both crates for `arm64-v8a` and `x86_64` and generates their Kotlin bindings with UniFFI (packages `wtf.metio.pasejo.core` and `wtf.metio.pasejo.git`). QR codes come from ZXing's `core` library (Apache-2.0, pure Java, no Android dependencies), and background sync from AndroidX WorkManager. The instrumented tests create keys without the authentication requirement, so they run on an emulator without a lock screen. The autofill tests make pasejo the system's autofill service, and the managed-configuration tests make the test APK device owner, which works only on a device without accounts, such as a fresh emulator; both restore the device afterwards. Emulators keep keys in software, so the test that requires secure hardware runs only on a phone. CI (`.github/workflows/verify.yml`) builds against the `main` branch of metio/pasejo and runs both suites, the instrumented one on an API 36 emulator.
 
+The instrumented suite also runs in a work profile, with the test APK as the profile's owner, which leaves the personal profile's apps and settings alone. A profile created with `pm` has not finished its setup, and Android offers no autofill there until it has:
+
+```sh
+adb shell pm create-user --profileOf 0 --managed Work      # prints the profile's user id, here 10
+adb shell am start-user -w 10
+adb shell settings --user 10 put secure user_setup_complete 1
+adb install --user 10 -t app/build/outputs/apk/debug/app-debug.apk
+adb install --user 10 -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell dpm set-profile-owner --user 10 wtf.metio.pasejo.debug.test/wtf.metio.pasejo.testapp.TestAdmin
+adb shell am instrument --user 10 -w -r wtf.metio.pasejo.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell pm remove-user 10
+```
+
+The autofill tests change the global autofill log level for their run and put it back afterwards.
+
 `model/routes.qnt` is a [Quint](https://quint-lang.org) model of the main screen's routing: the screen `MainModel.render()` draws for its state, what back and each screen's actions change, and what every reachable state keeps. Its invariants say that a screen with a back arrow leaves on back, that a screen the person opened goes back to the one they opened it from, that no screen is a dead end, and that no typed secret, recipient or conflict stays while the stores are locked. `RouteModelReplayTest` replays its traces against `MainModel` and the test fakes, comparing the screen, its back arrow, the store it shows and that store's secrets after every step. A change to the routing changes the model too:
 
 ```sh
