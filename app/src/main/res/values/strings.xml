@@ -63,6 +63,12 @@
 
     <string name="autofill_entry">Fill with pasejo</string>
     <string name="autofill_setup">pasejo can fill logins in apps and browsers. In Chrome, also select \"Autofill using another service\" in Chrome\'s settings.</string>
+    <string name="this_phone_autofill">Autofill</string>
+    <string name="autofill_missing">pasejo is not your autofill service, so it cannot fill logins in apps and browsers.</string>
+    <string name="autofill_another">Another app is your autofill service, so pasejo cannot fill logins in apps and browsers.</string>
+    <string name="autofill_unsupported">This phone does not allow autofill services, for example because your organization turned autofill off. pasejo cannot fill logins here.</string>
+    <string name="chrome_forwards">Chrome hands its forms to your autofill service.</string>
+    <string name="chrome_unknown">Chrome does not say which service fills its forms. If Chrome offers no logins from pasejo, choose \"Autofill using another service\" in Chrome’s settings under Passwords &amp; autofill › Autofill services, then restart Chrome.</string>
     <string name="save_nothing">pasejo cannot save this login: the form has no password, or pasejo cannot tell which site or app it belongs to.</string>
     <string name="save_title">Save login</string>
     <string name="save_username">Username</string>

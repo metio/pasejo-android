@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.autofill.AutofillManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -68,44 +67,30 @@ class GoogleActivity : ComponentActivity() {
             ImportContent(
                 importUi,
                 model,
-                onAutofill = ::offerAutofill,
+                onAutofill = { AutofillSettings.chooseService(this) },
                 onPasswordSettings = ::openPasswordSettings,
-                onChromeSettings = ::openChromeSettings,
+                onChromeSettings = { AutofillSettings.openChrome(this, CHROME) },
             )
         }
         exportModel?.let { model -> ExportContent(exportUi, model) }
     }
 
-    private fun offerAutofill() = launch(Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:$packageName")))
-
     /**
      * The system's passwords and passkeys settings, where Google's
-     * additional service is switched off; before Android 14 the autofill
-     * service settings hold the same choice.
+     * additional service is switched off; before Android 15, which adds
+     * the intent for that page, the autofill service settings. Both take
+     * the app's package as their data; Android 16 resolves the passwords
+     * page only with it.
      */
-    private fun openPasswordSettings() = launch(
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            Intent(Settings.ACTION_CREDENTIAL_PROVIDER)
-        } else {
-            Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:$packageName"))
-        },
-    )
-
-    /**
-     * Chrome's autofill settings, through the intent Chrome 135 and later
-     * answer for third-party autofill services; another channel or browser
-     * answering it is offered in a chooser when Chrome stable is missing.
-     */
-    private fun openChromeSettings() {
-        val settings = Intent(Intent.ACTION_APPLICATION_PREFERENCES)
-            .addCategory(Intent.CATEGORY_DEFAULT)
-            .addCategory(Intent.CATEGORY_APP_BROWSER)
-            .addCategory(Intent.CATEGORY_PREFERENCE)
-        try {
-            startActivity(Intent(settings).setPackage(CHROME))
-        } catch (_: ActivityNotFoundException) {
-            launch(Intent.createChooser(settings, getString(R.string.import_chrome_chooser)))
-        }
+    private fun openPasswordSettings() {
+        val pasejo = Uri.parse("package:$packageName")
+        launch(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                Intent(Settings.ACTION_CREDENTIAL_PROVIDER).setData(pasejo)
+            } else {
+                Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(pasejo)
+            },
+        )
     }
 
     private fun launch(intent: Intent) {
@@ -122,10 +107,7 @@ class GoogleActivity : ComponentActivity() {
         override fun pickFile() = pickFile.launch(arrayOf(CSV, "text/comma-separated-values", "text/plain", "application/octet-stream"))
         override fun readDocument(uri: String) = Documents.read(contentResolver, uri)
         override fun deleteDocument(uri: String) = Documents.delete(contentResolver, uri)
-        override fun autofillMissing(): Boolean {
-            val autofill = getSystemService(AutofillManager::class.java)
-            return autofill != null && autofill.isAutofillSupported && !autofill.hasEnabledAutofillServices()
-        }
+        override fun autofillMissing() = autofillStatus(AutofillSettings.service(this@GoogleActivity)).service is ServiceStatus.Missing
         override fun close() = finish()
     }
 

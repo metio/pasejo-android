@@ -61,6 +61,12 @@
 
     <string name="autofill_entry">Mit pasejo ausfüllen</string>
     <string name="autofill_setup">pasejo kann Anmeldungen in Apps und Browsern ausfüllen. Wähle in Chrome außerdem in den Einstellungen von Chrome \"Autofill über einen anderen Dienst\" aus.</string>
+    <string name="this_phone_autofill">Automatisches Ausfüllen</string>
+    <string name="autofill_missing">pasejo ist nicht dein Autofill-Dienst und kann deshalb keine Anmeldungen in Apps und Browsern ausfüllen.</string>
+    <string name="autofill_another">Eine andere App ist dein Autofill-Dienst, deshalb kann pasejo keine Anmeldungen in Apps und Browsern ausfüllen.</string>
+    <string name="autofill_unsupported">Dieses Smartphone erlaubt keine Autofill-Dienste, zum Beispiel weil deine Organisation das automatische Ausfüllen abgeschaltet hat. pasejo kann hier keine Anmeldungen ausfüllen.</string>
+    <string name="chrome_forwards">Chrome gibt seine Formulare an deinen Autofill-Dienst weiter.</string>
+    <string name="chrome_unknown">Chrome verrät nicht, welcher Dienst seine Formulare ausfüllt. Wenn Chrome keine Anmeldungen aus pasejo anbietet, wähle in den Einstellungen von Chrome unter Passwörter und Autofill › Autofill-Dienste \"Autofill über einen anderen Dienst\" und starte Chrome neu.</string>
     <string name="save_nothing">pasejo kann diese Anmeldung nicht speichern: Das Formular hat kein Passwort, oder pasejo kann nicht erkennen, zu welcher Seite oder App es gehört.</string>
     <string name="save_title">Anmeldung speichern</string>
     <string name="save_username">Benutzername</string>

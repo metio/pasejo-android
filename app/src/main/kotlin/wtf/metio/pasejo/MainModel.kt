@@ -135,7 +135,8 @@ sealed interface Route {
         val offline: Boolean,
         /** Why the server device's stores did not open while store files did. */
         val deviceProblem: String?,
-        val offerAutofill: Boolean,
+        /** What the screen asks of the person so pasejo fills logins, if anything. */
+        val autofill: AutofillStep?,
         val unlockChoices: List<Int>,
         val unlockSeconds: Int,
         /** Whether a server device can still be set up. */
@@ -200,13 +201,15 @@ sealed interface Route {
      * This phone as a recipient: its age [recipient], its [deviceName]
      * among a store's recipients and the [command] that adds it to a store
      * on a computer, and the [repositories] it syncs with their deploy
-     * keys. Without keys there is no recipient and no command.
+     * keys, and whether pasejo fills logins through [autofill]. Without
+     * keys there is no recipient and no command.
      */
     data class ThisPhone(
         val recipient: String?,
         val deviceName: String,
         val command: String?,
-        val repositories: List<RepositoryRow> = emptyList(),
+        val repositories: List<RepositoryRow>,
+        val autofill: AutofillStatus,
     ) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
@@ -345,7 +348,9 @@ interface MainEnvironment : Platform {
      * [MainModel.documentCancelled].
      */
     fun createDocument(name: String)
-    fun autofillMissing(): Boolean
+
+    /** The phone's autofill settings as last read; Chrome's half is refreshed whenever the app returns to the front. */
+    fun autofill(): AutofillReading
 
     /** Opens the import of a Google Password Manager export into a store file. */
     fun startImport()
@@ -640,9 +645,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val repositories = env.vault.files.listed().mapNotNull { file ->
             file.git?.let { RepositoryRow(file.id, file.label, KeyFingerprints.short(it.publicKey)) }
         }
-        if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories)
+        val autofill = autofillStatus(env.autofill())
+        if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories, autofill)
         val known = recipient
-        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories)
+        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories, autofill)
         work({ env.recipient() }) { result ->
             result.fold(
                 {
@@ -678,7 +684,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             },
             offline = vault.offline(),
             deviceProblem = joinProblem?.let(env::describe) ?: env.deviceProblem(),
-            offerAutofill = env.autofillMissing(),
+            autofill = autofillStatus(env.autofill()).step,
             unlockChoices = env.managed.unlockChoices(env.policy?.unlockMaxSeconds?.toInt()),
             unlockSeconds = env.unlockSeconds(),
             // A new device would replace the saved one that failed to restore.

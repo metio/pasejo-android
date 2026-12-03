@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
@@ -443,9 +444,10 @@ fun AddRecipientScreen(
 
 /**
  * This phone as a recipient: its key card, its name among a store's
- * recipients and the command that adds it to a store on a computer, then
- * the stores it syncs with git repositories, each with its deploy key's
- * fingerprint. Without keys it says so and offers nothing to copy.
+ * recipients, whether pasejo fills logins, the command that adds it to a
+ * store on a computer, then the stores it syncs with git repositories,
+ * each with its deploy key's fingerprint. Without keys it says so and
+ * offers nothing to copy.
  */
 @Composable
 fun ThisPhoneScreen(
@@ -456,6 +458,9 @@ fun ThisPhoneScreen(
     onBack: () -> Unit,
     repositories: List<RepositoryRow> = emptyList(),
     onRepository: (String) -> Unit = {},
+    autofill: AutofillStatus? = null,
+    onChooseService: () -> Unit = {},
+    onChromeSettings: (String) -> Unit = {},
 ) = Page(title = stringResource(R.string.this_phone_title), onBack = onBack) {
     Text(stringResource(R.string.this_phone_explanation), style = MaterialTheme.typography.bodyMedium)
     if (recipient == null) {
@@ -472,6 +477,7 @@ fun ThisPhoneScreen(
         SectionTitle(stringResource(R.string.this_phone_name))
         Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)
     }
+    if (autofill != null) AutofillSection(autofill, onChooseService, onChromeSettings)
     if (command != null) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(stringResource(R.string.add_file_command))
@@ -670,12 +676,12 @@ private fun ResetButton(onReset: () -> Unit) = TextButton(
 fun StoresScreen(
     stores: List<StoreRow>,
     offline: Boolean,
-    offerAutofill: Boolean,
+    autofill: AutofillStep?,
     unlockChoices: List<Int>,
     unlockSeconds: Int,
     onChooseUnlock: (Int) -> Unit,
     onOpen: (StoreView) -> Unit,
-    onAutofill: () -> Unit,
+    onAutofill: (AutofillStep) -> Unit,
     onLock: () -> Unit,
     deviceProblem: String? = null,
     outdated: String? = null,
@@ -849,11 +855,11 @@ fun StoresScreen(
                 }
             }
         }
-        if (offerAutofill) {
-            ElevatedCard(Modifier.fillMaxWidth()) {
+        if (autofill != null) {
+            ElevatedCard(Modifier.fillMaxWidth().testTag("autofill-step")) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.autofill_setup), style = MaterialTheme.typography.bodyMedium)
-                    FilledTonalButton(onClick = onAutofill) { Text(stringResource(R.string.action_autofill)) }
+                    Text(autofillStepText(autofill), style = MaterialTheme.typography.bodyMedium)
+                    FilledTonalButton(onClick = { onAutofill(autofill) }) { Text(autofillStepAction(autofill)) }
                 }
             }
         }
@@ -868,6 +874,61 @@ fun StoresScreen(
             )
         }
     }
+}
+
+@Composable
+private fun autofillStepText(step: AutofillStep): String = stringResource(
+    when (step) {
+        is AutofillStep.ChooseService -> if (step.another) R.string.autofill_another else R.string.autofill_missing
+        is AutofillStep.ChromeSettings -> R.string.import_chrome_settings
+    },
+)
+
+@Composable
+private fun autofillStepAction(step: AutofillStep): String = stringResource(
+    when (step) {
+        is AutofillStep.ChooseService -> R.string.action_autofill
+        is AutofillStep.ChromeSettings -> R.string.action_chrome_settings
+    },
+)
+
+/**
+ * Whether pasejo fills logins: the autofill service first, then, unless
+ * the phone forbids autofill services, whether Chrome hands its forms to
+ * the service, each with the button to the screen that changes it.
+ */
+@Composable
+fun AutofillSection(status: AutofillStatus, onChooseService: () -> Unit, onChromeSettings: (String) -> Unit) =
+    Column(Modifier.testTag("autofill-status"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.this_phone_autofill))
+        when (val service = status.service) {
+            ServiceStatus.Active -> Notice(stringResource(R.string.import_autofill_set), icon = Icons.Filled.CheckCircle)
+            ServiceStatus.Unsupported -> Notice(stringResource(R.string.autofill_unsupported), Tone.WARNING, Icons.Filled.Info)
+            is ServiceStatus.Missing -> {
+                Notice(stringResource(if (service.another) R.string.autofill_another else R.string.autofill_missing), Tone.WARNING, Icons.Filled.Warning)
+                FilledTonalButton(onClick = onChooseService, modifier = Modifier.testTag("choose-autofill")) {
+                    Text(stringResource(R.string.action_autofill))
+                }
+            }
+        }
+        if (status.service == ServiceStatus.Unsupported) return@Column
+        when (val chrome = status.chrome) {
+            ChromeStatus.Absent -> Unit
+            ChromeStatus.Forwards -> Notice(stringResource(R.string.chrome_forwards), icon = Icons.Filled.CheckCircle)
+            is ChromeStatus.Google -> {
+                Notice(stringResource(R.string.import_chrome_settings), Tone.WARNING, Icons.Filled.Warning)
+                ChromeButton { onChromeSettings(chrome.packageName) }
+            }
+            is ChromeStatus.Unknown -> {
+                Notice(stringResource(R.string.chrome_unknown), icon = Icons.Filled.Info)
+                ChromeButton { onChromeSettings(chrome.packageName) }
+            }
+        }
+    }
+
+@Composable
+private fun ChromeButton(onClick: () -> Unit) = OutlinedButton(onClick = onClick, modifier = Modifier.testTag("chrome-settings")) {
+    Text(stringResource(R.string.action_chrome_settings))
 }
 
 @Composable

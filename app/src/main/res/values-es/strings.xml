@@ -61,6 +61,12 @@
 
     <string name="autofill_entry">Rellenar con pasejo</string>
     <string name="autofill_setup">pasejo puede rellenar inicios de sesión en apps y navegadores. En Chrome, selecciona también \"Autocompletar con otro servicio\" en los ajustes de Chrome.</string>
+    <string name="this_phone_autofill">Autocompletar</string>
+    <string name="autofill_missing">pasejo no es tu servicio de autocompletar, así que no puede rellenar inicios de sesión en apps y navegadores.</string>
+    <string name="autofill_another">Otra app es tu servicio de autocompletar, así que pasejo no puede rellenar inicios de sesión en apps y navegadores.</string>
+    <string name="autofill_unsupported">Este teléfono no permite servicios de autocompletar, por ejemplo porque tu organización desactivó el autocompletado. pasejo no puede rellenar inicios de sesión aquí.</string>
+    <string name="chrome_forwards">Chrome pasa sus formularios a tu servicio de autocompletar.</string>
+    <string name="chrome_unknown">Chrome no indica qué servicio rellena sus formularios. Si Chrome no ofrece inicios de sesión de pasejo, elige \"Autocompletar con otro servicio\" en los ajustes de Chrome, en Contraseñas y autocompletar › Servicios de autocompletar, y reinicia Chrome.</string>
     <string name="save_nothing">pasejo no puede guardar este inicio de sesión: el formulario no tiene contraseña o pasejo no sabe a qué sitio o aplicación pertenece.</string>
     <string name="save_title">Guardar inicio de sesión</string>
     <string name="save_username">Nombre de usuario</string>
