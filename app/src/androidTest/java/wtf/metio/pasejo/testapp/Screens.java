@@ -45,4 +45,7 @@ final class Screens {
     static final int PASSWORD = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
     static final String USERNAME = View.AUTOFILL_HINT_USERNAME;
     static final String PASSWORD_HINT = View.AUTOFILL_HINT_PASSWORD;
+    static final int NUMBER = InputType.TYPE_CLASS_NUMBER;
+    // androidx.autofill's HintConstants.AUTOFILL_HINT_SMS_OTP; the test APK does not depend on androidx.autofill.
+    static final String ONE_TIME_CODE = "smsOTPCode";
 }

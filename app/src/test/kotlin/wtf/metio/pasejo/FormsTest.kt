@@ -46,6 +46,18 @@ class FormsTest {
     }
 
     @Test
+    fun aFormWithOnlyACodeFieldIsFilled() {
+        val code = FieldInfo(htmlAutocomplete = "one-time-code")
+        val found = Forms.find(listOf(page("bank.example", Node("o", code))))
+        assertEquals(Found(Targets(null, null, "o"), "bank.example"), found)
+    }
+
+    @Test
+    fun aFormWithOnlyACodeFieldOffersNoSave() {
+        assertNull(SaveFields.of(Targets(null, null, "o")))
+    }
+
+    @Test
     fun aStructureWithoutLoginFieldsGivesNothing() {
         assertNull(Forms.find(listOf(page("bank.example", Node("q", FieldInfo(hint = "search"))))))
     }

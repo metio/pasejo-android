@@ -90,6 +90,7 @@
     <string name="fill_confirm_title">Fill this entry?</string>
     <string name="fill_confirm_message">%1$s asks to be confirmed before it is filled. %2$s.</string>
     <string name="fill_empty">The entry has no value for the fields of this form.</string>
+    <string name="fill_no_code">pasejo fills no code here. %1$s</string>
 
     <string name="error_title">Something went wrong</string>
     <string name="error_network">The server cannot be reached: %1$s</string>

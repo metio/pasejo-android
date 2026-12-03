@@ -88,6 +88,7 @@
     <string name="fill_confirm_title">이 항목을 채울까요?</string>
     <string name="fill_confirm_message">%1$s 항목은 채우기 전에 확인을 요구합니다. %2$s.</string>
     <string name="fill_empty">이 항목에는 이 양식의 필드에 맞는 값이 없습니다.</string>
+    <string name="fill_no_code">pasejo가 여기에 코드를 채우지 않습니다. %1$s</string>
 
     <string name="error_title">문제가 발생했습니다</string>
     <string name="error_network">서버에 연결할 수 없습니다: %1$s</string>

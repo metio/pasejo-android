@@ -12,6 +12,9 @@
         <activity
             android:name="wtf.metio.pasejo.testapp.SearchActivity"
             android:exported="true" />
+        <activity
+            android:name="wtf.metio.pasejo.testapp.CodeActivity"
+            android:exported="true" />
 
         <receiver
             android:name="wtf.metio.pasejo.testapp.TestAdmin"
