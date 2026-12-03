@@ -274,9 +274,18 @@ class AutofillTest {
         private fun shell(command: String): String =
             UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).executeShellCommand(command).trim()
 
+        /**
+         * The user the tests run as. The `settings` command addresses the
+         * foreground user unless told otherwise, and in a work profile that
+         * is the personal profile, whose autofill service the tests must
+         * leave alone.
+         */
+        private val user get() = android.os.Process.myUid() / PER_USER_RANGE
+        private const val PER_USER_RANGE = 100_000
+
         /** Puts `value` back into the setting `name`, or removes it where it was unset. */
-        private fun putBack(name: String, value: String) {
-            if (value.isEmpty() || value == "null") shell("settings delete $name") else shell("settings put $name $value")
+        private fun putBack(name: String, value: String, options: String = "") {
+            if (value.isEmpty() || value == "null") shell("settings $options delete $name") else shell("settings $options put $name $value")
         }
 
         /**
@@ -293,8 +302,8 @@ class AutofillTest {
             val target = InstrumentationRegistry.getInstrumentation().targetContext
             previousLogLevel = shell("settings get global autofill_logging_level")
             shell("cmd autofill set log_level debug")
-            previous = shell("settings get secure autofill_service")
-            shell("settings put secure autofill_service ${target.packageName}/${PasejoAutofillService::class.java.name}")
+            previous = shell("settings --user $user get secure autofill_service")
+            shell("settings --user $user put secure autofill_service ${target.packageName}/${PasejoAutofillService::class.java.name}")
             val autofill = target.getSystemService(AutofillManager::class.java)
             val deadline = SystemClock.uptimeMillis() + TIMEOUT
             while (!autofill.hasEnabledAutofillServices() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
@@ -304,7 +313,7 @@ class AutofillTest {
         @AfterClass
         @JvmStatic
         fun restore() {
-            putBack("secure autofill_service", previous)
+            putBack("secure autofill_service", previous, "--user $user")
             putBack("global autofill_logging_level", previousLogLevel)
         }
     }

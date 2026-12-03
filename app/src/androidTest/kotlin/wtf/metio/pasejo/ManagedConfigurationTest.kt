@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -35,7 +36,8 @@ import wtf.metio.pasejo.testapp.PolicyReceiver
 /**
  * The managed configuration as a device policy controller sets it: the test
  * APK becomes device owner, which `dpm` allows only on a device without
- * accounts, such as a fresh emulator; elsewhere the tests are skipped.
+ * accounts, such as a fresh emulator, or runs as the owner of the managed
+ * profile it is installed in; elsewhere the tests are skipped.
  */
 @RunWith(AndroidJUnit4::class)
 class ManagedConfigurationTest {
@@ -50,19 +52,30 @@ class ManagedConfigurationTest {
                 android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().readText()
             }
 
+        private val policy get() = instrumentation.targetContext.getSystemService(DevicePolicyManager::class.java)
+
+        /**
+         * In a managed profile the test APK is already the profile owner,
+         * so the tests run without asking `dpm` for device ownership, which
+         * would address the device's main user.
+         */
         @BeforeClass
         @JvmStatic
         fun becomeDeviceOwner() {
-            val admin = "$testPackage/wtf.metio.pasejo.testapp.TestAdmin"
-            val output = shell("dpm set-device-owner $admin")
-            owner = output.contains("Success") || shell("dumpsys device_policy").contains("admin=ComponentInfo{$admin}")
+            if (policy.isProfileOwnerApp(testPackage)) {
+                owner = true
+                return
+            }
+            val output = shell("dpm set-device-owner $testPackage/wtf.metio.pasejo.testapp.TestAdmin")
+            owner = output.contains("Success") || policy.isDeviceOwnerApp(testPackage)
             refusal = output.trim()
         }
 
+        /** Gives up device ownership; a managed profile's owner leaves only with the profile. */
         @AfterClass
         @JvmStatic
         fun releaseDeviceOwner() {
-            if (owner) assertEquals(PolicyReceiver.DONE, ask(Intent(PolicyReceiver.RELEASE)).first)
+            if (policy.isDeviceOwnerApp(testPackage)) assertEquals(PolicyReceiver.DONE, ask(Intent(PolicyReceiver.RELEASE)).first)
         }
 
         /** Sends `intent` to the test APK's policy receiver and waits for its result. */
