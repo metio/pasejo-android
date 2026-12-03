@@ -60,13 +60,18 @@ class AutofillSettingsTest {
         assertEquals(AutofillStatus(ServiceStatus.Active, ChromeStatus.Absent), autofillStatus(reading))
     }
 
+    /**
+     * Without pasejo the step is choosing it. Whether another service is
+     * reported depends on the image: after the setting is removed the
+     * system may fall back to a default service.
+     */
     @Test
-    fun noServiceReadsMissingWithoutAnother() {
+    fun withoutPasejoTheStepIsChoosingIt() {
         shell("settings --user $user delete secure autofill_service")
         waitFor(active = false)
         val reading = AutofillSettings.service(target)
-        assertEquals(AutofillReading(supported = true, active = false, another = false), reading)
-        assertEquals(AutofillStep.ChooseService(another = false), autofillStatus(reading).step)
+        assertEquals(AutofillReading(supported = true, active = false, another = reading.another), reading)
+        assertEquals(AutofillStep.ChooseService(another = reading.another), autofillStatus(reading).step)
     }
 
     @Test
