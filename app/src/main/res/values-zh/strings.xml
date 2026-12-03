@@ -61,6 +61,12 @@
 
     <string name="autofill_entry">使用 pasejo 填充</string>
     <string name="autofill_setup">pasejo 可以在应用和浏览器中填充登录信息。在 Chrome 中，还需在 Chrome 设置中选择“使用其他服务自动填充”。</string>
+    <string name="this_phone_autofill">自动填充</string>
+    <string name="autofill_missing">pasejo 不是你的自动填充服务，因此无法在应用和浏览器中填充登录信息。</string>
+    <string name="autofill_another">另一个应用是你的自动填充服务，因此 pasejo 无法在应用和浏览器中填充登录信息。</string>
+    <string name="autofill_unsupported">这部手机不允许使用自动填充服务，例如你的组织关闭了自动填充。pasejo 无法在这里填充登录信息。</string>
+    <string name="chrome_forwards">Chrome 会把表单交给你的自动填充服务。</string>
+    <string name="chrome_unknown">Chrome 没有说明由哪个服务填充其表单。如果 Chrome 没有提供来自 pasejo 的登录信息，请在 Chrome 设置的“密码和自动填充 › 自动填充服务”中选择“使用其他服务自动填充”，然后重启 Chrome。</string>
     <string name="save_nothing">pasejo 无法保存此登录：表单没有密码，或者 pasejo 无法判断它属于哪个网站或应用。</string>
     <string name="save_title">保存登录</string>
     <string name="save_username">用户名</string>

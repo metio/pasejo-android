@@ -61,6 +61,12 @@
 
     <string name="autofill_entry">Compila con pasejo</string>
     <string name="autofill_setup">pasejo può compilare gli accessi in app e browser. In Chrome seleziona anche \"Compilazione automatica con un altro servizio\" nelle impostazioni di Chrome.</string>
+    <string name="this_phone_autofill">Compilazione automatica</string>
+    <string name="autofill_missing">pasejo non è il tuo servizio di compilazione automatica, quindi non può compilare gli accessi in app e browser.</string>
+    <string name="autofill_another">Un’altra app è il tuo servizio di compilazione automatica, quindi pasejo non può compilare gli accessi in app e browser.</string>
+    <string name="autofill_unsupported">Questo telefono non consente servizi di compilazione automatica, ad esempio perché la tua organizzazione l’ha disattivata. pasejo non può compilare accessi qui.</string>
+    <string name="chrome_forwards">Chrome passa i suoi moduli al tuo servizio di compilazione automatica.</string>
+    <string name="chrome_unknown">Chrome non indica quale servizio compila i suoi moduli. Se Chrome non offre accessi da pasejo, scegli \"Compilazione automatica con un altro servizio\" nelle impostazioni di Chrome, in Password e compilazione automatica › Servizi di compilazione automatica, poi riavvia Chrome.</string>
     <string name="save_nothing">pasejo non può salvare questo accesso: il modulo non ha una password, oppure pasejo non riesce a capire a quale sito o app appartiene.</string>
     <string name="save_title">Salva accesso</string>
     <string name="save_username">Nome utente</string>

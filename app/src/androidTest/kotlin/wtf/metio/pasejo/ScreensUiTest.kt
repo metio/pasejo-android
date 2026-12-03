@@ -152,7 +152,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(StoreRow("Personal", null, file = true)), offline = false, offerAutofill = false,
+                    listOf(StoreRow("Personal", null, file = true)), offline = false, autofill = null,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
                     canConnect = true,
@@ -195,7 +195,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    emptyList(), offline = false, offerAutofill = false,
+                    emptyList(), offline = false, autofill = null,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
                     canConnect = false,
@@ -234,7 +234,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(StoreRow("Personal", null, file = true, problem = "gone")), offline = false, offerAutofill = false,
+                    listOf(StoreRow("Personal", null, file = true, problem = "gone")), offline = false, autofill = null,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = { opened = true }, onAutofill = {}, onLock = {},
                 )
@@ -250,7 +250,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    List(12) { StoreRow("Store $it", null, file = true) }, offline = false, offerAutofill = true,
+                    List(12) { StoreRow("Store $it", null, file = true) }, offline = false, autofill = AutofillStep.ChooseService(another = false),
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
                 )
@@ -312,7 +312,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(StoreRow(store.label, store, file = false)), offline = false, offerAutofill = false,
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, autofill = null,
                     unlockChoices = ManagedConfig(maxUnlockSeconds = 600).unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = { chosen = it }, onOpen = {}, onAutofill = {}, onLock = {},
                 )
@@ -536,7 +536,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(row), offline = false, offerAutofill = false,
+                    listOf(row), offline = false, autofill = null,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
                     onRemove = { _, delete -> removed += delete },
@@ -720,7 +720,7 @@ class ScreensUiTest {
         compose.setContent {
             PasejoTheme {
                 StoresScreen(
-                    listOf(StoreRow(store.label, store, file = false)), offline = false, offerAutofill = false,
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, autofill = null,
                     unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
                     onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {}, onThisPhone = { opened++ },
                 )
@@ -728,6 +728,66 @@ class ScreensUiTest {
         }
         compose.onNodeWithContentDescription(text(R.string.this_phone_title)).performClick()
         assertEquals(1, opened)
+    }
+
+    @Test
+    fun theStoresScreenAsksForOneAutofillStepAtATime() {
+        var step: AutofillStep? by mutableStateOf(AutofillStep.ChooseService(another = true))
+        val taken = mutableListOf<AutofillStep>()
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, autofill = step,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = { taken += it }, onLock = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.autofill_another)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_autofill)).performScrollTo().performClick()
+        step = AutofillStep.ChromeSettings("com.chrome.beta")
+        compose.onNodeWithText(text(R.string.import_chrome_settings)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_chrome_settings)).performScrollTo().performClick()
+        assertEquals(listOf(AutofillStep.ChooseService(another = true), AutofillStep.ChromeSettings("com.chrome.beta")), taken)
+        step = null
+        compose.onNodeWithTag("autofill-step").assertDoesNotExist()
+    }
+
+    @Test
+    fun thisPhoneSaysWhetherPasejoFillsAndWhereToChangeIt() {
+        var status by mutableStateOf(AutofillStatus(ServiceStatus.Missing(another = false), ChromeStatus.Google("com.android.chrome")))
+        var chosen = 0
+        val chrome = mutableListOf<String>()
+        compose.setContent {
+            PasejoTheme {
+                ThisPhoneScreen(
+                    "age1phone", "Pixel 9a", null, onCopy = {}, onBack = {},
+                    autofill = status, onChooseService = { chosen++ }, onChromeSettings = { chrome += it },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.autofill_missing)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("choose-autofill").performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.import_chrome_settings)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("chrome-settings").performScrollTo().performClick()
+        assertEquals(1, chosen)
+        assertEquals(listOf("com.android.chrome"), chrome)
+
+        status = AutofillStatus(ServiceStatus.Active, ChromeStatus.Forwards)
+        compose.onNodeWithText(text(R.string.import_autofill_set)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.chrome_forwards)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("choose-autofill").assertDoesNotExist()
+        compose.onNodeWithTag("chrome-settings").assertDoesNotExist()
+
+        status = AutofillStatus(ServiceStatus.Active, ChromeStatus.Unknown("com.chrome.dev"))
+        compose.onNodeWithText(text(R.string.chrome_unknown)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("chrome-settings").performScrollTo().performClick()
+        assertEquals(listOf("com.android.chrome", "com.chrome.dev"), chrome)
+
+        status = AutofillStatus(ServiceStatus.Unsupported, ChromeStatus.Google("com.android.chrome"))
+        compose.onNodeWithText(text(R.string.autofill_unsupported)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("choose-autofill").assertDoesNotExist()
+        compose.onNodeWithTag("chrome-settings").assertDoesNotExist()
     }
 
     @Test

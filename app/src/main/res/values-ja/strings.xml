@@ -61,6 +61,12 @@
 
     <string name="autofill_entry">pasejo で入力</string>
     <string name="autofill_setup">pasejo はアプリやブラウザでログイン情報を入力できます。Chrome では、Chrome の設定で「別のサービスを使用して自動入力」も選択してください。</string>
+    <string name="this_phone_autofill">自動入力</string>
+    <string name="autofill_missing">pasejo は自動入力サービスに設定されていないため、アプリやブラウザでログイン情報を入力できません。</string>
+    <string name="autofill_another">別のアプリが自動入力サービスに設定されているため、pasejo はアプリやブラウザでログイン情報を入力できません。</string>
+    <string name="autofill_unsupported">このスマートフォンでは自動入力サービスが許可されていません（組織が自動入力をオフにしている場合など）。ここでは pasejo はログイン情報を入力できません。</string>
+    <string name="chrome_forwards">Chrome はフォームを自動入力サービスに渡しています。</string>
+    <string name="chrome_unknown">Chrome はどのサービスでフォームに入力するかを公開していません。Chrome に pasejo のログイン情報が表示されない場合は、Chrome の設定の「パスワードと自動入力 › 自動入力サービス」で「別のサービスを使用して自動入力」を選び、Chrome を再起動してください。</string>
     <string name="save_nothing">このログインは保存できません。フォームにパスワードがないか、どのサイトまたはアプリのものか pasejo が判断できません。</string>
     <string name="save_title">ログインを保存</string>
     <string name="save_username">ユーザー名</string>

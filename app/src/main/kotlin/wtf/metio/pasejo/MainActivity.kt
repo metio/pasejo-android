@@ -7,8 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.autofill.AutofillManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -35,6 +33,9 @@ class MainActivity : ComponentActivity() {
     private var ui by mutableStateOf(MainUi())
     private var confirmingReset by mutableStateOf(false)
     private lateinit var model: MainModel
+
+    /** What the Chrome channels answered when the app last came to the front; read on the main thread only. */
+    private var chrome: List<ChromeReading> = emptyList()
 
     // The picker grants access to the one document chosen; keeping it lets
     // the app read the document again at every unlock.
@@ -81,6 +82,24 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         app.onChange = model::render
         model.resume()
+        readChrome()
+    }
+
+    /**
+     * Asks the Chrome channels again, since the person may have changed
+     * the setting while the app was in the background, and draws the
+     * screen once they answered.
+     */
+    private fun readChrome() = AutofillSettings.readChrome(applicationContext) { readings ->
+        if (!isDestroyed && readings != chrome) {
+            chrome = readings
+            model.render()
+        }
+    }
+
+    private fun takeStep(step: AutofillStep) = when (step) {
+        is AutofillStep.ChooseService -> AutofillSettings.chooseService(this)
+        is AutofillStep.ChromeSettings -> AutofillSettings.openChrome(this, step.packageName)
     }
 
     override fun onPause() {
@@ -163,12 +182,12 @@ class MainActivity : ComponentActivity() {
             is Route.Stores -> StoresScreen(
                 current.stores,
                 current.offline,
-                current.offerAutofill,
+                current.autofill,
                 current.unlockChoices,
                 current.unlockSeconds,
                 onChooseUnlock = model::chooseUnlock,
                 onOpen = model::openStore,
-                onAutofill = ::offerAutofill,
+                onAutofill = ::takeStep,
                 onLock = model::lock,
                 deviceProblem = current.deviceProblem,
                 outdated = current.outdated,
@@ -197,6 +216,9 @@ class MainActivity : ComponentActivity() {
                 onBack = model::back,
                 repositories = current.repositories,
                 onRepository = model::openSync,
+                autofill = current.autofill,
+                onChooseService = { AutofillSettings.chooseService(this) },
+                onChromeSettings = { AutofillSettings.openChrome(this, it) },
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
@@ -305,10 +327,6 @@ class MainActivity : ComponentActivity() {
         model.finishSignIn(data.toString())
     }
 
-    private fun offerAutofill() = startActivity(
-        Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE).setData(Uri.parse("package:$packageName")),
-    )
-
     private inner class Environment : AppPlatform(this@MainActivity), MainEnvironment {
         private val preferences get() = getSharedPreferences("setup", MODE_PRIVATE)
 
@@ -352,10 +370,7 @@ class MainActivity : ComponentActivity() {
         override fun create(server: String): DeviceInterface = app.create(server)
         override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
 
-        override fun autofillMissing(): Boolean {
-            val autofill = getSystemService(AutofillManager::class.java)
-            return autofill != null && autofill.isAutofillSupported && !autofill.hasEnabledAutofillServices()
-        }
+        override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)
 
         // A Custom Tab, or the browser where none supports it; the server
         // redirects to REDIRECT, which the browser hands back to this activity.

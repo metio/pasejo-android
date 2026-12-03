@@ -31,7 +31,13 @@ class ThisPhoneTest {
         assertTrue(model.ui.route is Route.Busy)
         env.finishAll()
         assertEquals(
-            Route.ThisPhone("age1phone", "Pixel 9a", "pasejo recipient add --public-key age1phone --name 'Pixel 9a'"),
+            Route.ThisPhone(
+                "age1phone",
+                "Pixel 9a",
+                "pasejo recipient add --public-key age1phone --name 'Pixel 9a'",
+                emptyList(),
+                AutofillStatus(ServiceStatus.Active, ChromeStatus.Absent),
+            ),
             model.ui.route,
         )
         assertTrue(model.ui.navigable)
@@ -55,7 +61,7 @@ class ThisPhoneTest {
         val (model, env) = stores()
         env.keyTier = null
         model.openPhone()
-        assertEquals(Route.ThisPhone(null, "Pixel 9a", null), model.ui.route)
+        assertEquals(Route.ThisPhone(null, "Pixel 9a", null, emptyList(), AutofillStatus(ServiceStatus.Active, ChromeStatus.Absent)), model.ui.route)
         assertTrue(env.queue.isEmpty())
         assertEquals(0, env.keysEnsured)
     }

@@ -11,6 +11,12 @@
         <intent>
             <action android:name="android.intent.action.MAIN" />
         </intent>
+        <!-- Chrome's channels, whose autofill setting the app reads from
+             their AutofillThirdPartyModeContentProvider. -->
+        <package android:name="com.android.chrome" />
+        <package android:name="com.chrome.beta" />
+        <package android:name="com.chrome.dev" />
+        <package android:name="com.chrome.canary" />
     </queries>
 
     <application

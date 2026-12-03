@@ -952,7 +952,10 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         it.writable = createWritable
         device = it
     }
-    override fun autofillMissing() = false
+
+    /** What [autofill] reports; pasejo is the service and no Chrome is installed unless a test says otherwise. */
+    var autofillReading = AutofillReading(supported = true, active = true, another = false)
+    override fun autofill() = autofillReading
 
     /** How often the import and the export of Google's CSV were opened. */
     var importsStarted = 0
