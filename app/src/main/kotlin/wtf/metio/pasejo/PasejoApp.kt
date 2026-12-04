@@ -21,6 +21,7 @@ import javax.crypto.Cipher
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.verifyAppDomain
 import wtf.metio.pasejo.git.GitStores
@@ -163,16 +164,32 @@ class PasejoApp : Application() {
      * log. It runs while the core reports work left, after every restore
      * and unlock, since an approval or a session can arrive in between,
      * and saves the state the upgrade changed. A failure leaves the
-     * upgrade for the next try.
+     * upgrade for the next try, except in an organization that requires
+     * hybrid signatures already: the core refuses with a key error there
+     * and reports no work left, since the device can only enroll anew,
+     * and the screens then offer that through [reenrollRequired].
      */
     fun upgradeSigning() {
         val current = device ?: return
         background({
             if (current.signingUpgradePending()) {
-                persistingState { current.upgradeSigning() }
+                try {
+                    persistingState { current.upgradeSigning() }
+                } catch (error: MobileException.Key) {
+                    if (keys.hybridSigning && !current.signingUpgradePending()) keys.requireNewSigningKey()
+                    throw error
+                }
             }
         }) { result -> result.onFailure { Log.w(TAG, "the signing key could not be upgraded", it) } }
     }
+
+    /**
+     * Whether the server device has to be set up again: its organization
+     * requires hybrid signatures, which it was enrolled without. A new
+     * device, with a new signing key, replaces it; see [create].
+     */
+    val reenrollRequired: Boolean
+        get() = device != null && keys.newSigningKeyRequired
 
     private fun persistingState(work: () -> Unit) = try {
         work()
@@ -188,10 +205,21 @@ class PasejoApp : Application() {
      * Creates the keys and a device for `serverUrl`. The age identity needs
      * the screen lock or a biometric, so a phone without a secure lock
      * screen gets no keys at all; see [ensureKeys] for `authenticate`.
+     *
+     * Every device enrolls post-quantum: classic keys move to an X-Wing
+     * identity first, keeping the X25519 identity while store files are
+     * listed, since they stay encrypted to it. A signing key that an
+     * earlier device of these keys holds is replaced when the new device
+     * cannot take that device's place (see [DeviceKeys.signingReplacementDue]);
+     * the earlier device then stays in its organization until an admin
+     * removes it.
      */
     fun create(serverUrl: String, authenticate: (Cipher?) -> Cipher?): Device {
         ensureKeys(authenticate)
+        keys.moveToPostQuantum(keepPrevious = vault.files.listed().isNotEmpty(), authenticate)
+        if (keys.signingReplacementDue) keys.replaceSigningKey()
         val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.enrollmentIdentity(), TrustAnchors.system())
+        keys.enrolled()
         configure(created)
         device = created
         policy = created.policy()
@@ -302,8 +330,11 @@ class PasejoApp : Application() {
         states.delete()
     }
 
-    /** This phone's age recipient, which a store file must be encrypted to. */
-    fun ageRecipient(): String = keys.recipient()
+    /**
+     * This phone's age recipient, which a store file must be encrypted to:
+     * the classic one while store files still open with it.
+     */
+    fun ageRecipient(): String = keys.fileRecipient()
 
     /**
      * Forgets the server device, the store files, the repository set-up

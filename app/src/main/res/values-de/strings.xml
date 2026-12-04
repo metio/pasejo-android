@@ -42,6 +42,8 @@
     <string name="unlock_title">pasejo entsperren</string>
     <string name="unlock_subtitle">Die Speicher auf diesem Gerät öffnen</string>
     <string name="keys_create_subtitle">Schütze die neuen Schlüssel dieses Telefons mit deiner Displaysperre</string>
+    <string name="keys_move_description">Die Speicher öffnen und dieses Telefon einmalig auf Post-Quanten-Schlüssel umstellen</string>
+    <string name="keys_move_seal_description">Die neuen Post-Quanten-Schlüssel dieses Telefons mit deiner Displaysperre versiegeln</string>
     <string name="unlock_period">Entsperrt bleiben für</string>
     <string name="unlock_minutes">%1$d Min.</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -311,6 +313,8 @@
     <string name="action_open_existing">Vorhandene öffnen</string>
     <string name="action_new_file">Neu</string>
     <string name="action_forget_server">Server vergessen</string>
+    <string name="action_enroll_again">Neu einrichten</string>
+    <string name="reenroll_required">Diese Organisation verlangt Post-Quanten-Signaturen, und dieses Telefon wurde eingerichtet, bevor es sie hatte. Richte es neu ein: Eine Admin-Person bestätigt das neue Gerät und entfernt das alte.</string>
     <string name="forget_server_title">Diesen Server vergessen?</string>
     <string name="forget_server_explanation">Die App meldet sich vom Server ab und vergisst ihr Gerät dort. Die Schlüssel und die Speicherdateien bleiben, und über „Speicher hinzufügen“ kannst du erneut einen Server einrichten.</string>
     <string name="invalid_store_epoch_keys">Diesem Telefon fehlen die Schlüssel für einen Teil dieses Speichers. Bitte eine Administratorin oder einen Administrator, den Speicher erneut mit diesem Gerät zu teilen.</string>

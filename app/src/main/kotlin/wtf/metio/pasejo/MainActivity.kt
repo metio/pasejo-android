@@ -177,7 +177,14 @@ class MainActivity : ComponentActivity() {
                 onContinue = model::create,
             )
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
-            is Route.Locked -> LockedScreen(current.fingerprint, current.command, current.tier, ui.lockStatus, model::unlock) {
+            is Route.Locked -> LockedScreen(
+                current.fingerprint,
+                current.command,
+                current.tier,
+                ui.lockStatus,
+                model::unlock,
+                onEnrollAgain = if (current.reenroll) model::enrollAgain else null,
+            ) {
                 confirmingReset = true
             }
             is Route.Stores -> StoresScreen(
@@ -195,7 +202,11 @@ class MainActivity : ComponentActivity() {
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
-                onForgetServer = if (current.join || current.restoreFailed) model::forgetServer else null,
+                onForgetServer = when {
+                    current.reenroll -> model::enrollAgain
+                    current.join || current.restoreFailed -> model::forgetServer
+                    else -> null
+                },
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -328,7 +339,7 @@ class MainActivity : ComponentActivity() {
         model.finishSignIn(data.toString())
     }
 
-    private inner class Environment : AppPlatform(this@MainActivity), MainEnvironment {
+    private inner class Environment : AppPlatform(this@MainActivity, moveKeys = true), MainEnvironment {
         private val preferences get() = getSharedPreferences("setup", MODE_PRIVATE)
 
         /** Key creation's one prompt, shown over this activity while the request waits for it. */
@@ -344,6 +355,7 @@ class MainActivity : ComponentActivity() {
         override val managed: ManagedConfig get() = app.managed
         override val policy: PolicyView? get() = app.policy
         override val keyTier: Tier? get() = app.keys.tier
+        override val reenrollRequired: Boolean get() = app.reenrollRequired
         override val supportedTier: Tier get() = app.supportedTier()
         override var chosenUnlockSeconds: Int
             get() = app.chosenUnlockSeconds

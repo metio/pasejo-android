@@ -34,7 +34,7 @@ class StoresTest {
         list.add(personal)
         documents[personal.uri] = "mail=from-file;@mail=JBSWY3DP"
         val vault = vault(FakeDevice())
-        vault.open(unusedIdentity)
+        vault.open(Identities(unusedIdentity))
         assertEquals("from-file", vault.reveal("file-1", "mail"))
         assertEquals("hunter2\nuser: me", vault.reveal("s1", "mail"))
         assertEquals("654321", vault.totp("file-1", "mail").code)
@@ -83,7 +83,7 @@ class StoresTest {
     fun whenNothingOpensTheFirstFailureIsTheUnlocksError() {
         list.add(personal)
         list.add(work)
-        assertThrows(FileNotFoundException::class.java) { vault().open(unusedIdentity) }
+        assertThrows(FileNotFoundException::class.java) { vault().open(Identities(unusedIdentity)) }
     }
 
     @Test
@@ -92,7 +92,7 @@ class StoresTest {
             unlocked = false
             unlockError = MobileException.Network("unreachable")
         }
-        assertThrows(MobileException.Network::class.java) { vault(device).open(unusedIdentity) }
+        assertThrows(MobileException.Network::class.java) { vault(device).open(Identities(unusedIdentity)) }
     }
 
     @Test
@@ -105,7 +105,7 @@ class StoresTest {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
         val vault = vault(device)
-        vault.open(unusedIdentity)
+        vault.open(Identities(unusedIdentity))
         assertEquals(null, vault.deviceError)
     }
 
@@ -115,7 +115,7 @@ class StoresTest {
         list.add(work)
         documents[work.uri] = "vpn=pw"
         val vault = vault()
-        vault.open(unusedIdentity)
+        vault.open(Identities(unusedIdentity))
         assertEquals(1, files.failed().size)
         vault.lock()
         assertFalse(core.unlocked())
@@ -128,7 +128,7 @@ class StoresTest {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
         val vault = vault()
-        vault.open(unusedIdentity)
+        vault.open(Identities(unusedIdentity))
         assertTrue(core.unlocked())
         vault.forget()
         assertFalse(core.unlocked())
@@ -149,7 +149,7 @@ class StoresTest {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
         val vault = vault(FakeDevice())
-        vault.open(unusedIdentity)
+        vault.open(Identities(unusedIdentity))
         assertEquals(files, vault.editor("file-1"))
         assertEquals(null, vault.editor("s1"))
         assertEquals(null, vault.editor("unknown"))
@@ -201,9 +201,9 @@ class StoresTest {
 
     @Test
     fun anUnlockWithNothingToOpenFails() {
-        assertThrows(NothingOpenedException::class.java) { vault().open(unusedIdentity) }
-        assertThrows(NothingOpenedException::class.java) { vault(FakeDevice().apply { organization = null; unlocked = false }).open(unusedIdentity) }
-        assertThrows(MobileException.NotSignedIn::class.java) { vault(FakeDevice().apply { signedIn = false; unlocked = false }).open(unusedIdentity) }
+        assertThrows(NothingOpenedException::class.java) { vault().open(Identities(unusedIdentity)) }
+        assertThrows(NothingOpenedException::class.java) { vault(FakeDevice().apply { organization = null; unlocked = false }).open(Identities(unusedIdentity)) }
+        assertThrows(MobileException.NotSignedIn::class.java) { vault(FakeDevice().apply { signedIn = false; unlocked = false }).open(Identities(unusedIdentity)) }
     }
 
     @Test

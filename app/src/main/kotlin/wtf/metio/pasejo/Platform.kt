@@ -30,8 +30,8 @@ interface Platform {
     fun text(id: Int, vararg args: Any): String
     fun describe(error: Throwable): String
 
-    /** Asks the person to authenticate and hands back the age identity, to be opened off the main thread. */
-    fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit)
+    /** Asks the person to authenticate and hands back the age identities, to be opened off the main thread. */
+    fun authenticate(done: (Result<() -> Identities>) -> Unit)
 
     /** Starts the unlock period after the stores opened. */
     fun opened()
@@ -45,7 +45,7 @@ interface Platform {
  * period. A lock while the request ran, such as the screen turning off,
  * wins: the stores close again and the unlock fails.
  */
-fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identity, fetched -> vault.open(identity, fetched) }
+fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identities, fetched -> vault.open(identities, fetched) }
 
 /**
  * Authenticates and opens the server device's stores again, keeping the
@@ -53,9 +53,9 @@ fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch
  * rotated since the unlock takes writes only under its new keys, which
  * only a new unlock opens.
  */
-fun Platform.reopenDevice(done: (Result<Unit>) -> Unit) = withIdentity({ identity ->
+fun Platform.reopenDevice(done: (Result<Unit>) -> Unit) = withIdentities({ identities ->
     val device = device ?: throw MobileException.NotSignedIn()
-    persisting { device.unlock(identity) }
+    persisting { identities.unlock(device) }
     Unit
 }, done)
 
@@ -102,18 +102,18 @@ fun Platform.trustHostKey(store: String, shown: String, done: (Result<Unit>) -> 
  * unlock period.
  */
 private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (DecryptionIdentity, Fetched) -> Unit) =
-    prepared({ closedStores(except) + fetch() }, done) { identity, fetched ->
+    prepared({ closedStores(except) + fetch() }, done) { identities, fetched ->
         val open = unlocked()
-        work(identity, fetched)
-        if (!open) vault.open(identity, fetched)
+        work(identities.files, fetched)
+        if (!open) vault.open(identities, fetched)
     }
 
 /**
  * Reads what opening needs through [withIdentityAfter], then runs `open`
  * with the identity and starts the unlock period.
  */
-private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (DecryptionIdentity, F) -> Unit) =
-    withIdentityAfter(fetch, { identity, read -> persisting { open(identity, read) } }) { result ->
+private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (Identities, F) -> Unit) =
+    withIdentitiesAfter(fetch, { identities, read -> persisting { open(identities, read) } }) { result ->
         result.onSuccess { opened() }
         done(result)
     }
@@ -157,14 +157,18 @@ fun Platform.deviceProblem(): String? {
  * A lock while either ran wins, since a lock closes the fetched
  * repositories and the stores.
  */
-fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (DecryptionIdentity, F) -> T, done: (Result<T>) -> Unit) {
+fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (DecryptionIdentity, F) -> T, done: (Result<T>) -> Unit) =
+    withIdentitiesAfter(fetch, { identities, read -> work(identities.files, read) }, done)
+
+/** [withIdentityAfter] with every identity the authentication opened. */
+fun <F, T> Platform.withIdentitiesAfter(fetch: () -> F, work: (Identities, F) -> T, done: (Result<T>) -> Unit) {
     val before = locks
     background(fetch) { fetched ->
         fetched.fold(
             { read ->
-                withIdentity({ identity ->
+                withIdentities({ identities ->
                     if (locks != before) throw MobileException.Locked()
-                    work(identity, read)
+                    work(identities, read)
                 }, done)
             },
             { error -> done(Result.failure(error)) },
@@ -177,15 +181,21 @@ private fun Platform.closedStores(except: String? = null): Fetched =
     if (unlocked()) Fetched.NOTHING else vault.files.fetch(vault.files.listed().filter { it.id != except })
 
 /**
- * Authenticates and runs `work` with the age identity as one request. A
+ * Authenticates and runs `work` with the identity store files open with
+ * as one request; see [withIdentities].
+ */
+fun <T> Platform.withIdentity(work: (DecryptionIdentity) -> T, done: (Result<T>) -> Unit) = withIdentities({ work(it.files) }, done)
+
+/**
+ * Authenticates and runs `work` with the age identities as one request. A
  * lock while the request ran wins: the stores close again, since `work`
  * may have opened one, and the result is `Locked`.
  */
-fun <T> Platform.withIdentity(work: (DecryptionIdentity) -> T, done: (Result<T>) -> Unit) = authenticate { authenticated ->
+fun <T> Platform.withIdentities(work: (Identities) -> T, done: (Result<T>) -> Unit) = authenticate { authenticated ->
     authenticated.fold(
-        { identity ->
+        { identities ->
             val before = locks
-            background({ work(identity()) }) { result ->
+            background({ work(identities()) }) { result ->
                 if (result.isSuccess && locks != before) {
                     lock()
                     return@background done(Result.failure(MobileException.Locked()))

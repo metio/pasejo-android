@@ -42,6 +42,8 @@
     <string name="unlock_title">解锁 pasejo</string>
     <string name="unlock_subtitle">在此设备上打开存储库</string>
     <string name="keys_create_subtitle">用屏幕锁保护此手机的新密钥</string>
+    <string name="keys_move_description">打开存储库，并一次性将此手机迁移到后量子密钥</string>
+    <string name="keys_move_seal_description">用屏幕锁密封此手机的新后量子密钥</string>
     <string name="unlock_period">保持解锁时长</string>
     <string name="unlock_minutes">%1$d 分钟</string>
     <string name="unlock_seconds">%1$d 秒</string>
@@ -311,6 +313,8 @@
     <string name="action_open_existing">打开现有文件</string>
     <string name="action_new_file">新建</string>
     <string name="action_forget_server">忘记服务器</string>
+    <string name="action_enroll_again">重新设置</string>
+    <string name="reenroll_required">此组织要求后量子签名，而此手机是在支持之前设置的。请重新设置：管理员会批准新设备并移除旧设备。</string>
     <string name="forget_server_title">忘记此服务器？</string>
     <string name="forget_server_explanation">应用会从服务器注销并忘记其设备。密钥和存储文件会保留，你可以通过“添加存储库”重新设置服务器。</string>
     <string name="invalid_store_epoch_keys">此手机缺少此存储库部分内容的密钥。请让管理员再次与此设备共享该存储库。</string>

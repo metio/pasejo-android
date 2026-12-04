@@ -65,9 +65,12 @@ class NoScreenLockException : GeneralSecurityException("the phone has no secure 
  * The device's signing key and age identity in Android's key store. The
  * signing key is hybrid, Ed25519 plus ML-DSA-65, and the age identity is
  * post-quantum, an X-Wing key (ML-KEM-768 plus X25519). Keys created before
- * the post-quantum halves existed stay as they are: their signing key gains
- * its ML-DSA half through [ensureHybridSigning], and their X25519 identity
- * stays classic, since store keys and files are encrypted to its recipient.
+ * the post-quantum halves existed move in place: their signing key gains its
+ * ML-DSA half through [ensureHybridSigning], and their classic X25519
+ * identity gains an X-Wing identity at the next unlock that allows it (see
+ * [identities]) or at a new set-up (see [moveToPostQuantum]). The X25519
+ * identity stays as the previous one while store keys or files are still
+ * encrypted to its recipient.
  * Every key must report a trusted execution environment or StrongBox; keys
  * are excluded from backup, so a new phone is a new device.
  */
@@ -93,9 +96,22 @@ class DeviceKeys(
     private val sealedMlDsaFile = File(dir, "mldsa.sealed")
     private val xwingPublicFile = File(dir, "xwing.pub")
     private val sealedIdentityFile = File(dir, "identity.sealed")
+
+    /** The raw X25519 public key of the previous, classic identity, while it is kept. */
+    private val previousPublicFile = File(dir, "previous.pub")
+
+    /**
+     * The age recipient of the last device created with the signing key, or
+     * the recipient at the time a new signing key was made.
+     */
+    private val enrolledFile = File(dir, "enrolled")
+
+    /** Present while the signing key has to be replaced before the next device is created. */
+    private val replaceSigningFile = File(dir, "signing.replace")
     private val allFiles = listOf(
         tierFile, agreementPublicFile, sealedSigningFile, sealedAgreementFile,
-        sealedMlDsaFile, xwingPublicFile, sealedIdentityFile,
+        sealedMlDsaFile, xwingPublicFile, sealedIdentityFile, previousPublicFile,
+        enrolledFile, replaceSigningFile,
     )
 
     val tier: Tier?
@@ -104,6 +120,80 @@ class DeviceKeys(
     /** Whether the age identity is post-quantum; keys created before it are classic X25519. */
     val postQuantum: Boolean
         get() = xwingPublicFile.exists()
+
+    /** Whether the keys exist and their age identity is still classic X25519 alone. */
+    val classic: Boolean
+        get() = tier != null && !postQuantum
+
+    /**
+     * The recipient of the previous, classic identity, which the X-Wing
+     * identity replaced and which stays while store keys or files are
+     * still encrypted to it; `null` when there is none.
+     */
+    fun previousRecipient(): String? = previousPublicFile.takeIf(File::exists)?.let { recipient(it.readBytes()) }
+
+    /** The recipient store files are encrypted to: the previous one while it is kept. */
+    fun fileRecipient(): String = previousRecipient() ?: recipient()
+
+    /**
+     * Whether the signing key must be replaced before the next device is
+     * created: the organization requires hybrid signatures from a device
+     * enrolled without them, or the age recipient changed since the last
+     * device was created. The server refuses to enroll a signing key that
+     * an active device holds, and that device would keep its old
+     * recipient.
+     */
+    val signingReplacementDue: Boolean
+        get() {
+            if (replaceSigningFile.exists()) return true
+            val enrolled = enrolledFile.takeIf(File::exists)?.readText() ?: previousRecipient()
+            return enrolled != null && enrolled != recipient()
+        }
+
+    /** Marks the signing key for replacement before the next device; see [signingReplacementDue]. */
+    fun requireNewSigningKey() {
+        replaceSigningFile.writeText("")
+    }
+
+    /** Whether the signing key is marked for replacement by [requireNewSigningKey]. */
+    val newSigningKeyRequired: Boolean
+        get() = replaceSigningFile.exists()
+
+    /** Records the recipient of the device just created with these keys. */
+    fun enrolled() {
+        enrolledFile.writeText(recipient())
+    }
+
+    /**
+     * Replaces the signing key, both halves, with new ones; the age identity
+     * stays. A device created afterwards is a new device to the server. The
+     * mark of [requireNewSigningKey] is removed only once the new key
+     * exists, so a failure here is retried before the next device.
+     */
+    fun replaceSigningKey() {
+        replaceSigningFile.writeText("")
+        when (requireNotNull(tier) { "no device keys" }) {
+            Tier.HARDWARE -> {
+                store.deleteEntry(signingAlias)
+                generateSigningKey()
+            }
+            Tier.SEALED -> {
+                val seed = generateSecret()
+                try {
+                    sealedSigningFile.writeBytes(sealGcm(secretKey(sealSigningAlias), seed))
+                } finally {
+                    seed.fill(0)
+                }
+            }
+        }
+        if (store.containsAlias(sealMlDsaAlias)) store.deleteEntry(sealMlDsaAlias)
+        sealedMlDsaFile.delete()
+        createMlDsa()
+        if (requireHardware) requireSecureHardware(listOfNotNull(signingAlias.takeIf { tier == Tier.HARDWARE }, sealMlDsaAlias))
+        // No device holds the new key yet, so the next one needs no replacement.
+        enrolled()
+        replaceSigningFile.delete()
+    }
 
     /** Whether the signing key has its ML-DSA-65 half. */
     val hybridSigning: Boolean
@@ -226,40 +316,170 @@ class DeviceKeys(
         else -> null
     }
 
+    /** The current age identity after the person authenticated; see [identities]. */
+    fun identity(cipher: Cipher?): DecryptionIdentity = identities(cipher).current
+
     /**
-     * The age identity, after the person authenticated (with `cipher` in
+     * The age identities, after the person authenticated (with `cipher` in
      * the sealed tier). The hardware tier's ML-KEM seed opens only within
      * the authentication window, so this runs right after the prompt.
+     *
+     * Classic keys move to an X-Wing identity here when `move` is given,
+     * keeping the X25519 identity as the previous one. The hardware tier
+     * needs no further authentication, since the window is open; the
+     * sealed tier asks once more through `move`, as key creation does,
+     * since its new key needs an authentication to seal, and drops the
+     * RSA key the X25519 secret was sealed under. A move that fails, as
+     * when the person cancels, leaves the keys classic for the next try
+     * and the unlock goes on with the classic identity.
      */
-    fun identity(cipher: Cipher?): DecryptionIdentity = when (tier) {
+    fun identities(cipher: Cipher?, move: ((Cipher?) -> Cipher?)? = null): Identities = when (tier) {
         Tier.HARDWARE -> {
-            val agreement = KeyStoreAgreement(privateKey(agreementAlias), agreementPublicKey())
+            val agreement = KeyStoreAgreement(privateKey(agreementAlias), keyStorePublicKey(agreementAlias))
+            if (!postQuantum && move != null) moving { addMlkemSeed(keepPrevious = true) }
             if (postQuantum) {
                 val seed = authenticated { unsealGcm(secretKey(sealIdentityAlias), sealedIdentityFile.readBytes()) }
                 try {
-                    DecryptionIdentity.postQuantum(splitXwing(agreement, seed))
+                    Identities(
+                        DecryptionIdentity.postQuantum(splitXwing(agreement, seed)),
+                        DecryptionIdentity.classic(agreement).takeIf { previousPublicFile.exists() },
+                    )
                 } finally {
                     seed.fill(0)
                 }
             } else {
-                DecryptionIdentity.classic(agreement)
+                Identities(DecryptionIdentity.classic(agreement))
             }
         }
         Tier.SEALED -> {
             val unsealer = requireNotNull(cipher) { "the sealed tier needs the authenticated cipher" }
-            val secret = if (postQuantum) {
+            if (postQuantum) {
                 val sealed = sealedIdentityFile.readBytes()
-                unsealer.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+                val plain = unsealer.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+                try {
+                    Identities(
+                        DecryptionIdentity.postQuantum(wiping(plain.copyOfRange(0, SEED_BYTES), ::softwareXwing)),
+                        if (plain.size > SEED_BYTES) DecryptionIdentity.classic(wiping(plain.copyOfRange(SEED_BYTES, plain.size), ::softwareAgreement)) else null,
+                    )
+                } finally {
+                    plain.fill(0)
+                }
             } else {
-                unsealer.doFinal(sealedAgreementFile.readBytes())
-            }
-            try {
-                if (postQuantum) DecryptionIdentity.postQuantum(softwareXwing(secret)) else DecryptionIdentity.classic(softwareAgreement(secret))
-            } finally {
-                secret.fill(0)
+                val secret = unsealer.doFinal(sealedAgreementFile.readBytes())
+                try {
+                    move?.let { authenticate -> moving { moveSealed(secret, authenticate) } }
+                        ?: Identities(DecryptionIdentity.classic(wiping(secret.copyOf(), ::softwareAgreement)))
+                } finally {
+                    secret.fill(0)
+                }
             }
         }
         null -> throw IllegalStateException("no device keys")
+    }
+
+    /**
+     * Moves classic keys to an X-Wing identity outside an unlock, as before a
+     * new device is created, asking the person through `authenticate`: once
+     * in the hardware tier, and in the sealed tier once for the new key and,
+     * when `keepPrevious`, once before it for the X25519 secret, which then
+     * stays as the previous identity. Without `keepPrevious` the X25519
+     * identity is dropped in the sealed tier; the hardware tier keeps its
+     * X25519 key either way, as the X-Wing identity's classic half.
+     */
+    fun moveToPostQuantum(keepPrevious: Boolean, authenticate: (Cipher?) -> Cipher?) {
+        if (!classic) return
+        when (tier) {
+            Tier.HARDWARE -> {
+                if (requireAuthentication) authenticate(null)
+                undoingMove { addMlkemSeed(keepPrevious) }
+            }
+            Tier.SEALED -> {
+                val previous = if (keepPrevious) {
+                    val cipher = requireNotNull(unsealCipher())
+                    val unlocked = if (requireAuthentication) requireNotNull(authenticate(cipher)) { "no authenticated cipher" } else cipher
+                    unlocked.doFinal(sealedAgreementFile.readBytes())
+                } else {
+                    null
+                }
+                try {
+                    undoingMove {
+                        sealXwing(previous, authenticate)
+                        dropRsaSealing()
+                    }
+                } finally {
+                    previous?.fill(0)
+                }
+            }
+            null -> Unit
+        }
+    }
+
+    /** Moves the sealed tier's classic keys during an unlock; see [identities]. */
+    private fun moveSealed(secret: ByteArray, authenticate: (Cipher?) -> Cipher?): Identities = undoingMove {
+        sealXwing(secret, authenticate).also { dropRsaSealing() }
+    }
+
+    /**
+     * Creates the sealed tier's X-Wing identity: a new seed, sealed together
+     * with the `previous` X25519 secret when there is one, under an AES key
+     * that needs an authentication bound to each use, sealing included. The
+     * X-Wing public key is written last, since its presence is what makes
+     * the keys post-quantum.
+     */
+    private fun sealXwing(previous: ByteArray?, authenticate: (Cipher?) -> Cipher?): Identities {
+        val sealing = generateIdentitySealingKey(0)
+        val seed = generateSecret()
+        val plain = if (previous == null) seed.copyOf() else seed + previous
+        try {
+            val xwing = softwareXwing(seed.copyOf())
+            val sealer = Cipher.getInstance(GCM).apply { init(Cipher.ENCRYPT_MODE, sealing) }
+            val unlocked = if (requireAuthentication) requireNotNull(authenticate(sealer)) { "no authenticated cipher" } else sealer
+            sealedIdentityFile.writeBytes(unlocked.iv + unlocked.doFinal(plain))
+            if (previous != null) previousPublicFile.writeBytes(agreementPublicFile.readBytes())
+            if (requireHardware) requireSecureHardware(listOf(sealIdentityAlias))
+            xwingPublicFile.writeBytes(xwing.publicKey())
+            return Identities(
+                DecryptionIdentity.postQuantum(xwing),
+                previous?.let { DecryptionIdentity.classic(wiping(it.copyOf(), ::softwareAgreement)) },
+            )
+        } finally {
+            seed.fill(0)
+            plain.fill(0)
+        }
+    }
+
+    /**
+     * Deletes the RSA key the sealed tier's X25519 secret was sealed under,
+     * and the secret sealed under it, once the secret is sealed with the
+     * X-Wing seed or no longer needed.
+     */
+    private fun dropRsaSealing() {
+        if (store.containsAlias(sealAgreementAlias)) store.deleteEntry(sealAgreementAlias)
+        sealedAgreementFile.delete()
+        agreementPublicFile.delete()
+    }
+
+    /**
+     * Runs a move of classic keys and, when it fails, removes what it left,
+     * so the keys stay classic and the move can run again.
+     */
+    private fun <T> undoingMove(work: () -> T): T = try {
+        work()
+    } catch (error: Exception) {
+        if (!postQuantum) {
+            if (store.containsAlias(sealIdentityAlias)) store.deleteEntry(sealIdentityAlias)
+            sealedIdentityFile.delete()
+            previousPublicFile.delete()
+        }
+        throw error
+    }
+
+    /** Runs a move during an unlock, where a failure leaves the keys classic and the unlock goes on. */
+    private fun <T : Any> moving(work: () -> T): T? = try {
+        undoingMove(work)
+    } catch (error: Exception) {
+        android.util.Log.w("pasejo", "the keys could not move to post-quantum", error)
+        null
     }
 
     /** The security level of every key, for display and for tests. */
@@ -274,28 +494,39 @@ class DeviceKeys(
         Tier.SEALED -> listOf(sealSigningAlias, sealAgreementAlias, sealIdentityAlias, sealMlDsaAlias)
     }.filter(store::containsAlias)
 
+    private fun generateSigningKey() = generateAttested(
+        "EC",
+        KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
+            .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
+            .setDigests(KeyProperties.DIGEST_NONE)
+            .unlockedDeviceRequired(),
+    )
+
     private fun createHardware(authenticate: (Cipher?) -> Cipher?) {
-        generateAttested(
-            "EC",
-            KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
-                .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
-                .setDigests(KeyProperties.DIGEST_NONE)
-                .unlockedDeviceRequired(),
-        )
-        generateAttested(
-            "XDH",
-            KeyGenParameterSpec.Builder(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
-                .setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
-                .authenticated(AUTHENTICATION_WINDOW_SECONDS),
-        )
-        // The ML-KEM seed is sealed under an AES key that opens for the
-        // same window as the X25519 key.
+        generateSigningKey()
+        generateAgreementKey()
+        if (requireAuthentication) authenticate(null)
+        addMlkemSeed(keepPrevious = false)
+    }
+
+    /**
+     * Gives the hardware tier's X25519 key in KeyMint its ML-KEM half, which
+     * makes the two an X-Wing identity, within the authentication window.
+     * The ML-KEM seed is sealed under an AES key that opens for the same
+     * window as the X25519 key. The X25519 key alone stays usable as the
+     * previous identity when `keepPrevious`. The X-Wing public key is
+     * written last, since its presence is what makes the keys post-quantum.
+     */
+    private fun addMlkemSeed(keepPrevious: Boolean) {
         val sealing = generateIdentitySealingKey(AUTHENTICATION_WINDOW_SECONDS)
         val seed = generateMlkemSeed()
         try {
-            xwingPublicFile.writeBytes(splitXwing(KeyStoreAgreement(privateKey(agreementAlias), keyStorePublicKey(agreementAlias)), seed.copyOf()).publicKey())
-            if (requireAuthentication) authenticate(null)
+            val public = keyStorePublicKey(agreementAlias)
+            val xwing = splitXwing(KeyStoreAgreement(privateKey(agreementAlias), public), seed.copyOf()).publicKey()
             sealedIdentityFile.writeBytes(authenticated { sealGcm(sealing, seed) })
+            if (keepPrevious) previousPublicFile.writeBytes(public)
+            if (requireHardware) requireSecureHardware(listOf(sealIdentityAlias))
+            xwingPublicFile.writeBytes(xwing)
         } finally {
             seed.fill(0)
         }
@@ -329,6 +560,11 @@ class DeviceKeys(
     }
 
     private fun createSealed(authenticate: (Cipher?) -> Cipher?) {
+        createSealedSigning()
+        sealXwing(null, authenticate)
+    }
+
+    private fun createSealedSigning() {
         val sealing = generateSecretKey(
             KeyGenParameterSpec.Builder(sealSigningAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
@@ -342,18 +578,56 @@ class DeviceKeys(
         } finally {
             seed.fill(0)
         }
-        // The age identity's X-Wing seed is sealed under an AES key that
-        // needs an authentication bound to each use.
-        val identitySealing = generateIdentitySealingKey(0)
-        val xwingSeed = generateSecret()
-        try {
-            xwingPublicFile.writeBytes(softwareXwing(xwingSeed.copyOf()).publicKey())
-            val sealer = Cipher.getInstance(GCM).apply { init(Cipher.ENCRYPT_MODE, identitySealing) }
-            val unlocked = if (requireAuthentication) requireNotNull(authenticate(sealer)) { "no authenticated cipher" } else sealer
-            sealedIdentityFile.writeBytes(unlocked.iv + unlocked.doFinal(xwingSeed))
-        } finally {
-            xwingSeed.fill(0)
+    }
+
+    private fun generateAgreementKey() = generateAttested(
+        "XDH",
+        KeyGenParameterSpec.Builder(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
+            .setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
+            .authenticated(AUTHENTICATION_WINDOW_SECONDS),
+    )
+
+    /**
+     * Creates keys as releases before the X-Wing identity did: an Ed25519
+     * signing key without its ML-DSA half and a classic X25519 identity,
+     * whose secret the sealed tier seals under an RSA-3072 key that needs an
+     * authentication per use. Only tests create such keys, to exercise the
+     * move.
+     */
+    fun createClassic(tier: Tier) {
+        destroy()
+        dir.mkdirs()
+        when (tier) {
+            Tier.HARDWARE -> {
+                generateSigningKey()
+                generateAgreementKey()
+            }
+            Tier.SEALED -> {
+                createSealedSigning()
+                preferStrongBox { inStrongBox ->
+                    generatePair(
+                        "RSA",
+                        KeyGenParameterSpec.Builder(sealAgreementAlias, KeyProperties.PURPOSE_DECRYPT)
+                            .setKeySize(3072)
+                            .setDigests(KeyProperties.DIGEST_SHA256)
+                            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
+                            .authenticated(0)
+                            .setIsStrongBoxBacked(inStrongBox),
+                    )
+                }
+                val secret = generateSecret()
+                try {
+                    agreementPublicFile.writeBytes(softwareAgreement(secret.copyOf()).publicKey())
+                    val public = KeyFactory.getInstance("RSA")
+                        .generatePublic(X509EncodedKeySpec(store.getCertificate(sealAgreementAlias).publicKey.encoded))
+                    val sealer = Cipher.getInstance(RSA_OAEP).apply { init(Cipher.ENCRYPT_MODE, public, OAEP) }
+                    sealedAgreementFile.writeBytes(sealer.doFinal(secret))
+                } finally {
+                    secret.fill(0)
+                }
+            }
         }
+        tierFile.writeText(tier.name)
     }
 
     /**
@@ -463,6 +737,16 @@ class DeviceKeys(
         private val OAEP = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
         private const val GCM = "AES/GCM/NoPadding"
         private const val IV_BYTES = 12
+
+        /** The length of the sealed tier's X-Wing seed and of an X25519 secret. */
+        private const val SEED_BYTES = 32
+
+        /** Hands `secret` to `use`, which copies it, and wipes it afterwards. */
+        private fun <T> wiping(secret: ByteArray, use: (ByteArray) -> T): T = try {
+            use(secret)
+        } finally {
+            secret.fill(0)
+        }
 
         /** The tier this phone supports: Curve25519 in KeyMint needs KeyMint 2. */
         fun supportedTier(hasHardwareKeystore200: Boolean): Tier =

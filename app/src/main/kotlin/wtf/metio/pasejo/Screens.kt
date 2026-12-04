@@ -557,6 +557,7 @@ fun LockedScreen(
     tier: Tier?,
     status: LockStatus?,
     onUnlock: () -> Unit,
+    onEnrollAgain: (() -> Unit)? = null,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title))
@@ -589,6 +590,11 @@ fun LockedScreen(
     ) {
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
+    }
+    if (onEnrollAgain != null) {
+        OutlinedButton(onClick = onEnrollAgain, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.action_enroll_again))
+        }
     }
     ResetButton(onReset)
 }

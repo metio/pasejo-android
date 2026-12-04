@@ -42,6 +42,8 @@
     <string name="unlock_title">Sblocca pasejo</string>
     <string name="unlock_subtitle">Apri gli archivi su questo dispositivo</string>
     <string name="keys_create_subtitle">Proteggi le nuove chiavi di questo telefono con il blocco schermo</string>
+    <string name="keys_move_description">Apri gli archivi e passa questo telefono a chiavi post-quantistiche, una volta sola</string>
+    <string name="keys_move_seal_description">Sigilla le nuove chiavi post-quantistiche di questo telefono con il blocco schermo</string>
     <string name="unlock_period">Resta sbloccato per</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -311,6 +313,8 @@
     <string name="action_open_existing">Apri esistente</string>
     <string name="action_new_file">Nuovo</string>
     <string name="action_forget_server">Dimentica server</string>
+    <string name="action_enroll_again">Configura di nuovo</string>
+    <string name="reenroll_required">Questa organizzazione richiede firme post-quantistiche e questo telefono è stato configurato prima di averle. Configuralo di nuovo: un amministratore approva il nuovo dispositivo e rimuove quello vecchio.</string>
     <string name="forget_server_title">Dimenticare questo server?</string>
     <string name="forget_server_explanation">L’app esce dal server e dimentica il suo dispositivo. Le chiavi e i file degli archivi restano, e puoi configurare di nuovo un server con «Aggiungi archivio».</string>
     <string name="invalid_store_epoch_keys">A questo telefono mancano le chiavi di una parte di questo archivio. Chiedi a un amministratore di condividere di nuovo l’archivio con questo dispositivo.</string>
