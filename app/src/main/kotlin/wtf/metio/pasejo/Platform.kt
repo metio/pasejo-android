@@ -3,8 +3,8 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 
 /** What every screen needs from the app and the platform to read the stores. */
@@ -31,7 +31,7 @@ interface Platform {
     fun describe(error: Throwable): String
 
     /** Asks the person to authenticate and hands back the age identity, to be opened off the main thread. */
-    fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit)
+    fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit)
 
     /** Starts the unlock period after the stores opened. */
     fun opened()
@@ -101,7 +101,7 @@ fun Platform.trustHostKey(store: String, shown: String, done: (Result<Unit>) -> 
  * itself, so a store added or trusted now never stands alone in an
  * unlock period.
  */
-private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (KeyAgreement, Fetched) -> Unit) =
+private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (DecryptionIdentity, Fetched) -> Unit) =
     prepared({ closedStores(except) + fetch() }, done) { identity, fetched ->
         val open = unlocked()
         work(identity, fetched)
@@ -112,7 +112,7 @@ private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit,
  * Reads what opening needs through [withIdentityAfter], then runs `open`
  * with the identity and starts the unlock period.
  */
-private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (KeyAgreement, F) -> Unit) =
+private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (DecryptionIdentity, F) -> Unit) =
     withIdentityAfter(fetch, { identity, read -> persisting { open(identity, read) } }) { result ->
         result.onSuccess { opened() }
         done(result)
@@ -157,7 +157,7 @@ fun Platform.deviceProblem(): String? {
  * A lock while either ran wins, since a lock closes the fetched
  * repositories and the stores.
  */
-fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (KeyAgreement, F) -> T, done: (Result<T>) -> Unit) {
+fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (DecryptionIdentity, F) -> T, done: (Result<T>) -> Unit) {
     val before = locks
     background(fetch) { fetched ->
         fetched.fold(
@@ -181,7 +181,7 @@ private fun Platform.closedStores(except: String? = null): Fetched =
  * lock while the request ran wins: the stores close again, since `work`
  * may have opened one, and the result is `Locked`.
  */
-fun <T> Platform.withIdentity(work: (KeyAgreement) -> T, done: (Result<T>) -> Unit) = authenticate { authenticated ->
+fun <T> Platform.withIdentity(work: (DecryptionIdentity) -> T, done: (Result<T>) -> Unit) = authenticate { authenticated ->
     authenticated.fold(
         { identity ->
             val before = locks

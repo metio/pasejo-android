@@ -60,7 +60,7 @@ class MainActivityTest {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
         assumeFalse("the phone has a screen lock", context.getSystemService(KeyguardManager::class.java).isDeviceSecure)
         val app = context.applicationContext as PasejoApp
-        assertThrows(NoScreenLockException::class.java) { app.create("https://pasejo.example") }
+        assertThrows(NoScreenLockException::class.java) { app.create("https://pasejo.example") { it } }
         assertNull(app.keys.tier)
         assertNull(app.device)
     }

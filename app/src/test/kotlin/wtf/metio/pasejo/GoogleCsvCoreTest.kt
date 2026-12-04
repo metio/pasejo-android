@@ -13,12 +13,10 @@ import wtf.metio.pasejo.core.LeftOutEntry
 import wtf.metio.pasejo.core.LeftOutReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.RenamedEntry
-import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
 
 /** The preview, import and export of Google Password Manager's CSV through the core built for this computer. */
 class GoogleCsvCoreTest {
-    private val identity = softwareAgreement(generateSecret())
+    private val identity = pqIdentity()
     private val file = StoreFile("personal", "content://personal", "Personal")
 
     /** The SHA-256 digest 0x00…0x1f, as Chrome writes a certificate hash in an app URL. */

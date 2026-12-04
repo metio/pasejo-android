@@ -20,7 +20,6 @@ import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
 import wtf.metio.pasejo.core.softwareSigner
 
 /**
@@ -89,7 +88,7 @@ class ServerTest {
     }
 
     private fun device(seed: ByteArray = generateSecret()) =
-        Device.create(url, "test", softwareSigner(seed), softwareAgreement(generateSecret()).publicKey(), emptyList())
+        Device.create(url, "test", softwareSigner(seed), pqIdentity(), emptyList())
 
     @Test
     fun aServerWithoutAnIdentityProviderOrPasskeysOffersNoSignIn() {
@@ -175,7 +174,7 @@ class ServerTest {
     @Test
     fun anUnreachableServerIsANetworkError() {
         val port = ServerSocket(0).use { it.localPort }
-        val phone = Device.create("http://127.0.0.1:$port", "test", softwareSigner(generateSecret()), softwareAgreement(generateSecret()).publicKey(), emptyList())
+        val phone = Device.create("http://127.0.0.1:$port", "test", softwareSigner(generateSecret()), pqIdentity(), emptyList())
         try {
             phone.connect(null)
             fail("connected to a closed port")

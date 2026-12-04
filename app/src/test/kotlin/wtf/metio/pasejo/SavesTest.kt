@@ -12,8 +12,6 @@ import wtf.metio.pasejo.core.AppRequest
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.SaveOutcome
-import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
 
 class SavesTest {
     private val cert = "ab".repeat(32)
@@ -138,7 +136,7 @@ class SavesTest {
     /** Writes `text` as secret `name` into a new store file of the core built for this computer. */
     private fun store(name: String, text: String): FileStores {
         val core = FileStores()
-        val identity = softwareAgreement(generateSecret())
+        val identity = pqIdentity()
         val created = core.create("s", "Saved", "test", identity)
         core.setSecret("s", name, text)
         val written = core.save("s", created, identity) as SaveOutcome.Write

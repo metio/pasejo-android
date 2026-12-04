@@ -10,15 +10,12 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.WriteRefusal
-import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
-import wtf.metio.pasejo.core.softwareSigner
 
 /**
  * Writes to a server's store from the screens' models, against a pasejo
@@ -35,14 +32,14 @@ class ServerWritesTest {
         private lateinit var bobsPhone: Phone
 
         /** A phone's device and the identity that opens its store keys. */
-        class Phone(val device: Device, val identity: KeyAgreement)
+        class Phone(val device: Device, val identity: DecryptionIdentity)
 
         private fun binary(property: String) = File(requireNotNull(System.getProperty(property)) { "$property is not set" })
 
         /** A phone signed in as `subject` and enrolled in `org`, waiting for approval. */
         private fun enrolled(subject: String, org: String, genesis: String): Phone {
-            val identity = softwareAgreement(generateSecret())
-            val device = Device.create(server.url, "$subject's phone", softwareSigner(generateSecret()), identity.publicKey(), emptyList())
+            val identity = pqIdentity()
+            val device = Device.create(server.url, "$subject's phone", hybridSoftwareSigner(), identity, emptyList())
             assertTrue("the server signs in at its identity provider", device.connect(null).signsIn)
             provider.subject = subject
             val redirect = requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location)

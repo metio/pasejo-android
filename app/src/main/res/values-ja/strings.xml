@@ -41,6 +41,7 @@
     <string name="locked_inactive">このデバイスは %1$s のメンバーではありません。</string>
     <string name="unlock_title">pasejo のロック解除</string>
     <string name="unlock_subtitle">このデバイスでストアを開きます</string>
+    <string name="keys_create_subtitle">この端末の新しい鍵を画面ロックで保護します</string>
     <string name="unlock_period">ロック解除を維持する時間</string>
     <string name="unlock_minutes">%1$d 分</string>
     <string name="unlock_seconds">%1$d 秒</string>
@@ -356,6 +357,7 @@
     <string name="rename_otp_stays">ワンタイムパスワード %1$s の名前は変わりません。自動入力は同じ名前のログインにだけコードを添えるため、このログインにはもう添えられません。</string>
     <string name="plan_limit">組織のプランではこれ以上は使えません。管理者がプランを変更できます。</string>
     <string name="plan_lapsed">組織のサブスクリプションが失効したため、ストアは読み取りのみです。</string>
+    <string name="plan_lapsed_limit">組織のサブスクリプションが失効しており、更新されるまでに今日変更できる項目数の上限に達しました。</string>
     <string name="plan_disabled">組織は無効になっています。残っているのはデータのエクスポートだけです。</string>
     <string name="plan_other">組織のプランがこのリクエストを拒否しました。</string>
     <string name="welcome_migrate">Google パスワード マネージャーから移行しますか？pasejo がストアファイルを作成し、Google がエクスポートしたパスワードをインポートします。</string>

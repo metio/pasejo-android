@@ -9,12 +9,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileStores
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
+import wtf.metio.pasejo.core.softwareXwing
 
 /**
  * Saves a login from autofill into a store file with the core built for
@@ -24,7 +24,7 @@ import wtf.metio.pasejo.core.softwareAgreement
 @RunWith(AndroidJUnit4::class)
 class SaveConflictTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val identity = softwareAgreement(generateSecret())
+    private val identity = DecryptionIdentity.postQuantum(softwareXwing(generateSecret()))
     private val file = StoreFile("team", "memory://team", "Team")
     private val draft = SaveDraft("bank.example", "me", "hunter2", "https://bank.example", emptyList())
 
@@ -75,7 +75,7 @@ class SaveConflictTest {
         override fun save() = Unit
         override fun text(id: Int, vararg args: Any): String = context.getString(id, *args)
         override fun describe(error: Throwable) = error.toString()
-        override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
+        override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) {
             authentications++
             done(Result.success { identity })
         }

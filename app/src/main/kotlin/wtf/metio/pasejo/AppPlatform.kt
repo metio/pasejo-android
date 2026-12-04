@@ -4,8 +4,8 @@
 package wtf.metio.pasejo
 
 import android.app.Activity
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
-import wtf.metio.pasejo.core.KeyAgreement
 
 /** The [Platform] of a screen of this app: the app's device, stores and period, worded and authenticated through `activity`. */
 open class AppPlatform(private val activity: Activity) : Platform {
@@ -22,7 +22,7 @@ open class AppPlatform(private val activity: Activity) : Platform {
     override fun opened() = app.opened(app.unlockSeconds())
     override fun text(id: Int, vararg args: Any): String = activity.getString(id, *args)
     override fun describe(error: Throwable) = activity.describe(error)
-    override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) = Unlocker.identity(activity, done)
+    override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) = Unlocker.identity(activity, done)
 
     // Results reach the screen even after its activity is gone, so an
     // unlock that finishes after a rotation still starts its period.

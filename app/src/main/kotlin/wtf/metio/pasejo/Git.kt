@@ -7,7 +7,7 @@ import java.security.MessageDigest
 import java.util.Base64
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileStoresInterface
-import wtf.metio.pasejo.core.KeyAgreement
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.git.GitException
@@ -151,7 +151,7 @@ object KeyFingerprints {
 class FileStoreMerge(
     private val core: FileStoresInterface,
     private val store: String,
-    private val identity: KeyAgreement?,
+    private val identity: DecryptionIdentity?,
     /** A merge done earlier: the file it merged with and the bytes it wrote, which the core holds as its pending save. */
     private val merged: Pair<ByteArray, ByteArray>? = null,
 ) : StoreMerge {

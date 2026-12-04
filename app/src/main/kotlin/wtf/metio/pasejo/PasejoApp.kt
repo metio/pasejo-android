@@ -14,8 +14,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
+import javax.crypto.Cipher
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.FileStores
@@ -140,6 +142,10 @@ class PasejoApp : Application() {
      * keys.
      */
     fun restore() {
+        // Keys created before hybrid signing gain their ML-DSA half here; a
+        // key store that refuses now leaves the Ed25519 signer, and the next
+        // restore tries again.
+        runCatching { keys.ensureHybridSigning() }.onFailure { Log.w(TAG, "the ML-DSA half could not be created", it) }
         try {
             device = states.load()?.let { Device.restore(it, keys.signer(), TrustAnchors.system()).also(::configure) }
             policy = device?.policy()
@@ -147,6 +153,31 @@ class PasejoApp : Application() {
         } catch (error: Exception) {
             restoreError = error
         }
+        upgradeSigning()
+    }
+
+    /**
+     * Records the signing key's ML-DSA half for a device enrolled with
+     * Ed25519 alone: the core binds it to the session and, once the device
+     * is active in a classic organization, appends it to the membership
+     * log. It runs while the core reports work left, after every restore
+     * and unlock, since an approval or a session can arrive in between,
+     * and saves the state the upgrade changed. A failure leaves the
+     * upgrade for the next try.
+     */
+    fun upgradeSigning() {
+        val current = device ?: return
+        background({
+            if (current.signingUpgradePending()) {
+                persistingState { current.upgradeSigning() }
+            }
+        }) { result -> result.onFailure { Log.w(TAG, "the signing key could not be upgraded", it) } }
+    }
+
+    private fun persistingState(work: () -> Unit) = try {
+        work()
+    } finally {
+        save()
     }
 
     /** The tier this phone supports; Curve25519 in KeyMint needs KeyMint 2. */
@@ -156,11 +187,11 @@ class PasejoApp : Application() {
     /**
      * Creates the keys and a device for `serverUrl`. The age identity needs
      * the screen lock or a biometric, so a phone without a secure lock
-     * screen gets no keys at all.
+     * screen gets no keys at all; see [ensureKeys] for `authenticate`.
      */
-    fun create(serverUrl: String): Device {
-        ensureKeys()
-        val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.agreementPublicKey(), TrustAnchors.system())
+    fun create(serverUrl: String, authenticate: (Cipher?) -> Cipher?): Device {
+        ensureKeys(authenticate)
+        val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.enrollmentIdentity(), TrustAnchors.system())
         configure(created)
         device = created
         policy = created.policy()
@@ -225,6 +256,7 @@ class PasejoApp : Application() {
     fun opened(seconds: Int) {
         clock.unlock(seconds)
         scheduleExpiry()
+        upgradeSigning()
     }
 
     fun lock() {
@@ -249,14 +281,15 @@ class PasejoApp : Application() {
     }
 
     /**
-     * Creates the device keys unless they exist. Everything encrypted to
-     * the phone depends on the keys, so they are created once and replaced
-     * only by [reset].
+     * Creates the device keys unless they exist, asking the person to
+     * authenticate through `authenticate` once (see [DeviceKeys.create]).
+     * Everything encrypted to the phone depends on the keys, so they are
+     * created once and replaced only by [reset].
      */
-    fun ensureKeys() {
+    fun ensureKeys(authenticate: (Cipher?) -> Cipher?) {
         if (keys.tier != null) return
         if (!getSystemService(KeyguardManager::class.java).isDeviceSecure) throw NoScreenLockException()
-        keys.create(supportedTier())
+        keys.create(supportedTier(), authenticate)
     }
 
     /** Signs out and forgets the server device, keeping the keys. */
@@ -270,7 +303,7 @@ class PasejoApp : Application() {
     }
 
     /** This phone's age recipient, which a store file must be encrypted to. */
-    fun ageRecipient(): String = wtf.metio.pasejo.core.recipient(keys.agreementPublicKey())
+    fun ageRecipient(): String = keys.recipient()
 
     /**
      * Forgets the server device, the store files, the repository set-up
@@ -312,5 +345,9 @@ class PasejoApp : Application() {
                 requests.finished({ done(result) }) { onChange?.invoke() }
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "pasejo"
     }
 }

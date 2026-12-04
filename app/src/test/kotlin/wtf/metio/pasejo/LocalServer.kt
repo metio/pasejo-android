@@ -291,6 +291,9 @@ class CommandLine(private val binary: File, private val server: LocalServer, pri
 
     companion object {
         private const val CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+
+        /** age's post-quantum identity over a 32-byte X-Wing seed; `age-secret-key-` is the classic X25519 one. */
+        const val POST_QUANTUM_IDENTITY = "age-secret-key-pq-"
         private val GENERATOR = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
 
         private fun polymod(values: List<Int>): Int {
@@ -303,9 +306,8 @@ class CommandLine(private val binary: File, private val server: LocalServer, pri
             return checksum
         }
 
-        /** An age X25519 identity of `secret`: Bech32 with the human-readable part `age-secret-key-`, upper case. */
-        fun ageIdentity(secret: ByteArray): String {
-            val hrp = "age-secret-key-"
+        /** The age identity of `secret`: Bech32 with the human-readable part `hrp`, upper case. */
+        fun ageIdentity(secret: ByteArray, hrp: String = POST_QUANTUM_IDENTITY): String {
             val data = mutableListOf<Int>()
             var buffer = 0
             var bits = 0
