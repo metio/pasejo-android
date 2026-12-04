@@ -292,6 +292,106 @@ class DeviceKeysTest {
     }
 
     @Test
+    fun classicKeysMoveToPostQuantumAtAnUnlockAndKeepTheirClassicIdentity() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            assertTrue("$tier", keys.classic)
+            val classic = keys.recipient()
+            assertFalse("$tier", classic.startsWith("age1pq1"))
+            val file = FileStores().create("probe", "Probe", "phone", keys.enrollmentIdentity())
+            val moved = keys.identities(keys.unsealCipher()) { it }
+            assertTrue("$tier", keys.postQuantum)
+            assertTrue("$tier", moved.current.postQuantumProtected())
+            assertEquals(keys.recipient(), moved.current.recipient())
+            assertEquals(classic, moved.previous?.recipient())
+            assertEquals(classic, keys.previousRecipient())
+            assertEquals(classic, keys.fileRecipient())
+            assertEquals("Probe", FileStores().open("probe", "Probe", file, moved.files).label)
+            assertTrue("$tier", opensWhatTheRecipientReceives(moved.current))
+            // Every later unlock opens both identities with one cipher.
+            val later = keys.identities(keys.unsealCipher()) { fail("moved twice"); it }
+            assertEquals(keys.recipient(), later.current.recipient())
+            assertEquals("Probe", FileStores().open("probe", "Probe", file, later.files).label)
+            keys.destroy()
+        }
+    }
+
+    @Test
+    fun theSealedTierSealsItsClassicSecretWithTheXWingSeedAndDropsTheRsaKey() {
+        keys.createClassic(Tier.SEALED)
+        assertTrue(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(keys.sealAgreementAlias))
+        keys.identities(keys.unsealCipher()) { it }
+        assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(keys.sealAgreementAlias))
+        assertEquals(setOf("tier", "signing.sealed", "identity.sealed", "xwing.pub", "previous.pub"), dir.list().orEmpty().toSet())
+        // The 32-byte X-Wing seed and the 32-byte X25519 secret, with a
+        // 12-byte IV and a 16-byte tag.
+        assertEquals(92, File(dir, "identity.sealed").length())
+    }
+
+    @Test
+    fun anUnlockWithoutMoveLeavesClassicKeysAlone() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            val identities = keys.identities(keys.unsealCipher())
+            assertTrue("$tier", keys.classic)
+            assertNull(identities.previous)
+            assertEquals(keys.recipient(), identities.current.recipient())
+            keys.destroy()
+        }
+    }
+
+    @Test
+    fun aMoveBeforeASetUpKeepsTheClassicIdentityOnlyWhenAsked() {
+        for (tier in Tier.entries) {
+            for (keep in listOf(true, false)) {
+                keys.createClassic(tier)
+                val classic = keys.recipient()
+                keys.moveToPostQuantum(keep) { it }
+                assertTrue("$tier $keep", keys.postQuantum)
+                assertEquals("$tier $keep", if (keep) classic else null, keys.previousRecipient())
+                val identities = keys.identities(keys.unsealCipher())
+                assertEquals("$tier $keep", if (keep) classic else null, identities.previous?.recipient())
+                assertTrue("$tier $keep", opensWhatTheRecipientReceives(identities.current))
+                if (tier == Tier.SEALED) assertEquals(if (keep) 92 else 60, File(dir, "identity.sealed").length())
+                keys.destroy()
+            }
+        }
+    }
+
+    @Test
+    fun postQuantumKeysDoNotMoveAgain() {
+        keys.create(Tier.SEALED) { it }
+        val recipient = keys.recipient()
+        keys.moveToPostQuantum(true) { fail("moved post-quantum keys"); it }
+        assertEquals(recipient, keys.recipient())
+        assertNull(keys.previousRecipient())
+    }
+
+    @Test
+    fun theSigningKeyIsReplacedWhenTheRecipientChangedSinceTheLastDevice() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            assertFalse("$tier", keys.signingReplacementDue)
+            val ed25519 = keys.signer().publicKey()
+            keys.identities(keys.unsealCipher()) { it }
+            assertTrue("$tier", keys.signingReplacementDue)
+            keys.replaceSigningKey()
+            assertFalse("$tier", keys.signingReplacementDue)
+            assertTrue("$tier", keys.hybridSigning)
+            assertFalse("$tier", ed25519.contentEquals(keys.signer().publicKey()))
+            Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
+            keys.enrolled()
+            assertFalse("$tier", keys.signingReplacementDue)
+            keys.requireNewSigningKey()
+            assertTrue("$tier", keys.newSigningKeyRequired)
+            assertTrue("$tier", keys.signingReplacementDue)
+            keys.replaceSigningKey()
+            assertFalse("$tier", keys.newSigningKeyRequired)
+            keys.destroy()
+        }
+    }
+
+    @Test
     fun aSignerWithoutKeysFails() {
         try {
             keys.signer()

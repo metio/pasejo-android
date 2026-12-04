@@ -103,9 +103,9 @@ class GoogleImportTest {
         override fun save() = Unit
         override fun text(id: Int, vararg args: Any): String = context.getString(id, *args)
         override fun describe(error: Throwable) = error.toString()
-        override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) {
+        override fun authenticate(done: (Result<() -> Identities>) -> Unit) {
             authentications++
-            done(Result.success { identity })
+            done(Result.success { Identities(identity) })
         }
         override fun opened() {
             open = true

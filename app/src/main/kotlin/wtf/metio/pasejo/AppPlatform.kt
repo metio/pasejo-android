@@ -4,11 +4,15 @@
 package wtf.metio.pasejo
 
 import android.app.Activity
-import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 
-/** The [Platform] of a screen of this app: the app's device, stores and period, worded and authenticated through `activity`. */
-open class AppPlatform(private val activity: Activity) : Platform {
+/**
+ * The [Platform] of a screen of this app: the app's device, stores and
+ * period, worded and authenticated through `activity`. With `moveKeys`,
+ * an unlock moves classic keys to post-quantum ones; only the app's own
+ * screen does, so autofill never asks for the extra authentication.
+ */
+open class AppPlatform(private val activity: Activity, private val moveKeys: Boolean = false) : Platform {
     protected val app get() = activity.application as PasejoApp
 
     override val requests: InFlight get() = app.requests
@@ -22,7 +26,7 @@ open class AppPlatform(private val activity: Activity) : Platform {
     override fun opened() = app.opened(app.unlockSeconds())
     override fun text(id: Int, vararg args: Any): String = activity.getString(id, *args)
     override fun describe(error: Throwable) = activity.describe(error)
-    override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) = Unlocker.identity(activity, done)
+    override fun authenticate(done: (Result<() -> Identities>) -> Unit) = Unlocker.identities(activity, moveKeys, done)
 
     // Results reach the screen even after its activity is gone, so an
     // unlock that finishes after a rotation still starts its period.

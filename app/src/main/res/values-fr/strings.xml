@@ -42,6 +42,8 @@
     <string name="unlock_title">Déverrouiller pasejo</string>
     <string name="unlock_subtitle">Ouvrir les coffres sur cet appareil</string>
     <string name="keys_create_subtitle">Protégez les nouvelles clés de ce téléphone avec votre verrouillage d’écran</string>
+    <string name="keys_move_description">Ouvrir les coffres et passer ce téléphone à des clés post-quantiques, une seule fois</string>
+    <string name="keys_move_seal_description">Scellez les nouvelles clés post-quantiques de ce téléphone avec votre verrouillage d’écran</string>
     <string name="unlock_period">Rester déverrouillé pendant</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -311,6 +313,8 @@
     <string name="action_open_existing">Ouvrir un existant</string>
     <string name="action_new_file">Nouveau</string>
     <string name="action_forget_server">Oublier le serveur</string>
+    <string name="action_enroll_again">Configurer à nouveau</string>
+    <string name="reenroll_required">Cette organisation exige des signatures post-quantiques, et ce téléphone a été configuré avant de les avoir. Configurez-le à nouveau : un administrateur approuve le nouvel appareil et retire l’ancien.</string>
     <string name="forget_server_title">Oublier ce serveur ?</string>
     <string name="forget_server_explanation">L’application se déconnecte du serveur et oublie son appareil. Les clés et les fichiers de coffre sont conservés, et vous pouvez configurer à nouveau un serveur avec « Ajouter un coffre ».</string>
     <string name="invalid_store_epoch_keys">Il manque à ce téléphone les clés d’une partie de ce coffre. Demandez à un administrateur de partager à nouveau le coffre avec cet appareil.</string>

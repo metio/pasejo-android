@@ -98,6 +98,12 @@ class FakeDevice : DeviceInterface {
     /** What [state] returns; a test changes it to stand for the core changing the device state. */
     var state = "{}"
 
+    /** The identities unlocks were given, in order. */
+    val unlockedWith = mutableListOf<DecryptionIdentity>()
+
+    /** What an unlock with each of these identities throws, as for one its keys are not wrapped to. */
+    val refusals = mutableMapOf<DecryptionIdentity, Throwable>()
+
     /** Runs when the device unlocks, before it opens its stores. */
     var onUnlock: () -> Unit = {}
     val outsideCalls = mutableListOf<String>()
@@ -221,7 +227,9 @@ class FakeDevice : DeviceInterface {
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
     override fun unlock(identity: DecryptionIdentity): List<StoreView> {
         call("unlock")
+        unlockedWith += identity
         onUnlock()
+        refusals[identity]?.let { throw it }
         unlockError?.let { throw it }
         unlocked = true
         return stores()
@@ -913,11 +921,14 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
     override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.map(::worded).toTypedArray()) }
     private fun worded(arg: Any): Any = if (arg is Phrase) text(arg.text, *arg.args.map(::worded).toTypedArray()) else arg
-    override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) {
+    override fun authenticate(done: (Result<() -> Identities>) -> Unit) {
         events += "authenticate"
         authentications++
-        done(requireNotNull(authentication))
+        done(requireNotNull(authentication).map { identity -> { Identities(identity(), previous?.invoke()) } })
     }
+
+    /** The previous identity an authentication opens beside [authentication]'s, if any. */
+    var previous: (() -> DecryptionIdentity)? = null
     override fun opened() {
         periodOpen = true
     }
@@ -973,6 +984,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override var managed = ManagedConfig()
     override var policy: PolicyView? = null
     override var keyTier: Tier? = Tier.HARDWARE
+    override var reenrollRequired = false
     override val supportedTier = Tier.HARDWARE
     override var chosenUnlockSeconds = 300
     override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")

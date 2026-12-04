@@ -916,14 +916,14 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      * with the device's error, a file's error, [MobileException.NotSignedIn]
      * for a device whose session ended, or [NothingOpenedException].
      */
-    fun open(identity: DecryptionIdentity, fetched: Fetched) {
-        val waiting = files.open(identity, fetched)
+    fun open(identities: Identities, fetched: Fetched) {
+        val waiting = files.open(identities.files, fetched)
         deviceError = null
         val device = device()
         val joined = device?.takeIf { deviceJoined() }
         if (joined != null) {
             try {
-                joined.unlock(identity)
+                identities.unlock(joined)
             } catch (error: Exception) {
                 if (!files.unlocked()) throw error
                 deviceError = error
@@ -938,7 +938,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     }
 
     /** Reads and opens every store; for callers outside an authentication window. */
-    fun open(identity: DecryptionIdentity) = open(identity, fetch())
+    fun open(identities: Identities) = open(identities, fetch())
 
     /** The rows of the stores screen: the device's stores, the open files, then the files that failed. */
     fun listed(): List<ListedStore> {
