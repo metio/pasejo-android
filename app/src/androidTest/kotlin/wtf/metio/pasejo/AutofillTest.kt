@@ -214,6 +214,24 @@ class AutofillTest {
         return null
     }
 
+    /**
+     * Clicks the save dialog's accept button until [screen] appears. On a
+     * busy emulator a click can reach the dialog while it still draws and
+     * leave it open without accepting: the logcat then shows neither
+     * `setSaveUiState(..., false)` nor the save activity. A button still
+     * on screen means the click was lost, so it is clicked again; once it
+     * is gone the dialog took the click and only the screen is awaited.
+     */
+    private fun acceptSave(save: UiObject2, screen: androidx.test.uiautomator.BySelector): UiObject2? {
+        save.click()
+        repeat(ATTEMPTS) {
+            ui.wait(Until.findObject(screen), ABSENCE)?.let { return it }
+            val again = settled(SAVE_BUTTON) ?: return ui.wait(Until.findObject(screen), TIMEOUT)
+            again.click()
+        }
+        return ui.wait(Until.findObject(screen), TIMEOUT)
+    }
+
     @Test
     fun aSubmittedLoginIsOfferedToPasejoAndNeedsAStoreFile() {
         val app = instrumentation.targetContext.applicationContext as PasejoApp
@@ -221,10 +239,9 @@ class AutofillTest {
         val submitted = submitLogin()
         assertNotEquals("the system kept no autofill session with the typed login", Submission.SessionLost, submitted)
         assertTrue("Android offered no save", submitted is Submission.Offered)
-        (submitted as Submission.Offered).save.click()
         val pasejo = instrumentation.targetContext.packageName
         val message = instrumentation.targetContext.getString(R.string.save_no_store_file)
-        assertNotNull("no save screen", ui.wait(Until.findObject(By.pkg(pasejo).text(message)), TIMEOUT))
+        assertNotNull("no save screen", acceptSave((submitted as Submission.Offered).save, By.pkg(pasejo).text(message)))
         ui.findObject(By.pkg(pasejo).text(instrumentation.targetContext.getString(android.R.string.cancel))).click()
         assertTrue(ui.wait(Until.gone(By.pkg(pasejo).text(message)), TIMEOUT))
     }
