@@ -41,6 +41,7 @@
     <string name="locked_inactive">Dieses Gerät ist kein Mitglied von %1$s.</string>
     <string name="unlock_title">pasejo entsperren</string>
     <string name="unlock_subtitle">Die Speicher auf diesem Gerät öffnen</string>
+    <string name="keys_create_subtitle">Schütze die neuen Schlüssel dieses Telefons mit deiner Displaysperre</string>
     <string name="unlock_period">Entsperrt bleiben für</string>
     <string name="unlock_minutes">%1$d Min.</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -356,6 +357,7 @@
     <string name="rename_otp_stays">Das Einmalpasswort %1$s behält seinen Namen. Das automatische Ausfüllen fügt einen Code nur der gleichnamigen Anmeldung bei, daher kommt er nicht mehr mit dieser Anmeldung.</string>
     <string name="plan_limit">Der Tarif deiner Organisation erlaubt nicht mehr davon. Ein Admin kann den Tarif ändern.</string>
     <string name="plan_lapsed">Das Abonnement deiner Organisation ist abgelaufen, daher können ihre Speicher nur gelesen werden.</string>
+    <string name="plan_lapsed_limit">Das Abonnement deiner Organisation ist abgelaufen, und sie hat heute so viele Einträge geändert, wie sie bis zur Verlängerung darf.</string>
     <string name="plan_disabled">Deine Organisation ist deaktiviert. Nur ihr Datenexport bleibt.</string>
     <string name="plan_other">Der Tarif deiner Organisation hat diese Anfrage abgelehnt.</string>
     <string name="welcome_migrate">Du kommst vom Google Passwortmanager? pasejo legt eine Speicherdatei an und importiert die Passwörter, die Google exportiert.</string>

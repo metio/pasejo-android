@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import javax.crypto.Cipher
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
@@ -330,11 +331,14 @@ class MainActivity : ComponentActivity() {
     private inner class Environment : AppPlatform(this@MainActivity), MainEnvironment {
         private val preferences get() = getSharedPreferences("setup", MODE_PRIVATE)
 
+        /** Key creation's one prompt, shown over this activity while the request waits for it. */
+        private fun authenticateForNewKeys(cipher: Cipher?) = Unlocker.authenticateForNewKeys(this@MainActivity, cipher)
+
         override val deviceName: String get() = Build.MODEL
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
-        override fun ensureKeys() = app.ensureKeys()
+        override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()
         override fun restore() = app.restore()
         override val managed: ManagedConfig get() = app.managed
@@ -367,7 +371,7 @@ class MainActivity : ComponentActivity() {
         override fun unlockSeconds() = app.unlockSeconds()
         override fun reset() = app.reset()
         override fun forgetServer() = app.forgetServer()
-        override fun create(server: String): DeviceInterface = app.create(server)
+        override fun create(server: String): DeviceInterface = app.create(server, ::authenticateForNewKeys)
         override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
 
         override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)

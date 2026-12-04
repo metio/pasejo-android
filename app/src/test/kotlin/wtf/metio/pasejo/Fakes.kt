@@ -8,7 +8,9 @@ import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.CsvExport
 import wtf.metio.pasejo.core.CsvImportOutcome
 import wtf.metio.pasejo.core.CsvImportPreview
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
@@ -20,7 +22,6 @@ import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.HotpFill
 import wtf.metio.pasejo.core.ImportRefusal
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.LeftOutEntry
 import wtf.metio.pasejo.core.LeftOutReason
 import wtf.metio.pasejo.core.MobileException
@@ -36,7 +37,22 @@ import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.FilePasskey
+import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.PasskeyClient
+import wtf.metio.pasejo.core.PasskeySignUp
+import wtf.metio.pasejo.core.PasskeySignUpStart
+import wtf.metio.pasejo.core.PendingMove
+import wtf.metio.pasejo.core.PendingPasskeySignUp
+import wtf.metio.pasejo.core.StoreRef
+import wtf.metio.pasejo.core.TransferOutcome
+import wtf.metio.pasejo.core.TransferReaders
+import wtf.metio.pasejo.core.TransferRequest
 import wtf.metio.pasejo.core.WriteRefusal
+import wtf.metio.pasejo.core.generateSecret
+import wtf.metio.pasejo.core.hybridSigner
+import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitRemote
@@ -176,12 +192,34 @@ class FakeDevice : DeviceInterface {
     }
     override fun serverUrl() = "https://pasejo.example".also { call("serverUrl") }
     override fun signOut() = call("signOut")
+
+    override fun signingUpgradePending() = false
+    override fun upgradeSigning() = call("upgradeSigning")
+
+    // The screens these fakes stand behind make none of these calls.
+    override fun changeKeys(identity: DecryptionIdentity) = unused()
+    override fun foundOrganization(name: String): OrgInfo = unused()
+    override fun beginPasskeySignUp(
+        client: PasskeyClient,
+        displayName: String,
+        passkeys: FileStores,
+        store: String,
+        name: String,
+        current: ByteArray,
+        identity: DecryptionIdentity?,
+    ): PasskeySignUpStart = unused()
+    override fun pendingPasskeySignUp(): PendingPasskeySignUp? = null
+    override fun finishPasskeySignUp(passkeys: FileStores): PasskeySignUp = unused()
+    override fun signInWithPasskey(client: PasskeyClient, passkeys: FileStores, store: String, name: String) = unused()
+    override fun transfer(files: FileStores, request: TransferRequest): TransferOutcome = unused()
+    override fun finishMove(files: FileStores, pending: PendingMove): TransferOutcome = unused()
+    override fun transferReaders(files: FileStores, from: StoreRef, to: StoreRef): TransferReaders = unused()
     override fun signedIn() = signedIn.also { call("signedIn") }
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), writable = writable && !offline)).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
-    override fun unlock(identity: KeyAgreement): List<StoreView> {
+    override fun unlock(identity: DecryptionIdentity): List<StoreView> {
         call("unlock")
         onUnlock()
         unlockError?.let { throw it }
@@ -342,7 +380,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         open[id] = Open(label, text, parsed.secrets, parsed.hotp, parsed.totp, parsed.recipients)
     }
 
-    override fun open(id: String, label: String, bytes: ByteArray, identity: KeyAgreement): StoreView {
+    override fun open(id: String, label: String, bytes: ByteArray, identity: DecryptionIdentity): StoreView {
         events += "core.open:$id"
         opens++
         val text = String(bytes)
@@ -350,7 +388,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         keep(id, label, text)
         return view(id)
     }
-    override fun create(id: String, label: String, deviceName: String, identity: KeyAgreement): ByteArray {
+    override fun create(id: String, label: String, deviceName: String, identity: DecryptionIdentity): ByteArray {
         created += deviceName
         val text = "!$deviceName=$PHONE_KEY;"
         keep(id, label, text)
@@ -429,6 +467,13 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun unwritable(id: String): String? = file(id).let { unwritable[id] }
     override fun edited(id: String) = file(id).edited
+    // The screens these fakes stand behind make none of these calls.
+    override fun passkeys(id: String): List<FilePasskey> = emptyList()
+    override fun removePasskey(id: String, name: String) = unused()
+    override fun transfer(request: TransferRequest): TransferOutcome = unused()
+    override fun finishMove(pending: PendingMove): TransferOutcome = unused()
+    override fun transferReaders(from: StoreRef, to: StoreRef): TransferReaders = unused()
+
     override fun committed(id: String, bytes: ByteArray) {
         val store = file(id)
         val written = String(bytes)
@@ -460,7 +505,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         throw MobileException.File(FileRefusal.HOTP_NOT_ADVANCED)
     }
     override fun pending(id: String): ByteArray? = file(id).pending?.toByteArray()
-    override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: KeyAgreement): StoreView {
+    override fun restore(id: String, label: String, base: ByteArray, written: ByteArray, identity: DecryptionIdentity): StoreView {
         events += "core.restore:$id"
         opens++
         keep(id, label, String(written))
@@ -470,7 +515,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         store.edited = true
         return view(id)
     }
-    override fun refresh(id: String, current: ByteArray, identity: KeyAgreement): StoreView {
+    override fun refresh(id: String, current: ByteArray, identity: DecryptionIdentity): StoreView {
         events += "core.refresh:$id"
         val store = file(id)
         val text = String(current)
@@ -487,7 +532,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         editEntries(id).secrets.remove(from)
         file(id).secrets[to] = value
     }
-    override fun save(id: String, current: ByteArray, identity: KeyAgreement?): SaveOutcome {
+    override fun save(id: String, current: ByteArray, identity: DecryptionIdentity?): SaveOutcome {
         events += if (identity == null) "core.save:$id" else "core.merge:$id"
         val store = file(id)
         saves += identity != null
@@ -800,11 +845,17 @@ class FakePendingRepositories : PendingRepositories {
     }
 }
 
+/** A post-quantum age identity in software, as the sealed tier makes one. */
+fun pqIdentity(): DecryptionIdentity = DecryptionIdentity.postQuantum(softwareXwing(generateSecret()))
+
+/** A call of the core that no screen under test makes. */
+fun unused(): Nothing = throw UnsupportedOperationException("the screens never make this call")
+
+/** A hybrid signer in software, Ed25519 plus ML-DSA-65, as the sealed tier makes one. */
+fun hybridSoftwareSigner(seed: ByteArray = generateSecret()): DeviceSigner = hybridSigner(softwareSigner(seed), generateSecret())
+
 /** An age identity the fake device never uses. */
-val unusedIdentity = object : KeyAgreement {
-    override fun publicKey() = ByteArray(32)
-    override fun agree(share: ByteArray) = ByteArray(32)
-}
+val unusedIdentity: DecryptionIdentity by lazy { pqIdentity() }
 
 /**
  * The app as the screens see it. Requests wait in a queue until the test
@@ -833,7 +884,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override val requests = InFlight()
     override var restoreError: Throwable? = null
     val queue = ArrayDeque<() -> Unit>()
-    var authentication: Result<() -> KeyAgreement>? = Result.success { unusedIdentity }
+    var authentication: Result<() -> DecryptionIdentity>? = Result.success { unusedIdentity }
     var authentications = 0
     var periodOpen = true
     var saves = 0
@@ -862,7 +913,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
     override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.map(::worded).toTypedArray()) }
     private fun worded(arg: Any): Any = if (arg is Phrase) text(arg.text, *arg.args.map(::worded).toTypedArray()) else arg
-    override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
+    override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) {
         events += "authenticate"
         authentications++
         done(requireNotNull(authentication))

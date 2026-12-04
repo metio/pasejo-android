@@ -21,11 +21,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileStores
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
+import wtf.metio.pasejo.core.softwareXwing
 
 /**
  * Walks the import from Google Password Manager on the phone, with the
@@ -41,7 +41,7 @@ class GoogleImportTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
 
-    private val identity = softwareAgreement(generateSecret())
+    private val identity = DecryptionIdentity.postQuantum(softwareXwing(generateSecret()))
     private val file = StoreFile("personal", "memory://personal", "Personal")
     private val exportUri = "memory://passwords.csv"
     private val export = """
@@ -103,7 +103,7 @@ class GoogleImportTest {
         override fun save() = Unit
         override fun text(id: Int, vararg args: Any): String = context.getString(id, *args)
         override fun describe(error: Throwable) = error.toString()
-        override fun authenticate(done: (Result<() -> KeyAgreement>) -> Unit) {
+        override fun authenticate(done: (Result<() -> DecryptionIdentity>) -> Unit) {
             authentications++
             done(Result.success { identity })
         }

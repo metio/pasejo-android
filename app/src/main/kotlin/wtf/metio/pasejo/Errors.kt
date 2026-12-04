@@ -69,6 +69,7 @@ fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusa
 fun planRefusalText(refusal: PlanRefusal): Int = when (refusal) {
     PlanRefusal.LIMIT -> R.string.plan_limit
     PlanRefusal.LAPSED -> R.string.plan_lapsed
+    PlanRefusal.LAPSED_LIMIT -> R.string.plan_lapsed_limit
     PlanRefusal.DISABLED -> R.string.plan_disabled
     PlanRefusal.OTHER -> R.string.plan_other
 }

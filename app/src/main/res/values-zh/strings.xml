@@ -41,6 +41,7 @@
     <string name="locked_inactive">此设备不是 %1$s 的成员。</string>
     <string name="unlock_title">解锁 pasejo</string>
     <string name="unlock_subtitle">在此设备上打开存储库</string>
+    <string name="keys_create_subtitle">用屏幕锁保护此手机的新密钥</string>
     <string name="unlock_period">保持解锁时长</string>
     <string name="unlock_minutes">%1$d 分钟</string>
     <string name="unlock_seconds">%1$d 秒</string>
@@ -356,6 +357,7 @@
     <string name="rename_otp_stays">一次性密码 %1$s 保留其名称。自动填充只会为同名登录附加验证码，因此它不再随此登录提供。</string>
     <string name="plan_limit">你的组织的套餐不允许更多此类内容。管理员可以更改套餐。</string>
     <string name="plan_lapsed">你的组织的订阅已过期，因此其存储库只能读取。</string>
+    <string name="plan_lapsed_limit">你的组织的订阅已过期，今天已更新了续订前允许的全部条目。</string>
     <string name="plan_disabled">你的组织已停用。只剩下数据导出。</string>
     <string name="plan_other">你的组织的套餐拒绝了此请求。</string>
     <string name="welcome_migrate">要从 Google 密码管理工具迁移过来吗？pasejo 会创建一个存储库文件，并导入 Google 导出的密码。</string>

@@ -16,10 +16,11 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
 import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareXwing
 
 @RunWith(AndroidJUnit4::class)
 class StateStoreTest {
@@ -97,7 +98,7 @@ class StateStoreTest {
             "https://pasejo.example",
             "phone",
             softwareSigner(seed.copyOf()),
-            softwareAgreement(generateSecret()).publicKey(),
+            DecryptionIdentity.postQuantum(softwareXwing(generateSecret())),
             TrustAnchors.system(),
         )
         states.save(device.state())

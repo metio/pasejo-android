@@ -41,6 +41,7 @@
     <string name="locked_inactive">이 기기는 %1$s의 구성원이 아닙니다.</string>
     <string name="unlock_title">pasejo 잠금 해제</string>
     <string name="unlock_subtitle">이 기기에서 저장소 열기</string>
+    <string name="keys_create_subtitle">화면 잠금으로 이 휴대전화의 새 키를 보호합니다</string>
     <string name="unlock_period">잠금 해제 유지 시간</string>
     <string name="unlock_minutes">%1$d분</string>
     <string name="unlock_seconds">%1$d초</string>
@@ -356,6 +357,7 @@
     <string name="rename_otp_stays">일회용 비밀번호 %1$s의 이름은 그대로입니다. 자동 완성은 같은 이름의 로그인에만 코드를 붙이므로 이 로그인과 함께 제공되지 않습니다.</string>
     <string name="plan_limit">조직의 요금제에서는 더 이상 허용되지 않습니다. 관리자가 요금제를 변경할 수 있습니다.</string>
     <string name="plan_lapsed">조직의 구독이 만료되어 저장소를 읽기만 할 수 있습니다.</string>
+    <string name="plan_lapsed_limit">조직의 구독이 만료되었으며, 갱신될 때까지 오늘 변경할 수 있는 항목 수를 모두 사용했습니다.</string>
     <string name="plan_disabled">조직이 비활성화되었습니다. 데이터 내보내기만 남아 있습니다.</string>
     <string name="plan_other">조직의 요금제가 이 요청을 거부했습니다.</string>
     <string name="welcome_migrate">Google 비밀번호 관리자에서 옮겨 오시나요? pasejo가 저장소 파일을 만들고 Google이 내보낸 비밀번호를 가져옵니다.</string>

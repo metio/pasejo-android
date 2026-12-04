@@ -7,6 +7,7 @@ import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.CsvExport
 import wtf.metio.pasejo.core.CsvImportOutcome
 import wtf.metio.pasejo.core.CsvImportPreview
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
@@ -15,7 +16,6 @@ import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
-import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
@@ -213,7 +213,7 @@ interface StoreEditor {
     fun exportGoogleCsv(store: String): CsvExport
 
     /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
-    fun save(store: String, identity: KeyAgreement?): SaveResult
+    fun save(store: String, identity: DecryptionIdentity?): SaveResult
 
     /**
      * Merges the edits of `store` with `read`, its file as [reread] read it
@@ -221,7 +221,7 @@ interface StoreEditor {
      * inside a hardware key's short window. A file that changed after that
      * read needs the key again, and the save answers [SaveResult.NeedsIdentity].
      */
-    fun save(store: String, identity: KeyAgreement, read: Reread): SaveResult
+    fun save(store: String, identity: DecryptionIdentity, read: Reread): SaveResult
 
     /**
      * Reads what [reopen] needs, before the authentication: the document's
@@ -230,7 +230,7 @@ interface StoreEditor {
     fun reread(store: String): Reread
 
     /** Opens `store` again from what [reread] read, dropping the edits that were not written. */
-    fun reopen(store: String, identity: KeyAgreement, read: Reread)
+    fun reopen(store: String, identity: DecryptionIdentity, read: Reread)
 }
 
 /**
@@ -318,7 +318,7 @@ class FileSource(
      * the commits that wait for a push to a host that answered, for
      * [pushWaiting] once everything that needs the key is decrypted.
      */
-    fun open(identity: KeyAgreement, fetched: Fetched): List<WaitingPush> {
+    fun open(identity: DecryptionIdentity, fetched: Fetched): List<WaitingPush> {
         val open = core.stores().map { it.id }.toSet()
         val waiting = mutableListOf<WaitingPush>()
         for (file in list.all()) {
@@ -333,7 +333,7 @@ class FileSource(
     }
 
     /** Reads and opens every listed file, then pushes the waiting commits. */
-    fun open(identity: KeyAgreement) = pushWaiting(open(identity, fetch()))
+    fun open(identity: DecryptionIdentity) = pushWaiting(open(identity, fetch()))
 
     /**
      * Pushes the commits that wait, without the device's key, so no
@@ -359,7 +359,7 @@ class FileSource(
     private fun Fetched.of(file: StoreFile): Fetched.Read = reads[file.id]?.getOrThrow() ?: throw NotFetchedException()
 
     /** Opens `file` and lists it only once it opened, so a file this phone cannot read is never kept. */
-    fun add(file: StoreFile, identity: KeyAgreement, fetched: Fetched = fetch(listOf(file))) {
+    fun add(file: StoreFile, identity: DecryptionIdentity, fetched: Fetched = fetch(listOf(file))) {
         decrypt(file, fetched.of(file), identity)
         list.add(file)
     }
@@ -370,7 +370,7 @@ class FileSource(
      * `file` and lists it. A write that fails closes the store again, so
      * nothing is listed or open.
      */
-    fun create(file: StoreFile, deviceName: String, identity: KeyAgreement) {
+    fun create(file: StoreFile, deviceName: String, identity: DecryptionIdentity) {
         val bytes = core.create(file.id, file.label, deviceName, identity)
         try {
             documents.write(file.uri, bytes)
@@ -403,7 +403,7 @@ class FileSource(
      * Opens `file` from bytes already read. Returns the commit of a store
      * that waits for a push to a host that answered.
      */
-    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: KeyAgreement): WaitingPush? {
+    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: DecryptionIdentity): WaitingPush? {
         val waiting = when (read) {
             is Fetched.Read.Document -> {
                 core.open(file.id, file.label, read.bytes, identity)
@@ -422,7 +422,7 @@ class FileSource(
      * branch moved on past its parent, it is merged with the fetched branch
      * now, while the device's key is at hand, for [pushWaiting] to push.
      */
-    private fun openHead(file: StoreFile, head: GitHead, identity: KeyAgreement): WaitingPush? {
+    private fun openHead(file: StoreFile, head: GitHead, identity: DecryptionIdentity): WaitingPush? {
         val unpushed = head.unpushed
         if (unpushed == null) {
             core.open(file.id, file.label, head.bytes, identity)
@@ -445,7 +445,7 @@ class FileSource(
      * head and lists it once it opened, so a repository this phone cannot
      * read is never kept.
      */
-    fun addRepository(file: StoreFile, identity: KeyAgreement, fetched: Fetched = fetch(listOf(file))) {
+    fun addRepository(file: StoreFile, identity: DecryptionIdentity, fetched: Fetched = fetch(listOf(file))) {
         val read = fetched.of(file)
         decrypt(file, read, identity)
         val reached = read is Fetched.Read.Head && !read.head.offline
@@ -521,7 +521,7 @@ class FileSource(
      * push answers [SaveResult.NeedsIdentity] and the edits stay unsaved.
      * Only a store in a repository syncs.
      */
-    fun sync(store: String, identity: KeyAgreement, pulled: ByteArray): SaveResult {
+    fun sync(store: String, identity: DecryptionIdentity, pulled: ByteArray): SaveResult {
         val outcome = core.save(store, pulled, identity)
         when (val unwritten = outcome.unwritten()) {
             is SaveResult.Conflicts, is SaveResult.Unwritable -> return unwritten
@@ -533,7 +533,7 @@ class FileSource(
     }
 
     /** Pulls, merges and pushes `store`; for callers outside an authentication window. */
-    fun sync(store: String, identity: KeyAgreement): SaveResult = sync(store, identity, pullForSync(store))
+    fun sync(store: String, identity: DecryptionIdentity): SaveResult = sync(store, identity, pullForSync(store))
 
     /** The key the host of `store` presented instead of the pinned one, if it did. */
     fun presentedKey(store: String): String? = repository(store)?.presented
@@ -544,7 +544,7 @@ class FileSource(
      * with it. A store that is open keeps its edits; one that is not opens
      * from what that fetch read.
      */
-    fun trustPresentedKey(store: String, presented: String, identity: KeyAgreement, fetched: Fetched) {
+    fun trustPresentedKey(store: String, presented: String, identity: DecryptionIdentity, fetched: Fetched) {
         val read = fetched.of(file(store))
         list.update(store) { file ->
             val settings = file.git ?: return@update file
@@ -571,7 +571,7 @@ class FileSource(
     }
 
     /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does; for callers outside an authentication window. */
-    fun trustPresentedKey(store: String, identity: KeyAgreement) {
+    fun trustPresentedKey(store: String, identity: DecryptionIdentity) {
         val presented = presentedKey(store) ?: return
         trustPresentedKey(store, presented, identity, fetchTrusting(store, presented))
     }
@@ -705,7 +705,7 @@ class FileSource(
      * base only once [FileStoresInterface.committed] reports them, so a
      * write that fails leaves the edits pending for the next save.
      */
-    override fun save(store: String, identity: KeyAgreement?): SaveResult {
+    override fun save(store: String, identity: DecryptionIdentity?): SaveResult {
         val file = file(store)
         if (file.git != null) return saveRepository(store, identity)
         val current = documents.read(file.uri)
@@ -717,7 +717,7 @@ class FileSource(
      * store file is read once more after the merge, outside the window, and
      * a document that changed meanwhile is not written over.
      */
-    override fun save(store: String, identity: KeyAgreement, read: Reread): SaveResult {
+    override fun save(store: String, identity: DecryptionIdentity, read: Reread): SaveResult {
         val file = file(store)
         if (file.git != null) return sync(store, identity, read.bytes)
         return saveDocument(store, file.uri, read.bytes, identity) { changed(file.uri, read.bytes) }
@@ -737,7 +737,7 @@ class FileSource(
      * writes what it returns unless the document `moved` meanwhile; a moved
      * document needs a merge, which needs the key.
      */
-    private fun saveDocument(store: String, uri: String, current: ByteArray, identity: KeyAgreement?, moved: () -> Boolean): SaveResult {
+    private fun saveDocument(store: String, uri: String, current: ByteArray, identity: DecryptionIdentity?, moved: () -> Boolean): SaveResult {
         val outcome = core.save(store, current, identity)
         outcome.unwritten()?.let { return it }
         if (moved()) return SaveResult.NeedsIdentity
@@ -761,7 +761,7 @@ class FileSource(
      * takes the bytes as written only once the host accepted the push; a
      * host that cannot be reached leaves the commit on the phone, pending.
      */
-    private fun saveRepository(store: String, identity: KeyAgreement?): SaveResult =
+    private fun saveRepository(store: String, identity: DecryptionIdentity?): SaveResult =
         saveRepository(store, FileStoreMerge(core, store, identity))
 
     private fun saveRepository(store: String, merge: FileStoreMerge): SaveResult {
@@ -798,7 +798,7 @@ class FileSource(
      * anew, which drops a commit that waits for a push; that reaches the
      * host only after the decryption, outside a hardware key's window.
      */
-    override fun reopen(store: String, identity: KeyAgreement, read: Reread) {
+    override fun reopen(store: String, identity: DecryptionIdentity, read: Reread) {
         val file = file(store)
         core.open(file.id, file.label, read.bytes, identity)
         synchronized(failures) { failures.remove(file.id) }
@@ -809,7 +809,7 @@ class FileSource(
     }
 
     /** Rereads and reopens `store`; for callers outside an authentication window. */
-    fun reopen(store: String, identity: KeyAgreement) = reopen(store, identity, reread(store))
+    fun reopen(store: String, identity: DecryptionIdentity) = reopen(store, identity, reread(store))
 
     fun lock() {
         core.lock()
@@ -916,7 +916,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      * with the device's error, a file's error, [MobileException.NotSignedIn]
      * for a device whose session ended, or [NothingOpenedException].
      */
-    fun open(identity: KeyAgreement, fetched: Fetched) {
+    fun open(identity: DecryptionIdentity, fetched: Fetched) {
         val waiting = files.open(identity, fetched)
         deviceError = null
         val device = device()
@@ -938,7 +938,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     }
 
     /** Reads and opens every store; for callers outside an authentication window. */
-    fun open(identity: KeyAgreement) = open(identity, fetch())
+    fun open(identity: DecryptionIdentity) = open(identity, fetch())
 
     /** The rows of the stores screen: the device's stores, the open files, then the files that failed. */
     fun listed(): List<ListedStore> {

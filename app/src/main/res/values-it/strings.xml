@@ -41,6 +41,7 @@
     <string name="locked_inactive">Questo dispositivo non è membro di %1$s.</string>
     <string name="unlock_title">Sblocca pasejo</string>
     <string name="unlock_subtitle">Apri gli archivi su questo dispositivo</string>
+    <string name="keys_create_subtitle">Proteggi le nuove chiavi di questo telefono con il blocco schermo</string>
     <string name="unlock_period">Resta sbloccato per</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -356,6 +357,7 @@
     <string name="rename_otp_stays">La password monouso %1$s mantiene il suo nome. La compilazione automatica aggiunge un codice solo all’accesso con lo stesso nome, quindi non accompagna più questo accesso.</string>
     <string name="plan_limit">Il piano della tua organizzazione non ne consente altri. Un amministratore può cambiare il piano.</string>
     <string name="plan_lapsed">L’abbonamento della tua organizzazione è scaduto, quindi i suoi archivi si possono solo leggere.</string>
+    <string name="plan_lapsed_limit">L’abbonamento della tua organizzazione è scaduto e oggi ha già aggiornato tutte le voci consentite fino al rinnovo.</string>
     <string name="plan_disabled">La tua organizzazione è disattivata. Resta solo l’esportazione dei suoi dati.</string>
     <string name="plan_other">Il piano della tua organizzazione ha rifiutato questa richiesta.</string>
     <string name="welcome_migrate">Arrivi da Gestore delle password di Google? pasejo crea un file di archivio e importa le password che Google esporta.</string>

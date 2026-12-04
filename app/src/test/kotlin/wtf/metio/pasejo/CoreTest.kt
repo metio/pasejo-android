@@ -10,17 +10,21 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.generatePassword
 import wtf.metio.pasejo.core.generateSecret
+import wtf.metio.pasejo.core.hybridSigner
 import wtf.metio.pasejo.core.packageDomains
 import wtf.metio.pasejo.core.passwordDefaults
+import wtf.metio.pasejo.core.pqRecipient
 import wtf.metio.pasejo.core.recipient
 import wtf.metio.pasejo.core.softwareAgreement
 import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.core.verifyAppDomain
 
 /** The bindings against the core built for this computer. */
@@ -28,13 +32,13 @@ class CoreTest {
     private val server = "https://pasejo.example"
 
     private fun device(signer: DeviceSigner = softwareSigner(generateSecret())) =
-        Device.create(server, "test", signer, softwareAgreement(generateSecret()).publicKey(), emptyList())
+        Device.create(server, "test", signer, pqIdentity(), emptyList())
 
     @Test
     fun anOrganizationForbiddingFileStoresStopsStoreFilesThroughTheSource() {
         val core = wtf.metio.pasejo.core.FileStores()
         val source = FileSource(core, FakeStoreFileList(), FakeDocuments())
-        val identity = softwareAgreement(generateSecret())
+        val identity = pqIdentity()
         source.setPolicy(device().policy().copy(fileStoresAllowed = false))
         try {
             core.create("work", "Work", "test", identity)
@@ -108,7 +112,7 @@ class CoreTest {
     fun onlyHttpsServersAreAccepted() {
         for (url in listOf("http://pasejo.example", "pasejo.example", "ftp://pasejo.example")) {
             try {
-                Device.create(url, "test", softwareSigner(generateSecret()), softwareAgreement(generateSecret()).publicKey(), emptyList())
+                Device.create(url, "test", softwareSigner(generateSecret()), pqIdentity(), emptyList())
                 fail("$url was accepted")
             } catch (_: MobileException.Invalid) {
             }
@@ -121,6 +125,8 @@ class CoreTest {
         val lying = object : DeviceSigner {
             override fun publicKey() = honest.publicKey()
             override fun sign(message: ByteArray) = honest.sign(message).also { it[0] = (it[0].toInt() xor 1).toByte() }
+            override fun mlDsaPublicKey() = honest.mlDsaPublicKey()
+            override fun signMlDsa(message: ByteArray) = honest.signMlDsa(message)
         }
         try {
             device(lying)
@@ -140,6 +146,54 @@ class CoreTest {
             Device.restore(created.state(), softwareSigner(generateSecret()), emptyList())
             fail("another signer restored the device")
         } catch (_: MobileException) {
+        }
+    }
+
+    @Test
+    fun aHybridDeviceRestoresOnlyWithItsMlDsaHalf() {
+        val seed = generateSecret()
+        val mlDsa = generateSecret()
+        val created = device(hybridSigner(softwareSigner(seed.copyOf()), mlDsa.copyOf()))
+        assertFalse(created.signingUpgradePending())
+        Device.restore(created.state(), hybridSigner(softwareSigner(seed.copyOf()), mlDsa), emptyList())
+        for (other in listOf(softwareSigner(seed.copyOf()), hybridSigner(softwareSigner(seed.copyOf()), generateSecret()))) {
+            try {
+                Device.restore(created.state(), other, emptyList())
+                fail("another signer restored the device")
+            } catch (_: MobileException.Key) {
+            }
+        }
+    }
+
+    @Test
+    fun aClassicDeviceTakesTheHybridSignerOnce() {
+        val seed = generateSecret()
+        val created = device(softwareSigner(seed.copyOf()))
+        assertFalse(created.signingUpgradePending())
+        val restored = Device.restore(created.state(), hybridSoftwareSigner(seed.copyOf()), emptyList())
+        assertTrue(restored.signingUpgradePending())
+        restored.upgradeSigning()
+        assertFalse(restored.signingUpgradePending())
+        try {
+            Device.restore(restored.state(), softwareSigner(seed), emptyList())
+            fail("the upgraded device restored without its ML-DSA half")
+        } catch (_: MobileException.Key) {
+        }
+    }
+
+    @Test
+    fun theEnrollmentIdentityNamesTheRecipientAndOpensNothing() {
+        val key = softwareXwing(generateSecret())
+        val enrollment = DecryptionIdentity.postQuantum(PublicXWing(key.publicKey()))
+        assertEquals(pqRecipient(key.publicKey()), enrollment.recipient())
+        assertTrue(enrollment.recipient().startsWith("age1pq1"))
+        assertTrue(enrollment.postQuantumProtected())
+        val created = Device.create(server, "test", hybridSoftwareSigner(), enrollment, emptyList())
+        assertTrue(created.state().contains(enrollment.recipient()))
+        try {
+            PublicXWing(key.publicKey()).decapsulate(ByteArray(1120))
+            fail("the enrollment identity decapsulated")
+        } catch (_: MobileException.Key) {
         }
     }
 
@@ -208,7 +262,7 @@ class CoreTest {
     @Test
     fun aRestoredSealedDeviceOpensNothingWithoutTheAgeIdentity() {
         val seed = generateSecret()
-        val created = Device.create("https://pasejo.example", "test", softwareSigner(seed.copyOf()), softwareAgreement(generateSecret()).publicKey(), emptyList())
+        val created = Device.create("https://pasejo.example", "test", softwareSigner(seed.copyOf()), pqIdentity(), emptyList())
         val restored = Device.restore(created.state(), softwareSigner(seed), emptyList())
         assertEquals(false, restored.unlocked())
         assertEquals(emptyList<Any>(), restored.stores())

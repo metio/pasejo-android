@@ -11,15 +11,14 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareAgreement
+import wtf.metio.pasejo.core.DecryptionIdentity
+import wtf.metio.pasejo.core.FileStores
 
 /**
  * The age identity of both tiers opens only after the person authenticates
@@ -64,24 +63,28 @@ class BiometricTest {
         return outcome.getOrThrow()
     }
 
+    /** Whether `identity` opens a store file encrypted to the recipient the keys advertise. */
+    private fun opensWhatTheRecipientReceives(identity: DecryptionIdentity): Boolean {
+        val bytes = FileStores().create("probe", "Probe", "phone", keys.enrollmentIdentity())
+        return FileStores().open("probe", "Probe", bytes, identity).label == "Probe"
+    }
+
     @Test
-    fun theHardwareTierAgreesOnlyAfterAnAuthentication() {
-        keys.create(Tier.HARDWARE)
-        val peer = softwareAgreement(generateSecret())
-        // An earlier unlock of the phone opens the key for the window too.
+    fun theHardwareTierOpensOnlyAfterAnAuthentication() {
+        keys.create(Tier.HARDWARE, ::authenticate)
+        // An earlier unlock of the phone opens the keys for the window too.
         Thread.sleep((DeviceKeys.AUTHENTICATION_WINDOW_SECONDS + 1) * 1000L)
-        assertThrows(Exception::class.java) { keys.agreement(null).agree(peer.publicKey()) }
+        assertThrows(Exception::class.java) { keys.identity(null) }
         authenticate(null)
-        assertArrayEquals(peer.agree(keys.agreementPublicKey()), keys.agreement(null).agree(peer.publicKey()))
+        assertTrue(opensWhatTheRecipientReceives(keys.identity(null)))
     }
 
     @Test
     fun theSealedTierOpensOnlyWithTheAuthenticatedCipher() {
-        keys.create(Tier.SEALED)
-        val peer = softwareAgreement(generateSecret())
-        assertThrows(Exception::class.java) { keys.agreement(keys.unsealCipher()) }
+        keys.create(Tier.SEALED, ::authenticate)
+        assertThrows(Exception::class.java) { keys.identity(keys.unsealCipher()) }
         val cipher = authenticate(keys.unsealCipher())
-        assertArrayEquals(peer.agree(keys.agreementPublicKey()), keys.agreement(cipher).agree(peer.publicKey()))
+        assertTrue(opensWhatTheRecipientReceives(keys.identity(cipher)))
     }
 
     private companion object {

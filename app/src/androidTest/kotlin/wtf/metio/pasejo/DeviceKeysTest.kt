@@ -20,11 +20,10 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.attestationReport
-import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.recipient
-import wtf.metio.pasejo.core.softwareAgreement
 
 /**
  * Runs on a phone or emulator without a lock screen, so the keys are
@@ -55,7 +54,7 @@ class DeviceKeysTest {
 
     @Test
     fun hardwareKeysCarryAnAttestationTheCoreVerifies() {
-        keys.create(Tier.HARDWARE)
+        keys.create(Tier.HARDWARE) { it }
         assumeTrue("the key store keeps keys in software", keys.securityLevels().values.all(::secure))
         val (signing, agreement) = requireNotNull(keys.attestation()) { "the key store attested no chain" }
         val report = attestationReport(signing, agreement, (System.currentTimeMillis() / 1000).toULong())
@@ -68,7 +67,7 @@ class DeviceKeysTest {
 
     @Test
     fun sealedKeysCarryNoAttestation() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         assertNull(keys.attestation())
     }
 
@@ -81,7 +80,7 @@ class DeviceKeysTest {
         val strict = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         for (tier in Tier.entries) {
             try {
-                strict.create(tier)
+                strict.create(tier) { it }
             } catch (error: InsecureKeyStoreException) {
                 org.junit.Assume.assumeNoException(error)
             }
@@ -93,12 +92,12 @@ class DeviceKeysTest {
 
     @Test
     fun softwareKeysAreRefused() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         org.junit.Assume.assumeFalse(keys.securityLevels().values.all(::secure))
         val strict = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         for (tier in Tier.entries) {
             try {
-                strict.create(tier)
+                strict.create(tier) { it }
                 fail("$tier keys in software were accepted")
             } catch (_: InsecureKeyStoreException) {
             }
@@ -109,43 +108,65 @@ class DeviceKeysTest {
 
     @Test
     fun hardwareKeysSignForADevice() {
-        keys.create(Tier.HARDWARE)
+        keys.create(Tier.HARDWARE) { it }
         assertEquals(Tier.HARDWARE, keys.tier)
         val signer = keys.signer()
         assertEquals(32, signer.publicKey().size)
-        Device.create("https://pasejo.example", "phone", signer, keys.agreementPublicKey(), emptyList())
+        assertEquals(ML_DSA_65_PUBLIC_KEY_BYTES, signer.mlDsaPublicKey()?.size)
+        Device.create("https://pasejo.example", "phone", signer, keys.enrollmentIdentity(), emptyList())
+    }
+
+    /** Whether `identity` opens a store file encrypted to the recipient the keys advertise. */
+    private fun opensWhatTheRecipientReceives(identity: DecryptionIdentity): Boolean {
+        val bytes = FileStores().create("probe", "Probe", "phone", keys.enrollmentIdentity())
+        return FileStores().open("probe", "Probe", bytes, identity).label == "Probe"
     }
 
     @Test
-    fun hardwareAgreementMatchesSoftwareAgreement() {
-        keys.create(Tier.HARDWARE)
-        val peerSecret = generateSecret()
-        val peer = softwareAgreement(peerSecret)
-        val agreement = keys.agreement(keys.unsealCipher())
-        val inside = agreement.agree(peer.publicKey())
-        val outside = peer.agree(keys.agreementPublicKey())
-        assertArrayEquals(outside, inside)
+    fun theHardwareIdentityIsPostQuantumAndOpensWhatItsRecipientReceives() {
+        keys.create(Tier.HARDWARE) { it }
+        assertTrue(keys.postQuantum)
+        val identity = keys.identity(keys.unsealCipher())
+        assertTrue(identity.postQuantumProtected())
+        assertEquals(keys.recipient(), identity.recipient())
+        assertTrue(opensWhatTheRecipientReceives(identity))
     }
 
-    /** Whether this phone's StrongBox makes an RSA-3072 decryption key. */
-    private fun strongBoxTakesRsa3072(): Boolean {
-        val alias = "pasejo.test.strongbox"
-        val generator = java.security.KeyPairGenerator.getInstance("RSA", "AndroidKeyStore")
-        return try {
-            generator.initialize(
-                android.security.keystore.KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_DECRYPT)
-                    .setKeySize(3072)
-                    .setDigests(KeyProperties.DIGEST_SHA256)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_RSA_OAEP)
-                    .setIsStrongBoxBacked(true)
-                    .build(),
-            )
-            generator.generateKeyPair()
-            true
-        } catch (_: Exception) {
-            false
-        } finally {
-            java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
+    @Test
+    fun theHardwareTierSealsOnlyThePostQuantumHalves() {
+        keys.create(Tier.HARDWARE) { it }
+        assertEquals(setOf("tier", "mldsa.sealed", "identity.sealed", "xwing.pub"), dir.list().orEmpty().toSet())
+        // AES-GCM adds a 12-byte IV and a 16-byte tag to the 32-byte
+        // ML-DSA seed and the 64-byte ML-KEM seed.
+        assertEquals(60, File(dir, "mldsa.sealed").length())
+        assertEquals(92, File(dir, "identity.sealed").length())
+        assertEquals(1216, File(dir, "xwing.pub").length())
+        assertEquals(
+            setOf(keys.signingAlias, keys.agreementAlias, keys.sealIdentityAlias, keys.sealMlDsaAlias),
+            keys.securityLevels().keys,
+        )
+    }
+
+    @Test
+    fun aSigningKeyWithoutItsMlDsaHalfGainsOneAndKeepsItsEd25519Key() {
+        for (tier in Tier.entries) {
+            keys.create(tier) { it }
+            val ed25519 = keys.signer().publicKey()
+            // Keys made before hybrid signing: no ML-DSA seed and no key sealing one.
+            File(dir, "mldsa.sealed").delete()
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(keys.sealMlDsaAlias)
+            assertFalse(keys.hybridSigning)
+            assertNull(keys.signer().mlDsaPublicKey())
+            val classic = Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
+            keys.ensureHybridSigning()
+            assertTrue(keys.hybridSigning)
+            val hybrid = keys.signer()
+            assertArrayEquals(ed25519, hybrid.publicKey())
+            assertEquals(ML_DSA_65_PUBLIC_KEY_BYTES, hybrid.mlDsaPublicKey()?.size)
+            val restored = Device.restore(classic.state(), hybrid, emptyList())
+            assertTrue("$tier", restored.signingUpgradePending())
+            keys.ensureHybridSigning()
+            assertArrayEquals(hybrid.mlDsaPublicKey(), keys.signer().mlDsaPublicKey())
         }
     }
 
@@ -156,57 +177,61 @@ class DeviceKeysTest {
             "the phone has no StrongBox",
             context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_STRONGBOX_KEYSTORE),
         )
-        val rsa = strongBoxTakesRsa3072()
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         val levels = keys.securityLevels()
-        assertEquals(KeyProperties.SECURITY_LEVEL_STRONGBOX, levels[keys.sealSigningAlias])
-        val expected = if (rsa) KeyProperties.SECURITY_LEVEL_STRONGBOX else KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT
-        assertEquals("StrongBox takes RSA-3072: $rsa", expected, levels[keys.sealAgreementAlias])
+        for (alias in listOf(keys.sealSigningAlias, keys.sealMlDsaAlias, keys.sealIdentityAlias)) {
+            assertEquals(alias, KeyProperties.SECURITY_LEVEL_STRONGBOX, levels[alias])
+        }
     }
 
     @Test
     fun sealedKeysSurviveANewInstance() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         val first = keys.signer().publicKey()
         val reopened = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         assertEquals(Tier.SEALED, reopened.tier)
         assertArrayEquals(first, reopened.signer().publicKey())
-        Device.create("https://pasejo.example", "phone", reopened.signer(), reopened.agreementPublicKey(), emptyList())
+        assertArrayEquals(keys.signer().mlDsaPublicKey(), reopened.signer().mlDsaPublicKey())
+        Device.create("https://pasejo.example", "phone", reopened.signer(), reopened.enrollmentIdentity(), emptyList())
     }
 
     @Test
-    fun sealedAgreementOpensToTheAdvertisedKey() {
-        keys.create(Tier.SEALED)
+    fun theSealedIdentityIsPostQuantumAndOpensWhatItsRecipientReceives() {
+        keys.create(Tier.SEALED) { it }
         val cipher = keys.unsealCipher()
         assertNotNull(cipher)
-        val agreement = keys.agreement(cipher)
-        assertArrayEquals(keys.agreementPublicKey(), agreement.publicKey())
-        val peer = softwareAgreement(generateSecret())
-        assertArrayEquals(peer.agree(keys.agreementPublicKey()), agreement.agree(peer.publicKey()))
+        val identity = keys.identity(cipher)
+        assertTrue(identity.postQuantumProtected())
+        assertEquals(keys.recipient(), identity.recipient())
+        assertTrue(opensWhatTheRecipientReceives(identity))
     }
 
     @Test
-    fun theRecipientIsAnAgeRecipient() {
-        keys.create(Tier.SEALED)
-        assertTrue(recipient(keys.agreementPublicKey()).startsWith("age1"))
+    fun theRecipientIsAPostQuantumAgeRecipient() {
+        for (tier in Tier.entries) {
+            keys.create(tier) { it }
+            assertTrue("$tier", keys.recipient().startsWith("age1pq1"))
+            assertEquals(keys.recipient(), keys.enrollmentIdentity().recipient())
+        }
     }
 
     @Test
     fun theSealedTierKeepsNoSecretInTheClear() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         val secretFiles = dir.listFiles().orEmpty().filter { it.name.endsWith(".sealed") }
-        assertEquals(2, secretFiles.size)
+        assertEquals(setOf("signing.sealed", "mldsa.sealed", "identity.sealed"), secretFiles.map { it.name }.toSet())
         // A sealed seed carries a 12-byte IV and a 16-byte tag around the
-        // 32 secret bytes; an RSA-OAEP block is 384 bytes.
-        assertEquals(60, File(dir, "signing.sealed").length())
-        assertEquals(384, File(dir, "agreement.sealed").length())
+        // 32 secret bytes.
+        for (name in listOf("signing.sealed", "mldsa.sealed", "identity.sealed")) {
+            assertEquals(name, 60, File(dir, name).length())
+        }
     }
 
     @Test
     fun theSealedTierNeedsTheAuthenticatedCipher() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         try {
-            keys.agreement(null)
+            keys.identity(null)
             fail("the sealed tier opened without a cipher")
         } catch (_: IllegalArgumentException) {
         }
@@ -214,7 +239,7 @@ class DeviceKeysTest {
 
     @Test
     fun aTamperedSealedSeedFails() {
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         val file = File(dir, "signing.sealed")
         val bytes = file.readBytes()
         bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
@@ -230,12 +255,11 @@ class DeviceKeysTest {
     fun testKeysLeaveTheAppsKeysAlone() {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val app = DeviceKeys(File(dir, "app-view"), DeviceKeys.APP_ALIAS_PREFIX)
-        val appAliases = listOf(app.signingAlias, app.agreementAlias, app.sealSigningAlias, app.sealAgreementAlias)
-        fun snapshot() = appAliases.associateWith { store.getCertificate(it)?.encoded?.toList() }
+        fun snapshot() = app.allAliases.associateWith { store.getCertificate(it)?.encoded?.toList() ?: store.containsAlias(it) }
         val before = snapshot()
-        keys.create(Tier.HARDWARE)
+        keys.create(Tier.HARDWARE) { it }
         assertEquals(before, snapshot())
-        keys.create(Tier.SEALED)
+        keys.create(Tier.SEALED) { it }
         assertEquals(before, snapshot())
         keys.destroy()
         assertEquals(before, snapshot())
@@ -243,14 +267,28 @@ class DeviceKeysTest {
 
     @Test
     fun destroyRemovesEveryKey() {
-        keys.create(Tier.HARDWARE)
+        keys.create(Tier.HARDWARE) { it }
         keys.destroy()
         assertNull(keys.tier)
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        for (alias in listOf(keys.signingAlias, keys.agreementAlias, keys.sealSigningAlias, keys.sealAgreementAlias)) {
+        for (alias in keys.allAliases) {
             assertFalse(alias, store.containsAlias(alias))
         }
         assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun aTamperedMlDsaSeedFails() {
+        keys.create(Tier.HARDWARE) { it }
+        val file = File(dir, "mldsa.sealed")
+        val bytes = file.readBytes()
+        bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
+        file.writeBytes(bytes)
+        try {
+            keys.signer()
+            fail("a tampered seed unsealed")
+        } catch (_: javax.crypto.AEADBadTagException) {
+        }
     }
 
     @Test
@@ -260,5 +298,9 @@ class DeviceKeysTest {
             fail("signed without keys")
         } catch (_: IllegalStateException) {
         }
+    }
+
+    private companion object {
+        const val ML_DSA_65_PUBLIC_KEY_BYTES = 1952
     }
 }

@@ -43,6 +43,7 @@
     <string name="locked_inactive">This device is not a member of %1$s.</string>
     <string name="unlock_title">Unlock pasejo</string>
     <string name="unlock_subtitle">Open the stores on this device</string>
+    <string name="keys_create_subtitle">Protect this phone\'s new keys with your screen lock</string>
     <string name="unlock_period">Stay unlocked for</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -358,6 +359,7 @@
     <string name="rename_otp_stays">The one-time password %1$s keeps its name. Autofill attaches a code only to the login of the same name, so it no longer comes with this login.</string>
     <string name="plan_limit">Your organization\'s plan allows no more of this. An admin can change the plan.</string>
     <string name="plan_lapsed">Your organization\'s subscription lapsed, so its stores can only be read.</string>
+    <string name="plan_lapsed_limit">Your organization\'s subscription lapsed, and it has updated as many entries today as it may until the subscription is renewed.</string>
     <string name="plan_disabled">Your organization is disabled. Only its data export remains.</string>
     <string name="plan_other">Your organization\'s plan refused this request.</string>
     <string name="welcome_migrate">Moving from Google Password Manager? pasejo creates a store file and imports the passwords Google exports.</string>
