@@ -185,7 +185,7 @@ class ServerWritesTest {
         model.save("bank.example")
         env.finishAll()
         assertEquals(1, env.done.size)
-        val matches = phone.device.query(FillRequest(listOf("bank.example"), null), null).matches
+        val matches = phone.device.query(FillRequest(listOf("bank.example"), "https", null), null).matches
         assertEquals(listOf("bank.example"), matches.map { it.name })
         assertEquals("bank-pw\nusername: alice\nurl: https://bank.example", secretOnTheComputer("bank.example").trimEnd())
     }

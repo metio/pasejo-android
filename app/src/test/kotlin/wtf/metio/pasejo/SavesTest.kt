@@ -6,24 +6,40 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.AppRequest
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.SaveOutcome
 
 class SavesTest {
     private val cert = "ab".repeat(32)
     private val spelled = List(32) { "AB" }.joinToString(":")
-    private val chrome = Caller("com.android.chrome", listOf("CD"), "Bank.Example ")
-    private val app = Caller("com.example.mail", listOf(cert), null)
+    private val chrome = Caller("com.android.chrome", listOf("CD"), "Bank.Example ", "https")
+    private val app = Caller("com.example.mail", listOf(cert), null, null)
 
     @Test
     fun aSiteIsNamedAndAddressedByItsDomain() {
         val draft = Saves.draft(chrome, browser = true, username = " me ", password = "pw")
         assertEquals(SaveDraft("bank.example", "me", "pw", "https://bank.example", emptyList()), draft)
         assertEquals("pw\nusername: me\nurl: https://bank.example", Saves.text(draft!!))
+    }
+
+    @Test
+    fun aSiteOnPlainTextIsSavedForHttpAndAnUnreportedSchemeForHttps() {
+        for (scheme in listOf("http", "HTTP", "ftp")) {
+            val draft = Saves.draft(chrome.copy(webScheme = scheme), browser = true, username = "me", password = "pw")
+            assertEquals("http://bank.example", draft?.url)
+            assertEquals(FillRequest(listOf("bank.example"), "http", null), Saves.request(draft!!))
+        }
+        for (scheme in listOf(null, "", "https")) {
+            val draft = Saves.draft(chrome.copy(webScheme = scheme), browser = true, username = "me", password = "pw")
+            assertEquals("https://bank.example", draft?.url)
+            assertEquals(FillRequest(listOf("bank.example"), "https", null), Saves.request(draft!!))
+        }
     }
 
     @Test
@@ -148,7 +164,7 @@ class SavesTest {
     fun theCoreFillsASavedSiteWithItsCodeHost() {
         val draft = Saves.draft(chrome, browser = true, username = "me", password = "pw")!!
         val core = store(draft.name, Saves.text(draft))
-        val request = FillRequest(listOf("bank.example"), null)
+        val request = FillRequest(listOf("bank.example"), "https", null)
         val found = core.query(request, null)
         assertEquals(listOf("bank.example"), found.matches.map { it.name })
         assertTrue(found.matches.single().exact)
@@ -158,13 +174,37 @@ class SavesTest {
     }
 
     @Test
+    fun theCoreRefusesASiteSavedForHttpsOnAPlainTextPage() {
+        val draft = Saves.draft(chrome, browser = true, username = "me", password = "pw")!!
+        val core = store(draft.name, Saves.text(draft))
+        val plain = Requests.build(chrome.copy(webScheme = "http"), browser = true) { true }!!
+        assertEquals(emptyList<String>(), core.query(plain, null).matches.map { it.name })
+        assertThrows(MobileException.NotFound::class.java) { core.fill(plain, "s", "bank.example") }
+        val unknown = Requests.build(chrome.copy(webScheme = null), browser = true) { true }!!
+        assertEquals(listOf("bank.example"), core.query(unknown, null).matches.map { it.name })
+        assertEquals("pw", core.fill(unknown, "s", "bank.example").password)
+    }
+
+    @Test
+    fun theCoreFillsASiteSavedOnPlainTextOnBothSchemes() {
+        val plainChrome = chrome.copy(webScheme = "http")
+        val draft = Saves.draft(plainChrome, browser = true, username = "me", password = "pw")!!
+        val core = store(draft.name, Saves.text(draft))
+        for (caller in listOf(plainChrome, chrome)) {
+            val request = Requests.build(caller, browser = true) { true }!!
+            assertEquals(listOf("bank.example"), core.query(request, null).matches.map { it.name })
+            assertEquals("pw", core.fill(request, "s", "bank.example").password)
+        }
+    }
+
+    @Test
     fun theCoreFillsASavedAppOnlyWithItsCertificate() {
         val draft = Saves.draft(app, browser = false, username = "me", password = "pw")!!
         val core = store(draft.name, Saves.text(draft))
-        val signed = FillRequest(emptyList(), AppRequest("com.example.mail", listOf(cert)))
+        val signed = FillRequest(emptyList(), null, AppRequest("com.example.mail", listOf(cert)))
         assertEquals(listOf("com.example.mail"), core.query(signed, null).matches.map { it.name })
         assertEquals("pw", core.fill(signed, "s", "com.example.mail").password)
-        val other = FillRequest(emptyList(), AppRequest("com.example.mail", listOf("cd".repeat(32))))
+        val other = FillRequest(emptyList(), null, AppRequest("com.example.mail", listOf("cd".repeat(32))))
         assertEquals(emptyList<String>(), core.query(other, null).matches.map { it.name })
     }
 }

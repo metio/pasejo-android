@@ -29,7 +29,7 @@ class FillModelTest {
     }
 
     private val targets = Targets("u", "p", "o")
-    private val site = Caller("com.android.chrome", listOf("AB"), "bank.example")
+    private val site = Caller("com.android.chrome", listOf("AB"), "bank.example", "https")
 
     private fun model(
         device: FakeDevice? = FakeDevice(),

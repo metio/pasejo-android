@@ -22,12 +22,17 @@ final class Screens {
     static LinearLayout column(Activity activity) {
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setOnApplyWindowInsetsListener((view, insets) -> {
+        inset(column);
+        return column;
+    }
+
+    /** Keeps `view`'s content clear of the system bars. */
+    static void inset(View view) {
+        view.setOnApplyWindowInsetsListener((target, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            target.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
-        return column;
     }
 
     static EditText field(Activity activity, String label, String hint, int inputType) {

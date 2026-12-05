@@ -3,29 +3,41 @@
 
 package wtf.metio.pasejo
 
+import android.app.assist.AssistStructure
 import android.content.Intent
 import android.os.SystemClock
 import android.view.autofill.AutofillManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.AfterClass
-import org.junit.Assert.assertTrue
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DecryptionIdentity
+import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.FillRequest
+import wtf.metio.pasejo.core.SaveOutcome
+import wtf.metio.pasejo.core.generateSecret
+import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.testapp.CodeActivity
 import wtf.metio.pasejo.testapp.LoginActivity
 import wtf.metio.pasejo.testapp.SearchActivity
+import wtf.metio.pasejo.testapp.WebLoginActivity
 
 /**
  * pasejo as the system's autofill service, against forms of another app
@@ -51,8 +63,9 @@ class AutofillTest {
      * Starts the form and waits for its window, so a field found afterwards
      * belongs to it rather than to the form an earlier test left on screen.
      */
-    private fun open(activity: Class<*>) {
+    private fun open(activity: Class<*>, extras: (Intent) -> Unit = {}) {
         val start = Intent().setClassName(testPackage, activity.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        extras(start)
         assertTrue("no window for ${activity.simpleName}", ui.performActionAndWait({ instrumentation.context.startActivity(start) }, Until.newWindow(), TIMEOUT))
         assertNotNull(ui.wait(Until.hasObject(By.pkg(testPackage).depth(0)), TIMEOUT))
         ui.waitForIdle()
@@ -272,6 +285,61 @@ class AutofillTest {
         assertNotNull(ui.wait(Until.hasObject(By.desc("code")), TIMEOUT))
         ui.waitForIdle()
         assertTrue(ui.findObject(By.desc("code")).text in setOf(null, "", "Code"))
+    }
+
+    /**
+     * The caller [FillActivity] reads from the structure the system hands
+     * it when pasejo's entry is chosen on a form reporting `page`.
+     */
+    private fun callerOn(page: String): Caller? {
+        val intent = AtomicReference<Intent>()
+        val monitor = ActivityLifecycleCallback { activity, stage ->
+            if (activity is FillActivity && stage == Stage.PRE_ON_CREATE) intent.compareAndSet(null, activity.intent)
+        }
+        ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(monitor)
+        try {
+            for (attempt in 1..ATTEMPTS) {
+                open(WebLoginActivity::class.java) { it.putExtra(WebLoginActivity.EXTRA_PAGE, page) }
+                focus("username")
+                val offered = ui.wait(Until.findObject(By.text(entry)), TIMEOUT) ?: continue
+                offered.click()
+                if (until { intent.get() != null }) break
+            }
+        } finally {
+            ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(monitor)
+        }
+        val structure = intent.get()?.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
+        assertNotNull("no structure for $page", structure)
+        return Forms.read(instrumentation.targetContext, structure!!)?.caller
+    }
+
+    /**
+     * Android derives the web scheme from the page a form reports, and a
+     * page reported without a scheme leaves it unknown. A browser's request
+     * carries the scheme, so the core refuses a credential stored for
+     * https on a page on http and fills it on the others.
+     */
+    @Test
+    fun aWebPageReportsItsSchemeAndAPlainTextPageGetsNoCredentialStoredForHttps() {
+        val core = FileStores()
+        val identity = DecryptionIdentity.postQuantum(softwareXwing(generateSecret()))
+        val created = core.create("s", "Saved", "test", identity)
+        core.setSecret("s", "bank", "pw\nurl: https://bank.example")
+        core.committed("s", (core.save("s", created, identity) as SaveOutcome.Write).bytes)
+        val cases = listOf(
+            Triple("http://bank.example/login", "http", emptyList()),
+            Triple("https://bank.example/login", "https", listOf("bank")),
+            Triple("bank.example", null, listOf("bank")),
+        )
+        for ((page, scheme, found) in cases) {
+            val caller = callerOn(page)
+            assertEquals(page, "bank.example", caller?.webDomain)
+            assertEquals(page, scheme, caller?.webScheme)
+            val request = Requests.build(caller!!, browser = true) { true }
+            assertEquals(page, FillRequest(listOf("bank.example"), scheme, null), request)
+            assertEquals(page, found, core.query(request!!, null).matches.map { it.name })
+            ui.pressBack()
+        }
     }
 
     @Test

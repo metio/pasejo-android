@@ -12,12 +12,16 @@ class FormsTest {
     private val username = FieldInfo(hints = listOf("username"))
     private val password = FieldInfo(hints = listOf("password"))
 
-    private fun page(domain: String?, vararg children: Node<String>) = Node(webDomain = domain, children = children.toList())
+    private fun page(domain: String?, vararg children: Node<String>) =
+        Node(webDomain = domain, webScheme = domain?.let { "https" }, children = children.toList())
+
+    private fun page(domain: String, scheme: String?, vararg children: Node<String>) =
+        Node(webDomain = domain, webScheme = scheme, children = children.toList())
 
     @Test
     fun fieldsTakeTheDomainOfThePage() {
         val found = Forms.find(listOf(page("bank.example", Node("u", username), Node("p", password))))
-        assertEquals(Found(Targets("u", "p", null), "bank.example"), found)
+        assertEquals(Found(Targets("u", "p", null), "bank.example", "https"), found)
     }
 
     @Test
@@ -25,6 +29,28 @@ class FormsTest {
         val frame = page("ads.example", Node("u", username), Node("p", password))
         val found = Forms.find(listOf(page("bank.example", frame)))
         assertEquals("ads.example", found?.webDomain)
+    }
+
+    @Test
+    fun fieldsTakeTheSchemeOfThePageThatNamesTheirDomain() {
+        for (scheme in listOf("http", "https", null)) {
+            val found = Forms.find(listOf(page("bank.example", scheme, Node("u", username), Node("p", password))))
+            assertEquals(Found(Targets("u", "p", null), "bank.example", scheme), found)
+        }
+    }
+
+    @Test
+    fun aFrameKeepsItsOwnSchemeAndANodeWithoutDomainInheritsBoth() {
+        val inner = Node<String>(webScheme = "https", children = listOf(Node("p", password)))
+        val frame = page("bank.example", "http", Node("u", username), inner)
+        val found = Forms.find(listOf(page("bank.example", "https", frame)))
+        assertEquals(Found(Targets("u", "p", null), "bank.example", "http"), found)
+    }
+
+    @Test
+    fun aFormSpanningTwoSchemesOfOneSiteIsNotFilled() {
+        val frame = page("bank.example", "http", Node("p", password))
+        assertNull(Forms.find(listOf(page("bank.example", "https", Node("u", username), frame))))
     }
 
     @Test
@@ -36,7 +62,7 @@ class FormsTest {
     @Test
     fun anAppFormHasNoDomain() {
         val found = Forms.find(listOf(page(null, Node("u", username), Node("p", password))))
-        assertEquals(Found(Targets("u", "p", null), null), found)
+        assertEquals(Found(Targets("u", "p", null), null, null), found)
     }
 
     @Test
@@ -49,7 +75,7 @@ class FormsTest {
     fun aFormWithOnlyACodeFieldIsFilled() {
         val code = FieldInfo(htmlAutocomplete = "one-time-code")
         val found = Forms.find(listOf(page("bank.example", Node("o", code))))
-        assertEquals(Found(Targets(null, null, "o"), "bank.example"), found)
+        assertEquals(Found(Targets(null, null, "o"), "bank.example", "https"), found)
     }
 
     @Test
@@ -71,7 +97,7 @@ class FormsTest {
     @Test
     fun aLoginTakesTheTextsOfItsFields() {
         val login = Forms.login(listOf(listOf(page("bank.example", Node("u", username, text = "me"), Node("p", password, text = "pw")))))
-        assertEquals(Login(Found(Targets("u", "p", null), "bank.example"), "me", "pw"), login)
+        assertEquals(Login(Found(Targets("u", "p", null), "bank.example", "https"), "me", "pw"), login)
     }
 
     @Test

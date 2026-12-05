@@ -13,39 +13,49 @@ class RequestsTest {
     private val cert = "AB".repeat(32)
 
     @Test
-    fun aBrowserAsksForItsWebDomain() {
-        val caller = Caller("com.android.chrome", listOf(cert), " Login.Example.COM ")
-        assertEquals(FillRequest(listOf("login.example.com"), null), Requests.build(caller, browser = true) { true })
+    fun aBrowserAsksForItsWebDomainOnItsScheme() {
+        val caller = Caller("com.android.chrome", listOf(cert), " Login.Example.COM ", "HTTPS")
+        assertEquals(FillRequest(listOf("login.example.com"), "https", null), Requests.build(caller, browser = true) { true })
+        val plain = caller.copy(webScheme = "http")
+        assertEquals(FillRequest(listOf("login.example.com"), "http", null), Requests.build(plain, browser = true) { true })
+    }
+
+    @Test
+    fun aBrowserThatReportsNoSchemeLeavesItUnknown() {
+        for (scheme in listOf(null, "", " ")) {
+            val caller = Caller("com.android.chrome", listOf(cert), "login.example.com", scheme)
+            assertEquals(FillRequest(listOf("login.example.com"), null, null), Requests.build(caller, browser = true) { true })
+        }
     }
 
     @Test
     fun aBrowserWithoutWebDomainAsksForNothing() {
-        assertNull(Requests.build(Caller("com.android.chrome", listOf(cert), null), browser = true) { true })
-        assertNull(Requests.build(Caller("com.android.chrome", listOf(cert), " "), browser = true) { true })
+        assertNull(Requests.build(Caller("com.android.chrome", listOf(cert), null, "https"), browser = true) { true })
+        assertNull(Requests.build(Caller("com.android.chrome", listOf(cert), " ", "https"), browser = true) { true })
     }
 
     @Test
     fun anAppsWebDomainIsIgnored() {
-        val caller = Caller("com.example.mail", listOf(cert), "bank.example")
+        val caller = Caller("com.example.mail", listOf(cert), "bank.example", "http")
         val request = Requests.build(caller, browser = false) { false }
-        assertEquals(FillRequest(emptyList(), AppRequest("com.example.mail", listOf(cert))), request)
+        assertEquals(FillRequest(emptyList(), null, AppRequest("com.example.mail", listOf(cert))), request)
     }
 
     @Test
     fun anAppGetsOnlyVerifiedDomainsOfItsPackageName() {
         val asked = mutableListOf<String>()
-        val request = Requests.build(Caller("com.example.mail", listOf(cert), null), browser = false) {
+        val request = Requests.build(Caller("com.example.mail", listOf(cert), null, null), browser = false) {
             asked += it
             true
         }
         assertEquals(listOf("example.com"), asked)
         assertEquals(listOf("example.com"), request!!.domains)
-        val refused = Requests.build(Caller("com.example.mail", listOf(cert), null), browser = false) { false }
+        val refused = Requests.build(Caller("com.example.mail", listOf(cert), null, null), browser = false) { false }
         assertEquals(emptyList<String>(), refused!!.domains)
     }
 
     @Test
     fun anAppWithoutCertificatesAsksForNothing() {
-        assertNull(Requests.build(Caller("com.example.mail", emptyList(), null), browser = false) { true })
+        assertNull(Requests.build(Caller("com.example.mail", emptyList(), null, null), browser = false) { true })
     }
 }

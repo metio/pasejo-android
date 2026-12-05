@@ -33,12 +33,14 @@ data class Node<Id>(
     val id: Id? = null,
     val info: FieldInfo = FieldInfo(),
     val webDomain: String? = null,
+    /** The scheme of the page `webDomain` names; `null` when the platform reports none. */
+    val webScheme: String? = null,
     val children: List<Node<Id>> = emptyList(),
     val text: String? = null,
 )
 
-/** The fields of one form and the web domain they were reported under. */
-data class Found<Id>(val targets: Targets<Id>, val webDomain: String?)
+/** The fields of one form and the web domain and scheme they were reported under. */
+data class Found<Id>(val targets: Targets<Id>, val webDomain: String?, val webScheme: String?)
 
 /** The login a save request carries: its form, and what the username and password fields hold. */
 data class Login<Id>(val found: Found<Id>, val username: String?, val password: String?)
@@ -46,26 +48,28 @@ data class Login<Id>(val found: Found<Id>, val username: String?, val password: 
 /** Reads forms and callers out of autofill structures. */
 object Forms {
     /**
-     * The fields to fill and their web domain. Every field takes the domain
-     * of its nearest node that reports one, so a frame from another site
-     * keeps its own domain; a form whose fields come from different domains
-     * is not filled.
+     * The fields to fill and their web domain and scheme. Every field
+     * takes the domain and scheme of its nearest node that reports a
+     * domain, so a frame from another site keeps its own; a form whose
+     * fields come from different domains, or from one domain on different
+     * schemes, is not filled.
      */
     fun <Id> find(roots: List<Node<Id>>): Found<Id>? {
         val fields = mutableListOf<Pair<Id, FieldInfo>>()
-        val domains = HashMap<Id, String?>()
-        fun visit(node: Node<Id>, inherited: String?) {
-            val domain = node.webDomain ?: inherited
+        val sites = HashMap<Id, Pair<String?, String?>>()
+        fun visit(node: Node<Id>, inherited: Pair<String?, String?>) {
+            val site = if (node.webDomain != null) node.webDomain to node.webScheme else inherited
             node.id?.let { id ->
                 fields += id to node.info
-                domains[id] = domain
+                sites[id] = site
             }
-            node.children.forEach { visit(it, domain) }
+            node.children.forEach { visit(it, site) }
         }
-        roots.forEach { visit(it, null) }
+        roots.forEach { visit(it, null to null) }
         val targets = Targets.pick(fields) ?: return null
-        val chosen = targets.ids.map { domains.getValue(it) }.toSet()
-        return if (chosen.size == 1) Found(targets, chosen.single()) else null
+        val chosen = targets.ids.map { sites.getValue(it) }.toSet()
+        val (domain, scheme) = chosen.singleOrNull() ?: return null
+        return Found(targets, domain, scheme)
     }
 
     /**
@@ -90,14 +94,14 @@ object Forms {
     fun read(context: Context, structure: AssistStructure): Form? {
         val packageName = callerOf(context, structure) ?: return null
         val found = find(roots(structure)) ?: return null
-        return Form(found.targets, Caller(packageName, certificates(context, packageName), found.webDomain))
+        return Form(found.targets, Caller(packageName, certificates(context, packageName), found.webDomain, found.webScheme))
     }
 
     /** The caller and login of a save request's structures, oldest first; see [login]. */
     fun readLogin(context: Context, structures: List<AssistStructure>): Pair<Caller, Login<AutofillId>>? {
         val packageName = structures.lastOrNull()?.let { callerOf(context, it) } ?: return null
         val login = login(structures.map(::roots)) ?: return null
-        return Caller(packageName, certificates(context, packageName), login.found.webDomain) to login
+        return Caller(packageName, certificates(context, packageName), login.found.webDomain, login.found.webScheme) to login
     }
 
     /** The package that shows `structure`, or `null` for pasejo's own screens. */
@@ -121,6 +125,7 @@ object Forms {
                 hint = view.hint,
             ),
             webDomain = view.webDomain,
+            webScheme = view.webScheme,
             children = (0 until view.childCount).map { node(view.getChildAt(it)) },
             text = view.autofillValue?.takeIf { text && it.isText }?.textValue?.toString(),
         )
