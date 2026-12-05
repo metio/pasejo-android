@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
                 onLock = model::lock,
                 deviceProblem = current.deviceProblem,
                 outdated = current.outdated,
+                keyMove = current.keyMove,
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,

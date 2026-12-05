@@ -46,6 +46,9 @@
     <string name="keys_create_subtitle">Protect this phone\'s new keys with your screen lock</string>
     <string name="keys_move_description">Open the stores and move this phone to post-quantum keys, once</string>
     <string name="keys_move_seal_description">Seal this phone\'s new post-quantum keys with your screen lock</string>
+    <string name="keys_retire_description">Drop this phone\'s old classic key, which nothing uses any more</string>
+    <string name="keys_move_blocked">These stores still use this phone\'s old classic key, because they list other classic keys: %1$s. They move once those people have post-quantum keys.</string>
+    <string name="keys_move_server_waiting">Some of the server\'s stores still use this phone\'s old classic key until an admin of the organization opens pasejo, which gives them new keys.</string>
     <string name="unlock_period">Stay unlocked for</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -200,6 +203,7 @@
     <string name="refusal_recipient_unsupported">This phone cannot encrypt to that recipient.</string>
     <string name="refusal_recipient_listed">That recipient is already listed.</string>
     <string name="refusal_device_recipient">This phone stays a recipient, so it can read what it saves.</string>
+    <string name="refusal_classic_recipients">This store lists other people\'s classic keys, which a post-quantum key cannot share a file with.</string>
     <string name="refusal_not_last_save">The written file is not the last save.</string>
     <string name="refusal_not_a_store_file">The file holds no store.</string>
     <string name="refusal_encryption_failed">The store could not be encrypted.</string>

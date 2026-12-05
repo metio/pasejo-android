@@ -285,6 +285,19 @@ class PasejoApp : Application() {
         clock.unlock(seconds)
         scheduleExpiry()
         upgradeSigning()
+        vault.keyMove?.let(::keysMoved)
+    }
+
+    /**
+     * Records what the unlock's key move reached: a server device whose
+     * recipient changed is the device of the current recipient now, and a
+     * previous identity nothing needs any more is dropped.
+     */
+    private fun keysMoved(move: KeyMove) {
+        runCatching {
+            if (move.deviceRecipient != null && move.deviceRecipient == keys.recipient()) keys.enrolled()
+            if (move.done) keys.retirePrevious()
+        }.onFailure { Log.w(TAG, "the key move could not be recorded", it) }
     }
 
     fun lock() {
@@ -331,10 +344,11 @@ class PasejoApp : Application() {
     }
 
     /**
-     * This phone's age recipient, which a store file must be encrypted to:
-     * the classic one while store files still open with it.
+     * This phone's age recipient, which a store file is encrypted to for
+     * this phone to open it: the current one, post-quantum for every key
+     * that moved.
      */
-    fun ageRecipient(): String = keys.fileRecipient()
+    fun ageRecipient(): String = keys.recipient()
 
     /**
      * Forgets the server device, the store files, the repository set-up

@@ -19,9 +19,91 @@ class KeyMoveTest {
     private val previous = DecryptionIdentity.classic(softwareAgreement(generateSecret()))
 
     @Test
-    fun storeFilesOpenWithThePreviousIdentityWhileItIsKept() {
-        assertSame(previous, Identities(current, previous).files)
-        assertSame(current, Identities(current).files)
+    fun aFileOpensWithTheIdentityItsRecipientBelongsTo() {
+        assertSame(previous, Identities(current, previous).forRecipient(previous.recipient()))
+        assertSame(current, Identities(current, previous).forRecipient(current.recipient()))
+        assertSame(current, Identities(current, previous).forRecipient(null))
+        assertSame(current, Identities(current).forRecipient(previous.recipient()))
+    }
+
+    @Test
+    fun aDeviceWithThePreviousRecipientMovesToTheCurrentOneAndOpensWithBoth() {
+        val device = FakeDevice().apply { state = """{"recipient":"${previous.recipient()}"}""" }
+        val identities = Identities(current, previous)
+        assertTrue(identities.moveDevice(device))
+        assertEquals(listOf(current.recipient()), device.changedTo)
+        assertEquals(current.recipient(), device.recipient())
+        identities.unlock(device)
+        assertEquals(current to previous, device.unlockedMoving)
+        assertEquals(emptyList<DecryptionIdentity>(), device.unlockedWith)
+        // A moved device changes nothing more.
+        assertFalse(identities.moveDevice(device))
+        assertEquals(1, device.changedTo.size)
+    }
+
+    @Test
+    fun aDeviceMovesOnlyFromThePreviousRecipient() {
+        val other = FakeDevice().apply { state = """{"recipient":"age1someoneelse"}""" }
+        assertFalse(Identities(current, previous).moveDevice(other))
+        val classic = FakeDevice().apply { state = """{"recipient":"${previous.recipient()}"}""" }
+        assertFalse(Identities(current).moveDevice(classic))
+        assertEquals(emptyList<String>(), other.changedTo + classic.changedTo)
+    }
+
+    @Test
+    fun anUnlockOfTheAppMovesTheDeviceAndSaysWhatWaitsForAnAdmin() {
+        val device = FakeDevice().apply {
+            state = """{"recipient":"${previous.recipient()}"}"""
+            keysMoved = false
+        }
+        val env = FakeEnvironment(device)
+        env.periodOpen = false
+        env.authentication = Result.success { current }
+        env.previous = { previous }
+        env.move = true
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        env.finishAll()
+        model.unlock()
+        env.finishAll()
+        assertEquals(listOf(current.recipient()), device.changedTo)
+        assertEquals(current to previous, device.unlockedMoving)
+        val route = model.ui.route as Route.Stores
+        assertEquals(listOf("text ${R.string.keys_move_server_waiting} []"), route.keyMove)
+        assertEquals(KeyMove(emptyList(), serverWaiting = true, done = false, deviceRecipient = current.recipient()), env.vault.keyMove)
+    }
+
+    @Test
+    fun aMoveIsDoneOnceNoStoreKeepsKeysForThePreviousRecipient() {
+        val device = FakeDevice().apply { state = """{"recipient":"${current.recipient()}"}""" }
+        val vault = Vault({ device }, FileSource(FakeFileStores(), FakeStoreFileList(), FakeDocuments()))
+        vault.open(Identities(current, previous, move = true))
+        assertEquals(KeyMove(emptyList(), serverWaiting = false, done = true, deviceRecipient = current.recipient()), vault.keyMove)
+        assertTrue(device.changedTo.isEmpty())
+    }
+
+    @Test
+    fun aFailedChangeOfKeysLeavesTheDeviceOpenAndTheMoveUndone() {
+        val device = FakeDevice().apply {
+            state = """{"recipient":"${previous.recipient()}"}"""
+            changeKeysError = MobileException.Network("offline")
+        }
+        val vault = Vault({ device }, FileSource(FakeFileStores(), FakeStoreFileList(), FakeDocuments()))
+        vault.open(Identities(current, previous, move = true))
+        assertTrue(device.unlocked)
+        assertEquals(listOf(current), device.unlockedWith)
+        assertEquals(false, vault.keyMove?.done)
+        assertEquals(false, vault.keyMove?.serverWaiting)
+    }
+
+    @Test
+    fun autofillMovesNothing() {
+        val device = FakeDevice().apply { state = """{"recipient":"${previous.recipient()}"}""" }
+        val vault = Vault({ device }, FileSource(FakeFileStores(), FakeStoreFileList(), FakeDocuments()))
+        vault.open(Identities(current, previous))
+        assertTrue(device.changedTo.isEmpty())
+        assertNull(vault.keyMove)
     }
 
     @Test

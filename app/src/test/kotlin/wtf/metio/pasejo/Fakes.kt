@@ -106,6 +106,16 @@ class FakeDevice : DeviceInterface {
 
     /** Runs when the device unlocks, before it opens its stores. */
     var onUnlock: () -> Unit = {}
+
+    /** The current and previous identity of the last unlock while the device's keys move. */
+    var unlockedMoving: Pair<DecryptionIdentity, DecryptionIdentity>? = null
+
+    /** The recipients the device's keys changed to, in order; a change writes the recipient into [state]. */
+    val changedTo = mutableListOf<String>()
+    var changeKeysError: Throwable? = null
+
+    /** What [keysMoved] answers: whether no store keeps keys wrapped to the recipient the last change replaced. */
+    var keysMoved = true
     val outsideCalls = mutableListOf<String>()
     val secrets = mutableMapOf("mail" to "hunter2\nuser: me")
 
@@ -203,7 +213,21 @@ class FakeDevice : DeviceInterface {
     override fun upgradeSigning() = call("upgradeSigning")
 
     // The screens these fakes stand behind make none of these calls.
-    override fun changeKeys(identity: DecryptionIdentity) = unused()
+    override fun changeKeys(identity: DecryptionIdentity) {
+        call("changeKeys")
+        changeKeysError?.let { throw it }
+        changedTo += identity.recipient()
+        state = org.json.JSONObject(state).put("recipient", identity.recipient()).toString()
+    }
+    override fun keysMoved() = keysMoved.also { call("keysMoved") }
+    override fun unlockWith(identity: DecryptionIdentity, previous: DecryptionIdentity?): List<StoreView> = unused()
+    override fun unlockMoving(identity: DecryptionIdentity, previous: DecryptionIdentity): List<StoreView> {
+        call("unlockMoving")
+        unlockedMoving = identity to previous
+        unlockError?.let { throw it }
+        unlocked = true
+        return stores()
+    }
     override fun foundOrganization(name: String): OrgInfo = unused()
     override fun beginPasskeySignUp(
         client: PasskeyClient,
@@ -446,6 +470,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     override fun setPolicy(organization: PolicyView?) {
         events += "setPolicy"
     }
+    override fun moveDevice(id: String, identity: DecryptionIdentity) = unused()
     override fun close(id: String) {
         open.remove(id)
     }
@@ -924,11 +949,14 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override fun authenticate(done: (Result<() -> Identities>) -> Unit) {
         events += "authenticate"
         authentications++
-        done(requireNotNull(authentication).map { identity -> { Identities(identity(), previous?.invoke()) } })
+        done(requireNotNull(authentication).map { identity -> { Identities(identity(), previous?.invoke(), move) } })
     }
 
     /** The previous identity an authentication opens beside [authentication]'s, if any. */
     var previous: (() -> DecryptionIdentity)? = null
+
+    /** Whether authentications come from the app's own screen, whose unlock moves keys. */
+    var move = false
     override fun opened() {
         periodOpen = true
     }

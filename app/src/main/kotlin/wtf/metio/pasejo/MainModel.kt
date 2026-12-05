@@ -154,6 +154,8 @@ sealed interface Route {
         val outdated: String? = null,
         /** Whether the server device has to be set up again, so the screen offers that. */
         val reenroll: Boolean = false,
+        /** What still keeps this phone's previous, classic key in use after its move to post-quantum keys. */
+        val keyMove: List<String> = emptyList(),
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -702,6 +704,23 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             join = joinProblem != null,
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
             reenroll = env.reenrollRequired && device != null,
+            keyMove = keyMoveNotices(vault.keyMove),
+        )
+    }
+
+    /**
+     * The notices of a key move that is not done: the store files other
+     * classic recipients keep on this phone's previous key, named with
+     * those recipients, and server stores waiting for an admin.
+     */
+    private fun keyMoveNotices(move: KeyMove?): List<String> {
+        if (move == null) return emptyList()
+        val blocked = move.blocked.takeIf { it.isNotEmpty() }?.joinToString("; ") { store ->
+            "${store.label} (${store.recipients.joinToString(", ")})"
+        }
+        return listOfNotNull(
+            blocked?.let { env.text(R.string.keys_move_blocked, it) },
+            env.text(R.string.keys_move_server_waiting).takeIf { move.serverWaiting },
         )
     }
 
@@ -1051,7 +1070,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val id = syncStore ?: return
         if (working) return
         busy(R.string.syncing)
-        env.withIdentityAfter({ env.vault.files.pullForSync(id) }, { identity, pulled -> env.vault.files.sync(id, identity, pulled) }) { result ->
+        env.withIdentitiesAfter({ env.vault.files.pullForSync(id) }, { identities, pulled -> env.vault.files.sync(id, identities, pulled) }) { result ->
             syncProblem = null
             result.onSuccess { outcome ->
                 when (outcome) {
@@ -1383,7 +1402,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             saveProblem = env.describe(error)
             return render()
         }
-        env.withIdentityAfter({ editor.reread(store.id) }, { identity, read -> editor.reopen(store.id, identity, read) }) { result ->
+        env.withIdentitiesAfter({ editor.reread(store.id) }, { identities, read -> editor.reopen(store.id, identities, read) }) { result ->
             result.onSuccess { forgetEdits() }
             result.onFailure { saveProblem = env.describe(it) }
             render()
@@ -1545,7 +1564,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 val merged: (Result<SaveResult>) -> Unit = { result ->
                     result.fold({ saving(store, value, it, authenticated = true, saved) }, ::saveFailed)
                 }
-                env.withIdentityAfter({ editorOf(store).reread(store.id) }, { identity, read -> editorOf(store).save(store.id, identity, read) }, merged)
+                env.withIdentitiesAfter({ editorOf(store).reread(store.id) }, { identities, read -> editorOf(store).save(store.id, identities, read) }, merged)
             }
             is SaveResult.Conflicts -> {
                 if (this.store?.id != store.id) {

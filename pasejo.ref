@@ -4,4 +4,4 @@
 # The metio/pasejo commit whose pasejo-mobile and pasejo-git the app builds:
 # Verify checks out this commit and the release workflow ships it. A full
 # 40-character SHA; dev/pasejo-ref.sh reads it.
-eed1c61431c7d8a09e3276274dfee2b4bde46eca
+8db0146c1141494f72d2445509ae59a64181f262

@@ -305,13 +305,12 @@ class DeviceKeysTest {
             assertEquals(keys.recipient(), moved.current.recipient())
             assertEquals(classic, moved.previous?.recipient())
             assertEquals(classic, keys.previousRecipient())
-            assertEquals(classic, keys.fileRecipient())
-            assertEquals("Probe", FileStores().open("probe", "Probe", file, moved.files).label)
+            assertEquals("Probe", FileStores().open("probe", "Probe", file, moved.forRecipient(classic)).label)
             assertTrue("$tier", opensWhatTheRecipientReceives(moved.current))
             // Every later unlock opens both identities with one cipher.
             val later = keys.identities(keys.unsealCipher()) { fail("moved twice"); it }
             assertEquals(keys.recipient(), later.current.recipient())
-            assertEquals("Probe", FileStores().open("probe", "Probe", file, later.files).label)
+            assertEquals("Probe", FileStores().open("probe", "Probe", file, later.forRecipient(classic)).label)
             keys.destroy()
         }
     }
@@ -355,6 +354,33 @@ class DeviceKeysTest {
                 if (tier == Tier.SEALED) assertEquals(if (keep) 92 else 60, File(dir, "identity.sealed").length())
                 keys.destroy()
             }
+        }
+    }
+
+    @Test
+    fun aPreviousIdentityNothingNeedsIsDropped() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            keys.identities(keys.unsealCipher()) { it }
+            val recipient = keys.recipient()
+            keys.retirePrevious()
+            if (tier == Tier.SEALED) {
+                assertTrue(keys.retireDue)
+                // Autofill's unlock asks nothing and keeps the identity.
+                assertNotNull(keys.identities(keys.unsealCipher()).previous)
+                // Without the authentication requirement the seal asks
+                // nothing; BiometricTest covers the prompt on a phone.
+                val identities = keys.identities(keys.unsealCipher()) { it }
+                assertNull(identities.previous)
+                assertEquals(60, File(dir, "identity.sealed").length())
+            }
+            assertNull("$tier", keys.previousRecipient())
+            assertFalse("$tier", keys.retireDue)
+            val later = keys.identities(keys.unsealCipher()) { it }
+            assertNull("$tier", later.previous)
+            assertEquals("$tier", recipient, later.current.recipient())
+            assertTrue("$tier", opensWhatTheRecipientReceives(later.current))
+            keys.destroy()
         }
     }
 

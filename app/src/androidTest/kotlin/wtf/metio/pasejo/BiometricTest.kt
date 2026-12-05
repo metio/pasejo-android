@@ -11,6 +11,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -85,6 +88,19 @@ class BiometricTest {
         assertThrows(Exception::class.java) { keys.identity(keys.unsealCipher()) }
         val cipher = authenticate(keys.unsealCipher())
         assertTrue(opensWhatTheRecipientReceives(keys.identity(cipher)))
+    }
+
+    @Test
+    fun theSealedTierMovesAndLaterDropsItsClassicIdentityWithOneMorePromptEach() {
+        keys.createClassic(Tier.SEALED)
+        val classic = keys.recipient()
+        val moved = keys.identities(authenticate(keys.unsealCipher()), ::authenticate)
+        assertEquals(classic, moved.previous?.recipient())
+        keys.retirePrevious()
+        val dropped = keys.identities(authenticate(keys.unsealCipher()), ::authenticate)
+        assertNull(dropped.previous)
+        assertFalse(keys.retireDue)
+        assertTrue(opensWhatTheRecipientReceives(keys.identity(authenticate(keys.unsealCipher()))))
     }
 
     private companion object {

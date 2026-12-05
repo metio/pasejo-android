@@ -3,7 +3,6 @@
 
 package wtf.metio.pasejo
 
-import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.MobileException
 
@@ -61,19 +60,19 @@ fun Platform.reopenDevice(done: (Result<Unit>) -> Unit) = withIdentities({ ident
 
 /** Authenticates, opens `file` and lists it once it opened; see [joining]. */
 fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) =
-    joining({ vault.files.fetch(listOf(file)) }, done) { identity, fetched -> vault.files.add(file, identity, fetched) }
+    joining({ vault.files.fetch(listOf(file)) }, done) { identities, fetched -> vault.files.add(file, identities, fetched) }
 
 /**
- * Authenticates, creates the store of `file` with this phone as its only
- * recipient, named `deviceName`, writes it to the new document and lists
- * it. The new store is open at once; see [joining].
+ * Authenticates, creates the store of `file` with this phone's current
+ * recipient as its only one, named `deviceName`, writes it to the new
+ * document and lists it. The new store is open at once; see [joining].
  */
 fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) =
-    joining({ Fetched.NOTHING }, done) { identity, _ -> vault.files.create(file, deviceName, identity) }
+    joining({ Fetched.NOTHING }, done) { identities, _ -> vault.files.create(file, deviceName, identities.current) }
 
 /** Authenticates, opens the store of the repository set up in `file` and lists it once it opened; see [joining]. */
 fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) =
-    joining({ vault.files.fetch(listOf(file)) }, done) { identity, fetched -> vault.files.addRepository(file, identity, fetched) }
+    joining({ vault.files.fetch(listOf(file)) }, done) { identities, fetched -> vault.files.addRepository(file, identities, fetched) }
 
 /**
  * Connects trusting `shown`, the key the host of `store` presented instead
@@ -89,8 +88,8 @@ fun Platform.trustHostKey(store: String, shown: String, done: (Result<Unit>) -> 
     joining({ vault.files.fetchTrusting(store, shown) }, { result ->
         if (result.isSuccess) return@joining done(result)
         background({ vault.files.untrust(store) }) { done(result) }
-    }, except = store) { identity, fetched ->
-        vault.files.trustPresentedKey(store, shown, identity, fetched)
+    }, except = store) { identities, fetched ->
+        vault.files.trustPresentedKey(store, shown, identities, fetched)
     }
 }
 
@@ -101,16 +100,16 @@ fun Platform.trustHostKey(store: String, shown: String, done: (Result<Unit>) -> 
  * itself, so a store added or trusted now never stands alone in an
  * unlock period.
  */
-private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (DecryptionIdentity, Fetched) -> Unit) =
+private fun Platform.joining(fetch: () -> Fetched, done: (Result<Unit>) -> Unit, except: String? = null, work: (Identities, Fetched) -> Unit) =
     prepared({ closedStores(except) + fetch() }, done) { identities, fetched ->
         val open = unlocked()
-        work(identities.files, fetched)
+        work(identities, fetched)
         if (!open) vault.open(identities, fetched)
     }
 
 /**
- * Reads what opening needs through [withIdentityAfter], then runs `open`
- * with the identity and starts the unlock period.
+ * Reads what opening needs through [withIdentitiesAfter], then runs `open`
+ * with the identities and starts the unlock period.
  */
 private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, open: (Identities, F) -> Unit) =
     withIdentitiesAfter(fetch, { identities, read -> persisting { open(identities, read) } }) { result ->
@@ -153,14 +152,10 @@ fun Platform.deviceProblem(): String? {
 /**
  * Runs `fetch` as one request, which reaches git hosts with keys that need
  * no authentication, then authenticates and runs `work` with what it read
- * as another, so a slow host never spends a hardware key's short window.
- * A lock while either ran wins, since a lock closes the fetched
- * repositories and the stores.
+ * and the identities as another, so a slow host never spends a hardware
+ * key's short window. A lock while either ran wins, since a lock closes
+ * the fetched repositories and the stores.
  */
-fun <F, T> Platform.withIdentityAfter(fetch: () -> F, work: (DecryptionIdentity, F) -> T, done: (Result<T>) -> Unit) =
-    withIdentitiesAfter(fetch, { identities, read -> work(identities.files, read) }, done)
-
-/** [withIdentityAfter] with every identity the authentication opened. */
 fun <F, T> Platform.withIdentitiesAfter(fetch: () -> F, work: (Identities, F) -> T, done: (Result<T>) -> Unit) {
     val before = locks
     background(fetch) { fetched ->
@@ -179,12 +174,6 @@ fun <F, T> Platform.withIdentitiesAfter(fetch: () -> F, work: (Identities, F) ->
 /** What opening the other stores needs when they are closed, so the same authentication opens them too. */
 private fun Platform.closedStores(except: String? = null): Fetched =
     if (unlocked()) Fetched.NOTHING else vault.files.fetch(vault.files.listed().filter { it.id != except })
-
-/**
- * Authenticates and runs `work` with the identity store files open with
- * as one request; see [withIdentities].
- */
-fun <T> Platform.withIdentity(work: (DecryptionIdentity) -> T, done: (Result<T>) -> Unit) = withIdentities({ work(it.files) }, done)
 
 /**
  * Authenticates and runs `work` with the age identities as one request. A

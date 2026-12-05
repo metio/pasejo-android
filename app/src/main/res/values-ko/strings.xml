@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">화면 잠금으로 이 휴대전화의 새 키를 보호합니다</string>
     <string name="keys_move_description">저장소를 열고 이 휴대전화를 한 번 포스트 양자 키로 옮깁니다</string>
     <string name="keys_move_seal_description">화면 잠금으로 이 휴대전화의 새 포스트 양자 키를 봉인합니다</string>
+    <string name="keys_retire_description">더 이상 쓰이지 않는 이 휴대전화의 이전 기존 키를 삭제합니다</string>
+    <string name="keys_move_blocked">이 저장소들은 다른 기존 키를 포함하고 있어 아직 이 휴대전화의 이전 기존 키를 사용합니다: %1$s. 그 사람들이 포스트 양자 키를 갖게 되면 옮겨집니다.</string>
+    <string name="keys_move_server_waiting">조직의 관리자가 pasejo를 열어 새 키를 줄 때까지 서버의 일부 저장소는 이 휴대전화의 이전 기존 키를 계속 사용합니다.</string>
     <string name="unlock_period">잠금 해제 유지 시간</string>
     <string name="unlock_minutes">%1$d분</string>
     <string name="unlock_seconds">%1$d초</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">이 휴대전화는 해당 수신자용으로 암호화할 수 없습니다.</string>
     <string name="refusal_recipient_listed">해당 수신자는 이미 목록에 있습니다.</string>
     <string name="refusal_device_recipient">이 휴대전화는 저장한 내용을 읽을 수 있도록 수신자로 남습니다.</string>
+    <string name="refusal_classic_recipients">이 저장소에는 다른 사람의 기존 키가 있어 포스트 양자 키와 한 파일을 공유할 수 없습니다.</string>
     <string name="refusal_not_last_save">기록된 파일이 마지막 저장이 아닙니다.</string>
     <string name="refusal_not_a_store_file">파일에 저장소가 없습니다.</string>
     <string name="refusal_encryption_failed">저장소를 암호화할 수 없습니다.</string>

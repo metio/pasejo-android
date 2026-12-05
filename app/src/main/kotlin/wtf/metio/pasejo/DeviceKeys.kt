@@ -108,10 +108,17 @@ class DeviceKeys(
 
     /** Present while the signing key has to be replaced before the next device is created. */
     private val replaceSigningFile = File(dir, "signing.replace")
+
+    /**
+     * Present while the sealed tier's previous identity, which nothing
+     * needs any more, waits to be dropped at the next unlock that may ask
+     * for an authentication; see [retirePrevious].
+     */
+    private val retireFile = File(dir, "previous.retire")
     private val allFiles = listOf(
         tierFile, agreementPublicFile, sealedSigningFile, sealedAgreementFile,
         sealedMlDsaFile, xwingPublicFile, sealedIdentityFile, previousPublicFile,
-        enrolledFile, replaceSigningFile,
+        enrolledFile, replaceSigningFile, retireFile,
     )
 
     val tier: Tier?
@@ -132,8 +139,27 @@ class DeviceKeys(
      */
     fun previousRecipient(): String? = previousPublicFile.takeIf(File::exists)?.let { recipient(it.readBytes()) }
 
-    /** The recipient store files are encrypted to: the previous one while it is kept. */
-    fun fileRecipient(): String = previousRecipient() ?: recipient()
+    /**
+     * Drops the previous identity once nothing is encrypted to its
+     * recipient any more. The hardware tier only stops using its X25519
+     * key on its own, since that key stays as the X-Wing identity's
+     * classic half. The sealed tier keeps the X25519 secret sealed with
+     * the X-Wing seed, and sealing the seed alone needs an authentication,
+     * so it marks the identity for the next unlock that moves keys.
+     */
+    fun retirePrevious() {
+        if (!previousPublicFile.exists()) return
+        when (tier) {
+            Tier.HARDWARE -> previousPublicFile.delete()
+            Tier.SEALED -> retireFile.writeText("")
+            null -> Unit
+        }
+    }
+
+    /** Whether the sealed tier's previous identity waits to be dropped; see [retirePrevious]. */
+    val retireDue: Boolean
+        get() = retireFile.exists() && previousPublicFile.exists()
+
 
     /**
      * Whether the signing key must be replaced before the next device is
@@ -331,7 +357,11 @@ class DeviceKeys(
      * since its new key needs an authentication to seal, and drops the
      * RSA key the X25519 secret was sealed under. A move that fails, as
      * when the person cancels, leaves the keys classic for the next try
-     * and the unlock goes on with the classic identity.
+     * and the unlock goes on with the classic identity. With `move`, a
+     * previous identity marked by [retirePrevious] is dropped the same
+     * way, with one more authentication to seal the X-Wing seed alone; a
+     * failure keeps it for the next try. The identities carry `move`, so
+     * the unlock moves the stores too.
      */
     fun identities(cipher: Cipher?, move: ((Cipher?) -> Cipher?)? = null): Identities = when (tier) {
         Tier.HARDWARE -> {
@@ -343,6 +373,7 @@ class DeviceKeys(
                     Identities(
                         DecryptionIdentity.postQuantum(splitXwing(agreement, seed)),
                         DecryptionIdentity.classic(agreement).takeIf { previousPublicFile.exists() },
+                        move = move != null,
                     )
                 } finally {
                     seed.fill(0)
@@ -357,9 +388,12 @@ class DeviceKeys(
                 val sealed = sealedIdentityFile.readBytes()
                 val plain = unsealer.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
                 try {
+                    val retired = move != null && retireDue && plain.size > SEED_BYTES &&
+                        moving { sealSeedAlone(plain.copyOfRange(0, SEED_BYTES), move) } != null
                     Identities(
                         DecryptionIdentity.postQuantum(wiping(plain.copyOfRange(0, SEED_BYTES), ::softwareXwing)),
-                        if (plain.size > SEED_BYTES) DecryptionIdentity.classic(wiping(plain.copyOfRange(SEED_BYTES, plain.size), ::softwareAgreement)) else null,
+                        if (plain.size > SEED_BYTES && !retired) DecryptionIdentity.classic(wiping(plain.copyOfRange(SEED_BYTES, plain.size), ::softwareAgreement)) else null,
+                        move = move != null,
                     )
                 } finally {
                     plain.fill(0)
@@ -368,7 +402,7 @@ class DeviceKeys(
                 val secret = unsealer.doFinal(sealedAgreementFile.readBytes())
                 try {
                     move?.let { authenticate -> moving { moveSealed(secret, authenticate) } }
-                        ?: Identities(DecryptionIdentity.classic(wiping(secret.copyOf(), ::softwareAgreement)))
+                        ?: Identities(DecryptionIdentity.classic(wiping(secret.copyOf(), ::softwareAgreement)), move = move != null)
                 } finally {
                     secret.fill(0)
                 }
@@ -446,6 +480,26 @@ class DeviceKeys(
             seed.fill(0)
             plain.fill(0)
         }
+    }
+
+    /**
+     * Seals the sealed tier's X-Wing `seed` alone under the key that sealed
+     * it with the previous X25519 secret, which needs an authentication
+     * for this use, and then forgets the previous identity. The new sealed
+     * file replaces the old one in a single rename, so a failure at any
+     * point leaves one of the two whole.
+     */
+    private fun sealSeedAlone(seed: ByteArray, authenticate: (Cipher?) -> Cipher?) = wiping(seed) {
+        val sealer = Cipher.getInstance(GCM).apply { init(Cipher.ENCRYPT_MODE, secretKey(sealIdentityAlias)) }
+        val unlocked = if (requireAuthentication) requireNotNull(authenticate(sealer)) { "no authenticated cipher" } else sealer
+        val written = File(dir, "${sealedIdentityFile.name}.new")
+        written.writeBytes(unlocked.iv + unlocked.doFinal(it))
+        if (!written.renameTo(sealedIdentityFile)) {
+            written.delete()
+            throw java.io.IOException("the sealed identity could not be replaced")
+        }
+        previousPublicFile.delete()
+        retireFile.delete()
     }
 
     /**
