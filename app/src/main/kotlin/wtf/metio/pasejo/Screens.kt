@@ -558,7 +558,6 @@ fun LockedScreen(
     tier: Tier?,
     status: LockStatus?,
     onUnlock: () -> Unit,
-    onEnrollAgain: (() -> Unit)? = null,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title))
@@ -591,11 +590,6 @@ fun LockedScreen(
     ) {
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
-    }
-    if (onEnrollAgain != null) {
-        OutlinedButton(onClick = onEnrollAgain, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.action_enroll_again))
-        }
     }
     ResetButton(onReset)
 }
@@ -1310,6 +1304,15 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
     text = { Text(text) },
     confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+)
+
+/** A notice with a single button that acknowledges it. */
+@Composable
+fun NoticeDialog(title: String, text: String, onDismiss: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(title) },
+    text = { Text(text) },
+    confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.testTag("notice-ok")) { Text(stringResource(android.R.string.ok)) } },
 )
 
 @Composable

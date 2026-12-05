@@ -22,8 +22,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.DeviceSigner
+import wtf.metio.pasejo.core.EcdsaSigner
 import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.attestationReport
+import wtf.metio.pasejo.core.generateSecret
 
 /**
  * Runs on a phone or emulator without a lock screen, so the keys are
@@ -61,8 +65,18 @@ class DeviceKeysTest {
         assertNull(report.problem, report.problem)
         assertTrue(report.security, report.security in setOf("trusted_environment", "strong_box"))
         assertNotNull(report.bootState)
-        assertArrayEquals(Spki.raw(certificate(signing[0]).publicKey.encoded), keys.signer().publicKey())
+        // The server compares the attested leaf with the composite key's P-384 half, its last 97 bytes.
+        assertArrayEquals(Spki.p384Point(certificate(signing[0]).publicKey.encoded), keys.signer().publicKey().copyOfRange(ML_DSA_87_PUBLIC_KEY_BYTES, COMPOSITE_PUBLIC_KEY_BYTES))
         assertArrayEquals(Spki.raw(certificate(agreement[0]).publicKey.encoded), keys.agreementPublicKey())
+    }
+
+    @Test
+    fun theP384KeyLivesInTheTrustedExecutionEnvironmentEvenWithStrongBox() {
+        keys.create(Tier.HARDWARE) { it }
+        val levels = keys.securityLevels()
+        assumeTrue("the key store keeps keys in software", levels.values.all(::secure))
+        // StrongBox holds no P-384 key, so the key is never offered to it.
+        assertEquals(KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT, levels[keys.signingAlias])
     }
 
     @Test
@@ -111,9 +125,43 @@ class DeviceKeysTest {
         keys.create(Tier.HARDWARE) { it }
         assertEquals(Tier.HARDWARE, keys.tier)
         val signer = keys.signer()
-        assertEquals(32, signer.publicKey().size)
-        assertEquals(ML_DSA_65_PUBLIC_KEY_BYTES, signer.mlDsaPublicKey()?.size)
+        assertEquals(COMPOSITE_PUBLIC_KEY_BYTES, signer.publicKey().size)
+        val key = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getCertificate(keys.signingAlias).publicKey
+        assertEquals(384, (key as java.security.interfaces.ECPublicKey).params.curve.field.fieldSize)
+        // Creating a device makes one composite signature and verifies it.
         Device.create("https://pasejo.example", "phone", signer, keys.enrollmentIdentity(), emptyList())
+    }
+
+    /** A P-384 half whose public key is `honest`'s and whose signatures come from `signs`, changed when `corrupt`. */
+    private class Lying(private val honest: EcdsaSigner, private val signs: EcdsaSigner, private val corrupt: Boolean) : EcdsaSigner {
+        override fun publicKey() = honest.publicKey()
+        override fun sign(message: ByteArray) = signs.sign(message).also { if (corrupt) it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+    }
+
+    @Test
+    fun aKeyMintSignatureThatDoesNotVerifyIsRefused() {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        fun keyMint(alias: String) = KeyStoreEcdsaSigner(store.getKey(alias, null) as java.security.PrivateKey, Spki.p384Point(store.getCertificate(alias).publicKey.encoded))
+        keys.create(Tier.HARDWARE) { it }
+        val honest = keyMint(keys.signingAlias)
+        val other = DeviceKeys(File(dir, "other"), "$TEST_ALIAS_PREFIX.other", requireAuthentication = false, requireHardware = false)
+        try {
+            other.create(Tier.HARDWARE) { it }
+            for ((lie, ecdsa) in mapOf(
+                "a corrupted signature" to Lying(honest, honest, corrupt = true),
+                "another KeyMint key's signature" to Lying(honest, keyMint(other.signingAlias), corrupt = false),
+            )) {
+                try {
+                    Device.create("https://pasejo.example", "phone", DeviceSigner(ecdsa, generateSecret()), keys.enrollmentIdentity(), emptyList())
+                    fail("$lie was accepted")
+                } catch (_: MobileException.Key) {
+                }
+            }
+            // The control: KeyMint's own signatures verify.
+            Device.create("https://pasejo.example", "phone", DeviceSigner(honest, generateSecret()), keys.enrollmentIdentity(), emptyList())
+        } finally {
+            other.destroy()
+        }
     }
 
     /** Whether `identity` opens a store file encrypted to the recipient the keys advertise. */
@@ -135,7 +183,8 @@ class DeviceKeysTest {
     @Test
     fun theHardwareTierSealsOnlyThePostQuantumHalves() {
         keys.create(Tier.HARDWARE) { it }
-        assertEquals(setOf("tier", "mldsa.sealed", "identity.sealed", "xwing.pub"), dir.list().orEmpty().toSet())
+        assertEquals(setOf("tier", "signing.algorithm", "mldsa.sealed", "identity.sealed", "xwing.pub"), dir.list().orEmpty().toSet())
+        assertEquals(DeviceKeys.COMPOSITE, File(dir, "signing.algorithm").readText())
         // AES-GCM adds a 12-byte IV and a 16-byte tag to the 32-byte
         // ML-DSA seed and the 64-byte ML-KEM seed.
         assertEquals(60, File(dir, "mldsa.sealed").length())
@@ -148,25 +197,41 @@ class DeviceKeysTest {
     }
 
     @Test
-    fun aSigningKeyWithoutItsMlDsaHalfGainsOneAndKeepsItsEd25519Key() {
+    fun anEd25519SigningKeyIsReplacedAndTheAgeIdentityStays() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            keys.moveToPostQuantum(keepPrevious = false) { it }
+            val recipient = keys.recipient()
+            assertTrue("$tier", keys.legacySigning)
+            assertTrue("$tier", keys.signingReplacementDue)
+            try {
+                keys.signer()
+                fail("$tier signed with an Ed25519 key")
+            } catch (_: IllegalStateException) {
+            }
+            keys.replaceSigningKey()
+            assertFalse("$tier", keys.legacySigning)
+            assertFalse("$tier", keys.signingReplacementDue)
+            assertEquals("$tier", recipient, keys.recipient())
+            assertEquals("$tier", COMPOSITE_PUBLIC_KEY_BYTES, keys.signer().publicKey().size)
+            Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
+            assertTrue("$tier", opensWhatTheRecipientReceives(keys.identity(keys.unsealCipher())))
+            keys.destroy()
+        }
+    }
+
+    @Test
+    fun aHybridSigningKeyWithoutTheCompositeMarkIsReplaced() {
         for (tier in Tier.entries) {
             keys.create(tier) { it }
-            val ed25519 = keys.signer().publicKey()
-            // Keys made before hybrid signing: no ML-DSA seed and no key sealing one.
-            File(dir, "mldsa.sealed").delete()
-            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(keys.sealMlDsaAlias)
-            assertFalse(keys.hybridSigning)
-            assertNull(keys.signer().mlDsaPublicKey())
-            val classic = Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
-            keys.ensureHybridSigning()
-            assertTrue(keys.hybridSigning)
-            val hybrid = keys.signer()
-            assertArrayEquals(ed25519, hybrid.publicKey())
-            assertEquals(ML_DSA_65_PUBLIC_KEY_BYTES, hybrid.mlDsaPublicKey()?.size)
-            val restored = Device.restore(classic.state(), hybrid, emptyList())
-            assertTrue("$tier", restored.signingUpgradePending())
-            keys.ensureHybridSigning()
-            assertArrayEquals(hybrid.mlDsaPublicKey(), keys.signer().mlDsaPublicKey())
+            val before = keys.signer().publicKey()
+            // Keys made before composite signatures carry no algorithm.
+            File(dir, "signing.algorithm").delete()
+            assertTrue("$tier", keys.legacySigning)
+            keys.replaceSigningKey()
+            assertFalse("$tier", keys.legacySigning)
+            assertFalse("$tier", before.contentEquals(keys.signer().publicKey()))
+            keys.destroy()
         }
     }
 
@@ -191,7 +256,6 @@ class DeviceKeysTest {
         val reopened = DeviceKeys(dir, TEST_ALIAS_PREFIX, requireAuthentication = false)
         assertEquals(Tier.SEALED, reopened.tier)
         assertArrayEquals(first, reopened.signer().publicKey())
-        assertArrayEquals(keys.signer().mlDsaPublicKey(), reopened.signer().mlDsaPublicKey())
         Device.create("https://pasejo.example", "phone", reopened.signer(), reopened.enrollmentIdentity(), emptyList())
     }
 
@@ -220,9 +284,10 @@ class DeviceKeysTest {
         keys.create(Tier.SEALED) { it }
         val secretFiles = dir.listFiles().orEmpty().filter { it.name.endsWith(".sealed") }
         assertEquals(setOf("signing.sealed", "mldsa.sealed", "identity.sealed"), secretFiles.map { it.name }.toSet())
-        // A sealed seed carries a 12-byte IV and a 16-byte tag around the
-        // 32 secret bytes.
-        for (name in listOf("signing.sealed", "mldsa.sealed", "identity.sealed")) {
+        // A sealed secret carries a 12-byte IV and a 16-byte tag around the
+        // 48-byte P-384 scalar or the 32-byte seeds.
+        assertEquals(76, File(dir, "signing.sealed").length())
+        for (name in listOf("mldsa.sealed", "identity.sealed")) {
             assertEquals(name, 60, File(dir, name).length())
         }
     }
@@ -397,22 +462,17 @@ class DeviceKeysTest {
     fun theSigningKeyIsReplacedWhenTheRecipientChangedSinceTheLastDevice() {
         for (tier in Tier.entries) {
             keys.createClassic(tier)
+            keys.replaceSigningKey()
             assertFalse("$tier", keys.signingReplacementDue)
-            val ed25519 = keys.signer().publicKey()
+            val first = keys.signer().publicKey()
             keys.identities(keys.unsealCipher()) { it }
             assertTrue("$tier", keys.signingReplacementDue)
             keys.replaceSigningKey()
             assertFalse("$tier", keys.signingReplacementDue)
-            assertTrue("$tier", keys.hybridSigning)
-            assertFalse("$tier", ed25519.contentEquals(keys.signer().publicKey()))
+            assertFalse("$tier", first.contentEquals(keys.signer().publicKey()))
             Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
             keys.enrolled()
             assertFalse("$tier", keys.signingReplacementDue)
-            keys.requireNewSigningKey()
-            assertTrue("$tier", keys.newSigningKeyRequired)
-            assertTrue("$tier", keys.signingReplacementDue)
-            keys.replaceSigningKey()
-            assertFalse("$tier", keys.newSigningKeyRequired)
             keys.destroy()
         }
     }
@@ -427,6 +487,9 @@ class DeviceKeysTest {
     }
 
     private companion object {
-        const val ML_DSA_65_PUBLIC_KEY_BYTES = 1952
+        const val ML_DSA_87_PUBLIC_KEY_BYTES = 2592
+
+        /** The ML-DSA-87 public key followed by the 97-byte P-384 point. */
+        const val COMPOSITE_PUBLIC_KEY_BYTES = 2689
     }
 }

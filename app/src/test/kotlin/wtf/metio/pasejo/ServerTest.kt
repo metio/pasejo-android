@@ -19,8 +19,8 @@ import org.junit.Test
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.generateEcdsaScalar
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareSigner
 
 /**
  * The bindings against a pasejo server this test starts: the parts of the
@@ -87,8 +87,8 @@ class ServerTest {
         }
     }
 
-    private fun device(seed: ByteArray = generateSecret()) =
-        Device.create(url, "test", softwareSigner(seed), pqIdentity(), emptyList())
+    private fun device(scalar: ByteArray = generateEcdsaScalar(), seed: ByteArray = generateSecret()) =
+        Device.create(url, "test", softwareSigner(scalar, seed), pqIdentity(), emptyList())
 
     @Test
     fun aServerWithoutAnIdentityProviderOrPasskeysOffersNoSignIn() {
@@ -100,22 +100,30 @@ class ServerTest {
 
     @Test
     fun theServerDescribesItselfAndItsCheckpointKeyIsPinned() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
-        val phone = device(seed.copyOf())
+        val phone = device(scalar.copyOf(), seed.copyOf())
         val info = phone.connect(null)
         assertTrue(info.version.isNotEmpty())
+        // The composite checkpoint key, ML-DSA-87 and P-384, as unpadded base64url.
+        assertFalse(info.checkpointKey.contains('='))
+        assertEquals(2689, java.util.Base64.getUrlDecoder().decode(info.checkpointKey).size)
         assertEquals(info, phone.connect(info.checkpointKey))
-        val restored = Device.restore(phone.state(), softwareSigner(seed), emptyList())
+        val restored = Device.restore(phone.state(), softwareSigner(scalar, seed), emptyList())
         assertEquals(info.checkpointKey, restored.connect(null).checkpointKey)
     }
 
     @Test
     fun anotherCheckpointKeyIsRefused() {
-        val other = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { 7 })
-        try {
-            device().connect(other)
-            fail("a foreign checkpoint key was accepted")
-        } catch (_: MobileException.Verification) {
+        // A composite key of another server, and an Ed25519 key as servers
+        // presented before composite signatures.
+        for (size in listOf(2689, 32)) {
+            val other = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(size) { 7 })
+            try {
+                device().connect(other)
+                fail("a foreign checkpoint key of $size bytes was accepted")
+            } catch (_: MobileException.Verification) {
+            }
         }
     }
 
@@ -174,7 +182,7 @@ class ServerTest {
     @Test
     fun anUnreachableServerIsANetworkError() {
         val port = ServerSocket(0).use { it.localPort }
-        val phone = Device.create("http://127.0.0.1:$port", "test", softwareSigner(generateSecret()), pqIdentity(), emptyList())
+        val phone = Device.create("http://127.0.0.1:$port", "test", softwareSigner(), pqIdentity(), emptyList())
         try {
             phone.connect(null)
             fail("connected to a closed port")

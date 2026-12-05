@@ -183,7 +183,6 @@ class MainActivity : ComponentActivity() {
                 current.tier,
                 ui.lockStatus,
                 model::unlock,
-                onEnrollAgain = if (current.reenroll) model::enrollAgain else null,
             ) {
                 confirmingReset = true
             }
@@ -203,11 +202,7 @@ class MainActivity : ComponentActivity() {
                 canConnect = current.canConnect,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
-                onForgetServer = when {
-                    current.reenroll -> model::enrollAgain
-                    current.join || current.restoreFailed -> model::forgetServer
-                    else -> null
-                },
+                onForgetServer = if (current.join || current.restoreFailed) model::forgetServer else null,
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -315,6 +310,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        ui.notice?.let { NoticeDialog(stringResource(R.string.server_reset_title), it, model::dismissNotice) }
         if (confirmingReset) {
             ConfirmDialog(
                 title = stringResource(R.string.reset_title),
@@ -356,7 +352,8 @@ class MainActivity : ComponentActivity() {
         override val managed: ManagedConfig get() = app.managed
         override val policy: PolicyView? get() = app.policy
         override val keyTier: Tier? get() = app.keys.tier
-        override val reenrollRequired: Boolean get() = app.reenrollRequired
+        override val serverReset: Boolean get() = app.serverReset
+        override fun dismissServerReset() = app.dismissServerReset()
         override val supportedTier: Tier get() = app.supportedTier()
         override var chosenUnlockSeconds: Int
             get() = app.chosenUnlockSeconds

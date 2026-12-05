@@ -29,25 +29,30 @@ import javax.crypto.spec.OAEPParameterSpec
 import javax.crypto.spec.PSource
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceSigner
+import wtf.metio.pasejo.core.EcdsaSigner
 import wtf.metio.pasejo.core.KeyAgreement
 import wtf.metio.pasejo.core.KeyEncapsulation
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.generateEcdsaScalar
 import wtf.metio.pasejo.core.generateMlkemSeed
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.hybridSigner
 import wtf.metio.pasejo.core.pqRecipient
 import wtf.metio.pasejo.core.recipient
 import wtf.metio.pasejo.core.softwareAgreement
-import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareEcdsaSigner
 import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.core.splitXwing
 
 /** Where the device keys live. */
 enum class Tier {
     /**
-     * The Ed25519 signing key and the X25519 half of the age identity are
-     * generated and used inside KeyMint; the post-quantum halves, which
-     * KeyMint cannot hold, are sealed under KeyMint keys.
+     * The ECDSA P-384 half of the signing key and the X25519 half of the age
+     * identity are generated and used inside KeyMint's trusted execution
+     * environment; the post-quantum halves, which KeyMint cannot hold, are
+     * sealed under KeyMint keys. StrongBox holds no P-384 or Curve25519
+     * key, so on phones with StrongBox these two keys live in the trusted
+     * execution environment as well, and only the sealing keys use
+     * StrongBox.
      */
     HARDWARE,
 
@@ -63,11 +68,13 @@ class NoScreenLockException : GeneralSecurityException("the phone has no secure 
 
 /**
  * The device's signing key and age identity in Android's key store. The
- * signing key is hybrid, Ed25519 plus ML-DSA-65, and the age identity is
- * post-quantum, an X-Wing key (ML-KEM-768 plus X25519). Keys created before
- * the post-quantum halves existed move in place: their signing key gains its
- * ML-DSA half through [ensureHybridSigning], and their classic X25519
- * identity gains an X-Wing identity at the next unlock that allows it (see
+ * signing key is an RFC 10073 `id-MLDSA87-ECDSA-P384-SHA512` composite: an
+ * ECDSA P-384 key and the seed of an ML-DSA-87 key, which the core joins.
+ * The age identity is post-quantum, an X-Wing key (ML-KEM-768 plus X25519).
+ * A signing key made before composite signatures, Ed25519 with or without
+ * an ML-DSA-65 half, signs nothing any more: [legacySigning] reports it and
+ * [replaceSigningKey] replaces it, keeping the age identity. Classic X25519
+ * identities gain an X-Wing identity at the next unlock that allows it (see
  * [identities]) or at a new set-up (see [moveToPostQuantum]). The X25519
  * identity stays as the previous one while store keys or files are still
  * encrypted to its recipient.
@@ -97,6 +104,9 @@ class DeviceKeys(
     private val xwingPublicFile = File(dir, "xwing.pub")
     private val sealedIdentityFile = File(dir, "identity.sealed")
 
+    /** The algorithm of the signing key, [COMPOSITE]; absent for keys made before composite signatures. */
+    private val signingAlgorithmFile = File(dir, "signing.algorithm")
+
     /** The raw X25519 public key of the previous, classic identity, while it is kept. */
     private val previousPublicFile = File(dir, "previous.pub")
 
@@ -118,7 +128,7 @@ class DeviceKeys(
     private val allFiles = listOf(
         tierFile, agreementPublicFile, sealedSigningFile, sealedAgreementFile,
         sealedMlDsaFile, xwingPublicFile, sealedIdentityFile, previousPublicFile,
-        enrolledFile, replaceSigningFile, retireFile,
+        enrolledFile, replaceSigningFile, retireFile, signingAlgorithmFile,
     )
 
     val tier: Tier?
@@ -161,29 +171,32 @@ class DeviceKeys(
         get() = retireFile.exists() && previousPublicFile.exists()
 
 
+    /** Whether the signing key is the composite one; see [legacySigning]. */
+    val compositeSigning: Boolean
+        get() = signingAlgorithmFile.takeIf(File::exists)?.readText() == COMPOSITE
+
+    /**
+     * Whether the keys exist and their signing key was made before
+     * composite signatures. The core restores no device that names such a
+     * key and signs with none, so it has to be replaced; see
+     * [replaceSigningKey].
+     */
+    val legacySigning: Boolean
+        get() = tier != null && !compositeSigning
+
     /**
      * Whether the signing key must be replaced before the next device is
-     * created: the organization requires hybrid signatures from a device
-     * enrolled without them, or the age recipient changed since the last
-     * device was created. The server refuses to enroll a signing key that
-     * an active device holds, and that device would keep its old
-     * recipient.
+     * created: it predates composite signatures, a replacement did not
+     * finish, or the age recipient changed since the last device was
+     * created. The server refuses to enroll a signing key that an active
+     * device holds, and that device would keep its old recipient.
      */
     val signingReplacementDue: Boolean
         get() {
-            if (replaceSigningFile.exists()) return true
+            if (replaceSigningFile.exists() || legacySigning) return true
             val enrolled = enrolledFile.takeIf(File::exists)?.readText() ?: previousRecipient()
             return enrolled != null && enrolled != recipient()
         }
-
-    /** Marks the signing key for replacement before the next device; see [signingReplacementDue]. */
-    fun requireNewSigningKey() {
-        replaceSigningFile.writeText("")
-    }
-
-    /** Whether the signing key is marked for replacement by [requireNewSigningKey]. */
-    val newSigningKeyRequired: Boolean
-        get() = replaceSigningFile.exists()
 
     /** Records the recipient of the device just created with these keys. */
     fun enrolled() {
@@ -191,42 +204,39 @@ class DeviceKeys(
     }
 
     /**
-     * Replaces the signing key, both halves, with new ones; the age identity
-     * stays. A device created afterwards is a new device to the server. The
-     * mark of [requireNewSigningKey] is removed only once the new key
-     * exists, so a failure here is retried before the next device.
+     * Replaces the signing key, both halves, with a new composite key; the
+     * age identity stays. A device created afterwards is a new device to
+     * the server. A mark stays until the new key exists, so a failure here
+     * is retried before the next device. Signing needs no authentication,
+     * so neither does this.
      */
     fun replaceSigningKey() {
         replaceSigningFile.writeText("")
+        signingAlgorithmFile.delete()
         when (requireNotNull(tier) { "no device keys" }) {
             Tier.HARDWARE -> {
-                store.deleteEntry(signingAlias)
+                if (store.containsAlias(signingAlias)) store.deleteEntry(signingAlias)
                 generateSigningKey()
             }
             Tier.SEALED -> {
-                val seed = generateSecret()
-                try {
-                    sealedSigningFile.writeBytes(sealGcm(secretKey(sealSigningAlias), seed))
-                } finally {
-                    seed.fill(0)
-                }
+                if (store.containsAlias(sealSigningAlias)) store.deleteEntry(sealSigningAlias)
+                sealedSigningFile.delete()
+                createSealedSigning()
             }
         }
         if (store.containsAlias(sealMlDsaAlias)) store.deleteEntry(sealMlDsaAlias)
         sealedMlDsaFile.delete()
         createMlDsa()
-        if (requireHardware) requireSecureHardware(listOfNotNull(signingAlias.takeIf { tier == Tier.HARDWARE }, sealMlDsaAlias))
+        val tier = requireNotNull(tier)
+        if (requireHardware) requireSecureHardware(listOf(if (tier == Tier.HARDWARE) signingAlias else sealSigningAlias, sealMlDsaAlias))
+        signingAlgorithmFile.writeText(COMPOSITE)
         // No device holds the new key yet, so the next one needs no replacement.
         enrolled()
         replaceSigningFile.delete()
     }
 
-    /** Whether the signing key has its ML-DSA-65 half. */
-    val hybridSigning: Boolean
-        get() = sealedMlDsaFile.exists()
-
     /**
-     * Creates the hybrid signing key and the post-quantum age identity in
+     * Creates the composite signing key and the post-quantum age identity in
      * `tier`, refusing a key store without secure hardware. The identity's
      * seed is sealed under a key that needs an authentication for every
      * use, sealing included, so `authenticate` asks the person once: with
@@ -244,26 +254,10 @@ class DeviceKeys(
             }
             createMlDsa()
             if (requireHardware) requireSecureHardware(aliases(tier))
+            signingAlgorithmFile.writeText(COMPOSITE)
             tierFile.writeText(tier.name)
         } catch (error: Exception) {
             destroy()
-            throw error
-        }
-    }
-
-    /**
-     * Adds the ML-DSA-65 half to a signing key created without one. The
-     * Ed25519 half stays, so the device keeps its identity and the core
-     * records the new half with `upgradeSigning`.
-     */
-    fun ensureHybridSigning() {
-        if (tier == null || hybridSigning) return
-        try {
-            createMlDsa()
-            if (requireHardware) requireSecureHardware(listOf(sealMlDsaAlias))
-        } catch (error: Exception) {
-            if (store.containsAlias(sealMlDsaAlias)) store.deleteEntry(sealMlDsaAlias)
-            sealedMlDsaFile.delete()
             throw error
         }
     }
@@ -277,30 +271,19 @@ class DeviceKeys(
     }
 
     /**
-     * The signing key, usable without authentication: hybrid once the
-     * ML-DSA-65 half exists, Ed25519 alone before.
+     * The composite signing key, usable without authentication. The core
+     * checks every signature of the P-384 half against its public key.
+     * A key made before composite signatures has to be replaced first.
      */
     fun signer(): DeviceSigner {
-        val ed25519 = ed25519Signer()
-        if (!hybridSigning) return ed25519
-        val seed = unsealGcm(secretKey(sealMlDsaAlias), sealedMlDsaFile.readBytes())
-        return try {
-            hybridSigner(ed25519, seed)
-        } finally {
-            seed.fill(0)
-        }
+        check(compositeSigning) { "the signing key predates composite signatures" }
+        val ecdsa = ecdsaSigner()
+        return wiping(unsealGcm(secretKey(sealMlDsaAlias), sealedMlDsaFile.readBytes())) { DeviceSigner(ecdsa, it) }
     }
 
-    private fun ed25519Signer(): DeviceSigner = when (tier) {
-        Tier.HARDWARE -> KeyStoreSigner(privateKey(signingAlias), keyStorePublicKey(signingAlias))
-        Tier.SEALED -> {
-            val seed = unsealGcm(secretKey(sealSigningAlias), sealedSigningFile.readBytes())
-            try {
-                softwareSigner(seed)
-            } finally {
-                seed.fill(0)
-            }
-        }
+    private fun ecdsaSigner(): EcdsaSigner = when (tier) {
+        Tier.HARDWARE -> KeyStoreEcdsaSigner(privateKey(signingAlias), Spki.p384Point(store.getCertificate(signingAlias).publicKey.encoded))
+        Tier.SEALED -> wiping(unsealGcm(secretKey(sealSigningAlias), sealedSigningFile.readBytes()), ::softwareEcdsaSigner)
         null -> throw IllegalStateException("no device keys")
     }
 
@@ -548,11 +531,17 @@ class DeviceKeys(
         Tier.SEALED -> listOf(sealSigningAlias, sealAgreementAlias, sealIdentityAlias, sealMlDsaAlias)
     }.filter(store::containsAlias)
 
+    /**
+     * The P-384 half of the signing key, in KeyMint's trusted execution
+     * environment: StrongBox holds P-256 keys only, so the key is never
+     * offered to it. KeyMint hashes the composite message with SHA-384.
+     */
     private fun generateSigningKey() = generateAttested(
         "EC",
         KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
-            .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
-            .setDigests(KeyProperties.DIGEST_NONE)
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp384r1"))
+            .setDigests(KeyProperties.DIGEST_SHA384)
+            .setIsStrongBoxBacked(false)
             .unlockedDeviceRequired(),
     )
 
@@ -618,7 +607,10 @@ class DeviceKeys(
         sealXwing(null, authenticate)
     }
 
-    private fun createSealedSigning() {
+    /** The sealed tier's P-384 scalar, sealed under an AES key that, like the hardware tier's key, signs without an authentication. */
+    private fun createSealedSigning() = sealSigningSecret(generateEcdsaScalar())
+
+    private fun sealSigningSecret(secret: ByteArray) {
         val sealing = generateSecretKey(
             KeyGenParameterSpec.Builder(sealSigningAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setKeySize(256)
@@ -626,11 +618,10 @@ class DeviceKeys(
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .unlockedDeviceRequired(),
         )
-        val seed = generateSecret()
         try {
-            sealedSigningFile.writeBytes(sealGcm(sealing, seed))
+            sealedSigningFile.writeBytes(sealGcm(sealing, secret))
         } finally {
-            seed.fill(0)
+            secret.fill(0)
         }
     }
 
@@ -643,21 +634,27 @@ class DeviceKeys(
 
     /**
      * Creates keys as releases before the X-Wing identity did: an Ed25519
-     * signing key without its ML-DSA half and a classic X25519 identity,
-     * whose secret the sealed tier seals under an RSA-3072 key that needs an
-     * authentication per use. Only tests create such keys, to exercise the
-     * move.
+     * signing key (in KeyMint, or a sealed 32-byte seed) without an ML-DSA
+     * half and a classic X25519 identity, whose secret the sealed tier seals
+     * under an RSA-3072 key that needs an authentication per use. Only tests
+     * create such keys, to exercise the move of the identity and the
+     * replacement of the signing key; nothing signs with them.
      */
     fun createClassic(tier: Tier) {
         destroy()
         dir.mkdirs()
         when (tier) {
             Tier.HARDWARE -> {
-                generateSigningKey()
+                generatePair(
+                    "EC",
+                    KeyGenParameterSpec.Builder(signingAlias, KeyProperties.PURPOSE_SIGN)
+                        .setAlgorithmParameterSpec(ECGenParameterSpec("ed25519"))
+                        .setDigests(KeyProperties.DIGEST_NONE),
+                )
                 generateAgreementKey()
             }
             Tier.SEALED -> {
-                createSealedSigning()
+                sealSigningSecret(generateSecret())
                 preferStrongBox { inStrongBox ->
                     generatePair(
                         "RSA",
@@ -685,8 +682,8 @@ class DeviceKeys(
     }
 
     /**
-     * The ML-DSA-65 seed of the signing key, sealed under an AES key of its
-     * own that, like the Ed25519 key, signs without an authentication.
+     * The ML-DSA-87 seed of the signing key, sealed under an AES key of its
+     * own that, like the P-384 key, signs without an authentication.
      */
     private fun createMlDsa() {
         val sealing = generateSecretKey(
@@ -777,6 +774,9 @@ class DeviceKeys(
         /** The aliases of the app's own keys. Tests use another prefix, since they share the app's key store. */
         const val APP_ALIAS_PREFIX = "pasejo"
 
+        /** The composite signature of the signing key, as the core names it. */
+        const val COMPOSITE = "mldsa87-p384"
+
         /** How long one authentication opens the hardware tier's age identity. */
         const val AUTHENTICATION_WINDOW_SECONDS = 15
 
@@ -854,24 +854,25 @@ fun <T> preferStrongBox(generate: (inStrongBox: Boolean) -> T): T = try {
     generate(false)
 }
 
-/** Signs inside KeyMint. */
-class KeyStoreSigner(private val key: PrivateKey, private val public: ByteArray) : DeviceSigner {
-    override fun publicKey(): ByteArray = public.copyOf()
+/**
+ * Signs the composite's P-384 half inside KeyMint: `SHA384withECDSA` over
+ * the message the core passes, returned DER-encoded. `point` is the key's
+ * 97-byte uncompressed point.
+ */
+class KeyStoreEcdsaSigner(private val key: PrivateKey, private val point: ByteArray) : EcdsaSigner {
+    override fun publicKey(): ByteArray = point.copyOf()
 
     override fun sign(message: ByteArray): ByteArray = try {
-        Signature.getInstance("Ed25519").run {
+        Signature.getInstance("SHA384withECDSA").run {
             initSign(key)
             update(message)
             sign()
         }
+    } catch (_: UserNotAuthenticatedException) {
+        throw MobileException.Key("authentication required")
     } catch (error: GeneralSecurityException) {
         throw MobileException.Key(error.message ?: error.javaClass.simpleName)
     }
-
-    // KeyMint holds no ML-DSA key; hybridSigner adds the sealed half.
-    override fun mlDsaPublicKey(): ByteArray? = null
-
-    override fun signMlDsa(message: ByteArray): ByteArray = throw MobileException.Key("the key has no ML-DSA half")
 }
 
 /** Agrees inside KeyMint; only the shared secret leaves it. */

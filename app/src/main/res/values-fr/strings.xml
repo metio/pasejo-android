@@ -317,8 +317,8 @@
     <string name="action_open_existing">Ouvrir un existant</string>
     <string name="action_new_file">Nouveau</string>
     <string name="action_forget_server">Oublier le serveur</string>
-    <string name="action_enroll_again">Configurer à nouveau</string>
-    <string name="reenroll_required">Cette organisation exige des signatures post-quantiques, et ce téléphone a été configuré avant de les avoir. Configurez-le à nouveau : un administrateur approuve le nouvel appareil et retire l’ancien.</string>
+    <string name="server_reset_title">Configurez à nouveau le serveur</string>
+    <string name="server_reset_notice">pasejo signe désormais avec des clés composites post-quantiques (ML-DSA-87 avec ECDSA P-384), et les serveurs n’acceptent aucune autre clé de signature. La clé de signature de ce téléphone a été remplacée et sa configuration du serveur supprimée, car le serveur ne peut pas accepter l’ancienne clé. Configurez à nouveau le serveur ; un administrateur approuve le nouvel appareil et retire l’ancien. Les fichiers de coffre, les dépôts git et la clé age de ce téléphone restent inchangés.</string>
     <string name="forget_server_title">Oublier ce serveur ?</string>
     <string name="forget_server_explanation">L’application se déconnecte du serveur et oublie son appareil. Les clés et les fichiers de coffre sont conservés, et vous pouvez configurer à nouveau un serveur avec « Ajouter un coffre ».</string>
     <string name="invalid_store_epoch_keys">Il manque à ce téléphone les clés d’une partie de ce coffre. Demandez à un administrateur de partager à nouveau le coffre avec cet appareil.</string>

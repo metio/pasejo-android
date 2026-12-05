@@ -31,6 +31,29 @@ object Spki {
         return encoded.copyOfRange(encoded.size - 32, encoded.size)
     }
 
+    /**
+     * The DER prefix of a P-384 SubjectPublicKeyInfo with an uncompressed
+     * point: `id-ecPublicKey`, `secp384r1` and a 98-byte BIT STRING.
+     */
+    private val P384_PREFIX = byteArrayOf(
+        0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2a, 0x86.toByte(), 0x48, 0xce.toByte(), 0x3d, 0x02, 0x01,
+        0x06, 0x05, 0x2b, 0x81.toByte(), 0x04, 0x00, 0x22, 0x03, 0x62, 0x00,
+    )
+
+    /**
+     * The 97-byte uncompressed point (`04 ‖ x ‖ y`) of an encoded P-384
+     * public key, the form the core joins into the composite signing key and
+     * the server compares with the attested leaf.
+     */
+    fun p384Point(encoded: ByteArray): ByteArray {
+        require(
+            encoded.size == P384_PREFIX.size + 97 &&
+                encoded.copyOfRange(0, P384_PREFIX.size).contentEquals(P384_PREFIX) &&
+                encoded[P384_PREFIX.size] == 0x04.toByte(),
+        ) { "not an uncompressed P-384 public key" }
+        return encoded.copyOfRange(P384_PREFIX.size, encoded.size)
+    }
+
     /** The SubjectPublicKeyInfo of a raw X25519 public key. */
     fun x25519(raw: ByteArray): ByteArray {
         require(raw.size == 32) { "not a raw X25519 public key" }

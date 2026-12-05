@@ -39,7 +39,7 @@ class ServerWritesTest {
         /** A phone signed in as `subject` and enrolled in `org`, waiting for approval. */
         private fun enrolled(subject: String, org: String, genesis: String): Phone {
             val identity = pqIdentity()
-            val device = Device.create(server.url, "$subject's phone", hybridSoftwareSigner(), identity, emptyList())
+            val device = Device.create(server.url, "$subject's phone", softwareSigner(), identity, emptyList())
             assertTrue("the server signs in at its identity provider", device.connect(null).signsIn)
             provider.subject = subject
             val redirect = requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location)

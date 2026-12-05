@@ -317,8 +317,8 @@
     <string name="action_open_existing">既存のファイルを開く</string>
     <string name="action_new_file">新規作成</string>
     <string name="action_forget_server">サーバーを削除</string>
-    <string name="action_enroll_again">もう一度設定</string>
-    <string name="reenroll_required">この組織はポスト量子署名を必要としますが、この端末はそれ以前に設定されました。もう一度設定してください。管理者が新しいデバイスを承認し、古いデバイスを削除します。</string>
+    <string name="server_reset_title">サーバーをもう一度設定してください</string>
+    <string name="server_reset_notice">pasejo はポスト量子の複合鍵（ML-DSA-87 と ECDSA P-384）で署名するようになり、サーバーはそれ以外の署名鍵を受け付けません。この端末の署名鍵は置き換えられ、サーバーは古い鍵を受け付けられないため、サーバーの設定は削除されました。サーバーをもう一度設定してください。管理者が新しいデバイスを承認し、古いデバイスを削除します。ストアファイル、git リポジトリ、この端末の age 鍵はそのままです。</string>
     <string name="forget_server_title">このサーバーを削除しますか？</string>
     <string name="forget_server_explanation">アプリはサーバーからサインアウトし、そのデバイスを削除します。鍵とストアファイルは残り、「ストアを追加」からもう一度サーバーを設定できます。</string>
     <string name="invalid_store_epoch_keys">この電話にはこのストアの一部の鍵がありません。管理者にストアをこのデバイスともう一度共有するよう依頼してください。</string>
