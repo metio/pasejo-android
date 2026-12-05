@@ -163,46 +163,43 @@ class KeyMoveTest {
     }
 
     @Test
-    fun aDeviceThatMustEnrollAgainSaysSoWhileLockedAndOffersASetUp() {
-        val env = FakeEnvironment(FakeDevice())
-        env.periodOpen = false
-        env.reenrollRequired = true
+    fun aServerDeviceForgottenForItsSigningKeyIsNamedOnceOverTheWelcome() {
+        val env = FakeEnvironment(null)
+        env.serverReset = true
         val model = MainModel(env)
         env.redraw = model::render
         model.render()
-        val route = model.ui.route as Route.Locked
-        assertTrue(route.reenroll)
-        assertEquals("text ${R.string.reenroll_required} []", model.ui.lockStatus?.text)
-        assertEquals(Tone.WARNING, model.ui.lockStatus?.tone)
-        assertEquals(false, model.ui.lockStatus?.canUnlock)
-        model.enrollAgain()
-        env.finishAll()
-        assertNull(env.device)
+        assertEquals(Route.Welcome, model.ui.route)
+        assertEquals("text ${R.string.server_reset_notice} []", model.ui.notice)
+        model.dismissNotice()
+        assertFalse(env.serverReset)
+        assertNull(model.ui.notice)
+        assertEquals(Route.Welcome, model.ui.route)
+        model.render()
+        assertNull(model.ui.notice)
+    }
+
+    @Test
+    fun theNoticeStaysOverEveryScreenUntilAcknowledged() {
+        val env = FakeEnvironment(null)
+        env.serverReset = true
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        model.connect()
         assertTrue("${model.ui.route}", model.ui.route is Route.Setup)
+        assertEquals("text ${R.string.server_reset_notice} []", model.ui.notice)
     }
 
     @Test
-    fun anOpenDeviceThatMustEnrollAgainNamesTheReasonBesideItsStores() {
-        val env = FakeEnvironment(FakeDevice())
-        env.reenrollRequired = true
-        val model = MainModel(env)
-        env.redraw = model::render
-        model.render()
-        env.finishAll()
-        val route = model.ui.route as Route.Stores
-        assertTrue(route.reenroll)
-        assertEquals("text ${R.string.reenroll_required} []", route.deviceProblem)
-    }
-
-    @Test
-    fun aDeviceThatNeedNotEnrollAgainOffersNothing() {
+    fun aDeviceWithoutAResetShowsNoNotice() {
         val env = FakeEnvironment(FakeDevice())
         val model = MainModel(env)
         env.redraw = model::render
         model.render()
         env.finishAll()
-        val route = model.ui.route as Route.Stores
-        assertFalse(route.reenroll)
-        assertNull(route.deviceProblem)
+        assertTrue("${model.ui.route}", model.ui.route is Route.Stores)
+        assertNull(model.ui.notice)
+        assertNull((model.ui.route as Route.Stores).deviceProblem)
     }
 }

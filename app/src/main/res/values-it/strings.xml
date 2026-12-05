@@ -317,8 +317,8 @@
     <string name="action_open_existing">Apri esistente</string>
     <string name="action_new_file">Nuovo</string>
     <string name="action_forget_server">Dimentica server</string>
-    <string name="action_enroll_again">Configura di nuovo</string>
-    <string name="reenroll_required">Questa organizzazione richiede firme post-quantistiche e questo telefono è stato configurato prima di averle. Configuralo di nuovo: un amministratore approva il nuovo dispositivo e rimuove quello vecchio.</string>
+    <string name="server_reset_title">Configura di nuovo il server</string>
+    <string name="server_reset_notice">pasejo ora firma con chiavi composite post-quantistiche (ML-DSA-87 con ECDSA P-384) e i server non accettano altre chiavi di firma. La chiave di firma di questo telefono è stata sostituita e la sua configurazione del server rimossa, perché il server non può accettare la vecchia chiave. Configura di nuovo il server; un amministratore approva il nuovo dispositivo e rimuove quello vecchio. I file degli archivi, i repository git e la chiave age di questo telefono restano invariati.</string>
     <string name="forget_server_title">Dimenticare questo server?</string>
     <string name="forget_server_explanation">L’app esce dal server e dimentica il suo dispositivo. Le chiavi e i file degli archivi restano, e puoi configurare di nuovo un server con «Aggiungi archivio».</string>
     <string name="invalid_store_epoch_keys">A questo telefono mancano le chiavi di una parte di questo archivio. Chiedi a un amministratore di condividere di nuovo l’archivio con questo dispositivo.</string>

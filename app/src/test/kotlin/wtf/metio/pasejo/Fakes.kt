@@ -50,8 +50,8 @@ import wtf.metio.pasejo.core.TransferReaders
 import wtf.metio.pasejo.core.TransferRequest
 import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.hybridSigner
-import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.generateEcdsaScalar
+import wtf.metio.pasejo.core.softwareEcdsaSigner
 import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
@@ -208,9 +208,6 @@ class FakeDevice : DeviceInterface {
     }
     override fun serverUrl() = "https://pasejo.example".also { call("serverUrl") }
     override fun signOut() = call("signOut")
-
-    override fun signingUpgradePending() = false
-    override fun upgradeSigning() = call("upgradeSigning")
 
     // The screens these fakes stand behind make none of these calls.
     override fun changeKeys(identity: DecryptionIdentity) {
@@ -884,8 +881,13 @@ fun pqIdentity(): DecryptionIdentity = DecryptionIdentity.postQuantum(softwareXw
 /** A call of the core that no screen under test makes. */
 fun unused(): Nothing = throw UnsupportedOperationException("the screens never make this call")
 
-/** A hybrid signer in software, Ed25519 plus ML-DSA-65, as the sealed tier makes one. */
-fun hybridSoftwareSigner(seed: ByteArray = generateSecret()): DeviceSigner = hybridSigner(softwareSigner(seed), generateSecret())
+/**
+ * A composite signer in software, a P-384 `scalar` and an ML-DSA-87 `seed`,
+ * as the sealed tier makes one. The core copies and wipes both arguments, so
+ * callers that need them again pass copies.
+ */
+fun softwareSigner(scalar: ByteArray = generateEcdsaScalar(), seed: ByteArray = generateSecret()): DeviceSigner =
+    DeviceSigner(softwareEcdsaSigner(scalar), seed)
 
 /** An age identity the fake device never uses. */
 val unusedIdentity: DecryptionIdentity by lazy { pqIdentity() }
@@ -1012,7 +1014,10 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override var managed = ManagedConfig()
     override var policy: PolicyView? = null
     override var keyTier: Tier? = Tier.HARDWARE
-    override var reenrollRequired = false
+    override var serverReset = false
+    override fun dismissServerReset() {
+        serverReset = false
+    }
     override val supportedTier = Tier.HARDWARE
     override var chosenUnlockSeconds = 300
     override var setup = SetupValues("https://pasejo.example", "acme", "genesis", "")

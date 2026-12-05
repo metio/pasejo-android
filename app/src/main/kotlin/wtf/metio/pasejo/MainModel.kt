@@ -121,8 +121,8 @@ sealed interface Route {
         val cancellable: Boolean = false,
     ) : Route
     data class SignIn(val server: String) : Route
-    /** Locked with a server device; [reenroll] says it has to be set up again before its stores open. */
-    data class Locked(val fingerprint: String, val command: String, val tier: Tier?, val reenroll: Boolean = false) : Route
+    /** Locked with a server device. */
+    data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
 
     /**
      * Locked with only store files to open: there is no server device,
@@ -152,8 +152,6 @@ sealed interface Route {
         val join: Boolean = false,
         /** The oldest release the organization allows, while this release is older. */
         val outdated: String? = null,
-        /** Whether the server device has to be set up again, so the screen offers that. */
-        val reenroll: Boolean = false,
         /** What still keeps this phone's previous, classic key in use after its move to post-quantum keys. */
         val keyMove: List<String> = emptyList(),
     ) : Route
@@ -311,6 +309,8 @@ data class MainUi(
     val liveCode: TotpCode? = null,
     /** Changes with every code fetched, so a countdown restarts even for an equal code. */
     val codeGeneration: Int = 0,
+    /** A notice the person acknowledges once, over whatever screen is shown; see [MainModel.dismissNotice]. */
+    val notice: String? = null,
 ) {
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
@@ -330,8 +330,12 @@ interface MainEnvironment : Platform {
     val keyTier: Tier?
     val supportedTier: Tier
 
-    /** Whether the server device has to be set up again, since its organization requires hybrid signatures. */
-    val reenrollRequired: Boolean
+    /**
+     * Whether the saved server device was forgotten because its signing key
+     * predates composite signatures, until the person acknowledged it.
+     */
+    val serverReset: Boolean
+    fun dismissServerReset()
     var chosenUnlockSeconds: Int
     var setup: SetupValues
     fun unlockSeconds(): Int
@@ -403,9 +407,15 @@ interface MainEnvironment : Platform {
 class MainModel(private val env: MainEnvironment, private val changed: (MainUi) -> Unit = {}) {
     var ui = MainUi()
         private set(value) {
-            field = value
-            changed(value)
+            field = value.copy(notice = if (env.serverReset) env.text(R.string.server_reset_notice) else null)
+            changed(field)
         }
+
+    /** Acknowledges the notice [MainUi.notice] shows, which then stays away. */
+    fun dismissNotice() {
+        env.dismissServerReset()
+        ui = ui
+    }
 
     private var store: StoreView? = null
     private var entry: String? = null
@@ -691,8 +701,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = env.text(R.string.reenroll_required).takeIf { env.reenrollRequired && device != null }
-                ?: joinProblem?.let(env::describe) ?: env.deviceProblem(),
+            deviceProblem = joinProblem?.let(env::describe) ?: env.deviceProblem(),
             autofill = autofillStatus(env.autofill()).step,
             unlockChoices = env.managed.unlockChoices(env.policy?.unlockMaxSeconds?.toInt()),
             unlockSeconds = env.unlockSeconds(),
@@ -703,7 +712,6 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             restoreFailed = restoreError != null,
             join = joinProblem != null,
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
-            reenroll = env.reenrollRequired && device != null,
             keyMove = keyMoveNotices(vault.keyMove),
         )
     }
@@ -1656,20 +1664,6 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    /**
-     * Forgets a server device that has to be set up again and opens the
-     * set-up, whose new device gets a new signing key and post-quantum
-     * keys; see [MainEnvironment.reenrollRequired].
-     */
-    fun enrollAgain() = work({ env.forgetServer() }) { result ->
-        result.onFailure(::failed)
-        result.onSuccess {
-            joinProblem = null
-            unenrolled = false
-            connect()
-        }
-    }
-
     /** Runs the join of the device again, after one that failed while store files were listed. */
     fun retryJoin() {
         if (working) return
@@ -1879,15 +1873,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         // Store files open whatever the device's approval says.
         val files = env.vault.files.listed().isNotEmpty()
         val fingerprint = device.fingerprint()
-        val reenroll = env.reenrollRequired
-        val route = Route.Locked(fingerprint, approveCommand(device.deviceId(), fingerprint, device.organization()), env.keyTier, reenroll)
+        val route = Route.Locked(fingerprint, approveCommand(device.deviceId(), fingerprint, device.organization()), env.keyTier)
         ui = MainUi(route = route)
-        // The device can no longer sign in its organization; store files
-        // still open, and the screen offers to set the device up again.
-        if (reenroll) {
-            ui = ui.copy(lockStatus = LockStatus(env.text(R.string.reenroll_required), canUnlock = files, Tone.WARNING))
-            return
-        }
         work({ env.persisting { device.enrollment() to device.refresh() } }) { result ->
             if (ui.route != route) return@work
             if (result.exceptionOrNull() is MobileException.NotFound) {

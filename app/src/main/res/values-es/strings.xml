@@ -317,8 +317,8 @@
     <string name="action_open_existing">Abrir existente</string>
     <string name="action_new_file">Nuevo</string>
     <string name="action_forget_server">Olvidar servidor</string>
-    <string name="action_enroll_again">Configurar de nuevo</string>
-    <string name="reenroll_required">Esta organización exige firmas poscuánticas, y este teléfono se configuró antes de tenerlas. Configúralo de nuevo: un administrador aprueba el nuevo dispositivo y elimina el antiguo.</string>
+    <string name="server_reset_title">Configura el servidor de nuevo</string>
+    <string name="server_reset_notice">pasejo firma ahora con claves compuestas poscuánticas (ML-DSA-87 con ECDSA P-384), y los servidores no aceptan otra clave de firma. Se ha sustituido la clave de firma de este teléfono y se ha eliminado su configuración del servidor, ya que el servidor no puede aceptar la clave antigua. Configura el servidor de nuevo; un administrador aprueba el nuevo dispositivo y elimina el antiguo. Los archivos de almacén, los repositorios git y la clave age de este teléfono siguen igual.</string>
     <string name="forget_server_title">¿Olvidar este servidor?</string>
     <string name="forget_server_explanation">La aplicación cierra la sesión en el servidor y olvida su dispositivo. Las claves y los archivos de almacén se conservan, y puedes volver a configurar un servidor con «Añadir almacén».</string>
     <string name="invalid_store_epoch_keys">A este teléfono le faltan las claves de parte de este almacén. Pide a un administrador que vuelva a compartir el almacén con este dispositivo.</string>

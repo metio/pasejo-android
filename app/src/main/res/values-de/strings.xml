@@ -317,8 +317,8 @@
     <string name="action_open_existing">Vorhandene öffnen</string>
     <string name="action_new_file">Neu</string>
     <string name="action_forget_server">Server vergessen</string>
-    <string name="action_enroll_again">Neu einrichten</string>
-    <string name="reenroll_required">Diese Organisation verlangt Post-Quanten-Signaturen, und dieses Telefon wurde eingerichtet, bevor es sie hatte. Richte es neu ein: Eine Admin-Person bestätigt das neue Gerät und entfernt das alte.</string>
+    <string name="server_reset_title">Server neu einrichten</string>
+    <string name="server_reset_notice">pasejo signiert jetzt mit post-quanten-sicheren zusammengesetzten Schlüsseln (ML-DSA-87 mit ECDSA P-384), und Server nehmen keinen anderen Signaturschlüssel an. Der Signaturschlüssel dieses Telefons wurde ersetzt und seine Server-Einrichtung entfernt, da der Server den alten Schlüssel nicht annehmen kann. Richte den Server neu ein; eine Admin-Person bestätigt das neue Gerät und entfernt das alte. Store-Dateien, Git-Repositories und der age-Schlüssel dieses Telefons bleiben, wie sie waren.</string>
     <string name="forget_server_title">Diesen Server vergessen?</string>
     <string name="forget_server_explanation">Die App meldet sich vom Server ab und vergisst ihr Gerät dort. Die Schlüssel und die Speicherdateien bleiben, und über „Speicher hinzufügen“ kannst du erneut einen Server einrichten.</string>
     <string name="invalid_store_epoch_keys">Diesem Telefon fehlen die Schlüssel für einen Teil dieses Speichers. Bitte eine Administratorin oder einen Administrator, den Speicher erneut mit diesem Gerät zu teilen.</string>

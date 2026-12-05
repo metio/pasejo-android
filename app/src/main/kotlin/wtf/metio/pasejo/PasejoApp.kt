@@ -21,7 +21,6 @@ import javax.crypto.Cipher
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.FileStores
-import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.verifyAppDomain
 import wtf.metio.pasejo.git.GitStores
@@ -143,58 +142,48 @@ class PasejoApp : Application() {
      * keys.
      */
     fun restore() {
-        // Keys created before hybrid signing gain their ML-DSA half here; a
-        // key store that refuses now leaves the Ed25519 signer, and the next
-        // restore tries again.
-        runCatching { keys.ensureHybridSigning() }.onFailure { Log.w(TAG, "the ML-DSA half could not be created", it) }
         try {
+            if (keys.legacySigning) replaceLegacySigning()
             device = states.load()?.let { Device.restore(it, keys.signer(), TrustAnchors.system()).also(::configure) }
             policy = device?.policy()
             restoreError = null
         } catch (error: Exception) {
             restoreError = error
         }
-        upgradeSigning()
     }
 
     /**
-     * Records the signing key's ML-DSA half for a device enrolled with
-     * Ed25519 alone: the core binds it to the session and, once the device
-     * is active in a classic organization, appends it to the membership
-     * log. It runs while the core reports work left, after every restore
-     * and unlock, since an approval or a session can arrive in between,
-     * and saves the state the upgrade changed. A failure leaves the
-     * upgrade for the next try, except in an organization that requires
-     * hybrid signatures already: the core refuses with a key error there
-     * and reports no work left, since the device can only enroll anew,
-     * and the screens then offer that through [reenrollRequired].
+     * Replaces a signing key made before composite signatures (Ed25519,
+     * with or without an ML-DSA-65 half). No server accepts such a key and
+     * the core restores no state that names one, so a saved server device
+     * is forgotten and [serverReset] tells the person once; the age
+     * identity, the store files and the repositories stay. The checkpoint
+     * key the set-up remembers is an Ed25519 key, which no server presents
+     * any more, so it goes too. The state is deleted only once the new key
+     * exists, so a key store that refuses now, as while the phone is locked,
+     * leaves both for the next restore.
      */
-    fun upgradeSigning() {
-        val current = device ?: return
-        background({
-            if (current.signingUpgradePending()) {
-                try {
-                    persistingState { current.upgradeSigning() }
-                } catch (error: MobileException.Key) {
-                    if (keys.hybridSigning && !current.signingUpgradePending()) keys.requireNewSigningKey()
-                    throw error
-                }
-            }
-        }) { result -> result.onFailure { Log.w(TAG, "the signing key could not be upgraded", it) } }
+    private fun replaceLegacySigning() {
+        keys.replaceSigningKey()
+        if (states.exists) {
+            serverResetFile.writeText("")
+            states.delete()
+            getSharedPreferences("setup", MODE_PRIVATE).edit().remove("checkpoint").apply()
+        }
     }
 
-    /**
-     * Whether the server device has to be set up again: its organization
-     * requires hybrid signatures, which it was enrolled without. A new
-     * device, with a new signing key, replaces it; see [create].
-     */
-    val reenrollRequired: Boolean
-        get() = device != null && keys.newSigningKeyRequired
+    private val serverResetFile get() = File(noBackupFilesDir, "server-reset")
 
-    private fun persistingState(work: () -> Unit) = try {
-        work()
-    } finally {
-        save()
+    /**
+     * Whether a server device was forgotten because its signing key
+     * predates composite signatures, until the person read the notice or
+     * set up a server again; see [replaceLegacySigning].
+     */
+    val serverReset: Boolean
+        get() = serverResetFile.exists()
+
+    fun dismissServerReset() {
+        serverResetFile.delete()
     }
 
     /** The tier this phone supports; Curve25519 in KeyMint needs KeyMint 2. */
@@ -209,10 +198,10 @@ class PasejoApp : Application() {
      * Every device enrolls post-quantum: classic keys move to an X-Wing
      * identity first, keeping the X25519 identity while store files are
      * listed, since they stay encrypted to it. A signing key that an
-     * earlier device of these keys holds is replaced when the new device
-     * cannot take that device's place (see [DeviceKeys.signingReplacementDue]);
-     * the earlier device then stays in its organization until an admin
-     * removes it.
+     * earlier device of these keys holds, or that predates composite
+     * signatures, is replaced when the new device cannot take that
+     * device's place (see [DeviceKeys.signingReplacementDue]); the earlier
+     * device then stays in its organization until an admin removes it.
      */
     fun create(serverUrl: String, authenticate: (Cipher?) -> Cipher?): Device {
         ensureKeys(authenticate)
@@ -220,6 +209,7 @@ class PasejoApp : Application() {
         if (keys.signingReplacementDue) keys.replaceSigningKey()
         val created = Device.create(serverUrl, Build.MODEL, keys.signer(), keys.enrollmentIdentity(), TrustAnchors.system())
         keys.enrolled()
+        dismissServerReset()
         configure(created)
         device = created
         policy = created.policy()
@@ -284,7 +274,6 @@ class PasejoApp : Application() {
     fun opened(seconds: Int) {
         clock.unlock(seconds)
         scheduleExpiry()
-        upgradeSigning()
         vault.keyMove?.let(::keysMoved)
     }
 
@@ -360,6 +349,7 @@ class PasejoApp : Application() {
         vault.forget(pendingRepositories)
         deployKeys.destroy()
         keys.destroy()
+        dismissServerReset()
         SyncWork.schedule(this, repositories = false)
     }
 

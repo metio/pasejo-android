@@ -55,6 +55,10 @@ class StateStore(private val file: File, private val alias: String = "pasejo.sta
         }
     }
 
+    /** Whether a state is saved, without reading it. */
+    val exists: Boolean
+        get() = file.exists()
+
     fun delete() = synchronized(LOCK) {
         file.delete()
         if (store.containsAlias(alias)) store.deleteEntry(alias)

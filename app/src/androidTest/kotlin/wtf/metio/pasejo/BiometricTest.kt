@@ -21,6 +21,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.DecryptionIdentity
+import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FileStores
 
 /**
@@ -101,6 +102,28 @@ class BiometricTest {
         assertNull(dropped.previous)
         assertFalse(keys.retireDue)
         assertTrue(opensWhatTheRecipientReceives(keys.identity(authenticate(keys.unsealCipher()))))
+    }
+
+    @Test
+    fun theSigningKeySignsWithoutAnAuthenticationInBothTiers() {
+        for (tier in Tier.entries) {
+            keys.create(tier, ::authenticate)
+            // Past the hardware tier's window, so only keys free of the authentication requirement work.
+            Thread.sleep((DeviceKeys.AUTHENTICATION_WINDOW_SECONDS + 1) * 1000L)
+            Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
+            keys.destroy()
+        }
+    }
+
+    @Test
+    fun anEd25519SigningKeyIsReplacedWithoutAPrompt() {
+        for (tier in Tier.entries) {
+            keys.createClassic(tier)
+            keys.replaceSigningKey()
+            assertFalse("$tier", keys.legacySigning)
+            Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
+            keys.destroy()
+        }
     }
 
     private companion object {

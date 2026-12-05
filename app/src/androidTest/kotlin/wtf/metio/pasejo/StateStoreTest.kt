@@ -18,8 +18,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
+import wtf.metio.pasejo.core.DeviceSigner
+import wtf.metio.pasejo.core.generateEcdsaScalar
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareEcdsaSigner
 import wtf.metio.pasejo.core.softwareXwing
 
 @RunWith(AndroidJUnit4::class)
@@ -85,24 +87,28 @@ class StateStoreTest {
 
     @Test
     fun deletingRemovesTheKey() {
+        assertFalse(states.exists)
         states.save("state")
+        assertTrue(states.exists)
         states.delete()
+        assertFalse(states.exists)
         assertFalse(file.exists())
         assertFalse(KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.containsAlias(alias))
     }
 
     @Test
     fun aDeviceStateSurvivesTheStore() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
         val device = Device.create(
             "https://pasejo.example",
             "phone",
-            softwareSigner(seed.copyOf()),
+            DeviceSigner(softwareEcdsaSigner(scalar.copyOf()), seed.copyOf()),
             DecryptionIdentity.postQuantum(softwareXwing(generateSecret())),
             TrustAnchors.system(),
         )
         states.save(device.state())
-        val restored = Device.restore(states.load()!!, softwareSigner(seed), TrustAnchors.system())
+        val restored = Device.restore(states.load()!!, DeviceSigner(softwareEcdsaSigner(scalar), seed), TrustAnchors.system())
         assertEquals(device.deviceId(), restored.deviceId())
     }
 

@@ -319,8 +319,8 @@
     <string name="action_open_existing">Open existing</string>
     <string name="action_new_file">New</string>
     <string name="action_forget_server">Forget server</string>
-    <string name="action_enroll_again">Set up again</string>
-    <string name="reenroll_required">This organization requires post-quantum signatures, and this phone was set up before it had them. Set it up again: an admin approves the new device and removes the old one.</string>
+    <string name="server_reset_title">Set up the server again</string>
+    <string name="server_reset_notice">pasejo now signs with post-quantum composite keys (ML-DSA-87 with ECDSA P-384), and servers accept no other signing key. This phone\'s signing key was replaced, and its server set-up was removed, since the server cannot take the old key. Set up the server again; an admin approves the new device and removes the old one. Store files, git repositories and this phone\'s age key stay as they were.</string>
     <string name="forget_server_title">Forget this server?</string>
     <string name="forget_server_explanation">The app signs out of the server and forgets its device. The keys and the store files stay, and you can set up a server again with “Add store”.</string>
     <string name="invalid_store_epoch_keys">This phone lacks the keys for part of this store. Ask an admin to share the store with this device again.</string>

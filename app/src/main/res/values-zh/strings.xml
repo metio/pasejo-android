@@ -317,8 +317,8 @@
     <string name="action_open_existing">打开现有文件</string>
     <string name="action_new_file">新建</string>
     <string name="action_forget_server">忘记服务器</string>
-    <string name="action_enroll_again">重新设置</string>
-    <string name="reenroll_required">此组织要求后量子签名，而此手机是在支持之前设置的。请重新设置：管理员会批准新设备并移除旧设备。</string>
+    <string name="server_reset_title">请重新设置服务器</string>
+    <string name="server_reset_notice">pasejo 现在使用后量子复合密钥（ML-DSA-87 与 ECDSA P-384）签名，服务器不接受其他签名密钥。此手机的签名密钥已被替换，由于服务器无法接受旧密钥，其服务器设置已被移除。请重新设置服务器：管理员会批准新设备并移除旧设备。存储文件、git 仓库和此手机的 age 密钥保持不变。</string>
     <string name="forget_server_title">忘记此服务器？</string>
     <string name="forget_server_explanation">应用会从服务器注销并忘记其设备。密钥和存储文件会保留，你可以通过“添加存储库”重新设置服务器。</string>
     <string name="invalid_store_epoch_keys">此手机缺少此存储库部分内容的密钥。请让管理员再次与此设备共享该存储库。</string>

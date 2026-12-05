@@ -13,17 +13,19 @@ import org.junit.Test
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceSigner
+import wtf.metio.pasejo.core.EcdsaSigner
+import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.generatePassword
+import wtf.metio.pasejo.core.generateEcdsaScalar
 import wtf.metio.pasejo.core.generateSecret
-import wtf.metio.pasejo.core.hybridSigner
 import wtf.metio.pasejo.core.packageDomains
 import wtf.metio.pasejo.core.passwordDefaults
 import wtf.metio.pasejo.core.pqRecipient
 import wtf.metio.pasejo.core.recipient
 import wtf.metio.pasejo.core.softwareAgreement
-import wtf.metio.pasejo.core.softwareSigner
+import wtf.metio.pasejo.core.softwareEcdsaSigner
 import wtf.metio.pasejo.core.softwareXwing
 import wtf.metio.pasejo.core.verifyAppDomain
 
@@ -31,7 +33,7 @@ import wtf.metio.pasejo.core.verifyAppDomain
 class CoreTest {
     private val server = "https://pasejo.example"
 
-    private fun device(signer: DeviceSigner = softwareSigner(generateSecret())) =
+    private fun device(signer: DeviceSigner = softwareSigner()) =
         Device.create(server, "test", signer, pqIdentity(), emptyList())
 
     @Test
@@ -112,51 +114,94 @@ class CoreTest {
     fun onlyHttpsServersAreAccepted() {
         for (url in listOf("http://pasejo.example", "pasejo.example", "ftp://pasejo.example")) {
             try {
-                Device.create(url, "test", softwareSigner(generateSecret()), pqIdentity(), emptyList())
+                Device.create(url, "test", softwareSigner(), pqIdentity(), emptyList())
                 fail("$url was accepted")
             } catch (_: MobileException.Invalid) {
             }
         }
     }
 
+    /** A P-384 key of the JVM's provider, signing as KeyMint does: `SHA384withECDSA`, DER-encoded. */
+    private fun jcaEcdsa(): KeyStoreEcdsaSigner {
+        val pair = java.security.KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp384r1"))
+        }.generateKeyPair()
+        return KeyStoreEcdsaSigner(pair.private, Spki.p384Point(pair.public.encoded))
+    }
+
     @Test
-    fun aSignerReturningInvalidSignaturesIsRefused() {
-        val honest = softwareSigner(generateSecret())
-        val lying = object : DeviceSigner {
-            override fun publicKey() = honest.publicKey()
-            override fun sign(message: ByteArray) = honest.sign(message).also { it[0] = (it[0].toInt() xor 1).toByte() }
-            override fun mlDsaPublicKey() = honest.mlDsaPublicKey()
-            override fun signMlDsa(message: ByteArray) = honest.signMlDsa(message)
-        }
-        try {
-            device(lying)
-            fail("a lying signer was accepted")
-        } catch (_: MobileException.Key) {
+    fun theKeyStoreSignerSignsTheP384HalfOfACompositeKey() {
+        val ecdsa = jcaEcdsa()
+        val signer = DeviceSigner(ecdsa, generateSecret())
+        // mldsaPK (2592 bytes) followed by the platform's uncompressed point.
+        assertEquals(2689, signer.publicKey().size)
+        assertArrayEquals(ecdsa.publicKey(), signer.publicKey().copyOfRange(2592, 2689))
+        // Creating a device makes one composite signature and verifies it.
+        device(signer)
+    }
+
+    /** A P-384 half that answers with a signature its public key does not verify. */
+    private class Lying(private val honest: EcdsaSigner, private val signs: EcdsaSigner = honest, private val corrupt: Boolean = false) : EcdsaSigner {
+        override fun publicKey() = honest.publicKey()
+        override fun sign(message: ByteArray) = signs.sign(message).also { if (corrupt) it[it.size - 1] = (it[it.size - 1].toInt() xor 1).toByte() }
+    }
+
+    @Test
+    fun aP384HalfThatDoesNotVerifyIsRefused() {
+        for (honest in listOf(jcaEcdsa(), softwareEcdsaSigner(generateEcdsaScalar()))) {
+            val lies = mapOf(
+                "a corrupted signature" to Lying(honest, corrupt = true),
+                "another key's signature" to Lying(honest, signs = jcaEcdsa()),
+                "a signature of nothing" to object : EcdsaSigner {
+                    override fun publicKey() = honest.publicKey()
+                    override fun sign(message: ByteArray) = ByteArray(0)
+                },
+            )
+            for ((lie, ecdsa) in lies) {
+                try {
+                    device(DeviceSigner(ecdsa, generateSecret()))
+                    fail("$lie was accepted")
+                } catch (_: MobileException.Key) {
+                }
+            }
+            // The control: the same key, signing honestly, creates a device.
+            device(DeviceSigner(honest, generateSecret()))
         }
     }
 
     @Test
-    fun aStateRestoresOnlyWithItsSigner() {
+    fun aP384HalfThatIsNotAnUncompressedPointIsRefused() {
+        val point = jcaEcdsa().publicKey()
+        val compressed = byteArrayOf((2 + (point[96].toInt() and 1)).toByte()) + point.copyOfRange(1, 49)
+        for (bad in listOf(ByteArray(0), point.copyOf(96), compressed, ByteArray(97) { 4 })) {
+            val ecdsa = object : EcdsaSigner {
+                override fun publicKey() = bad
+                override fun sign(message: ByteArray) = throw MobileException.Key("no")
+            }
+            try {
+                DeviceSigner(ecdsa, generateSecret())
+                fail("a point of ${bad.size} bytes was accepted")
+            } catch (_: MobileException.Key) {
+            }
+        }
+        for (seed in listOf(ByteArray(31), ByteArray(33))) {
+            try {
+                DeviceSigner(jcaEcdsa(), seed)
+                fail("an ML-DSA seed of ${seed.size} bytes was accepted")
+            } catch (_: MobileException.Key) {
+            }
+        }
+    }
+
+    @Test
+    fun aStateRestoresOnlyWithBothHalvesOfItsSigner() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
-        val created = device(softwareSigner(seed.copyOf()))
-        val restored = Device.restore(created.state(), softwareSigner(seed), emptyList())
+        val created = device(softwareSigner(scalar.copyOf(), seed.copyOf()))
+        val restored = Device.restore(created.state(), softwareSigner(scalar.copyOf(), seed.copyOf()), emptyList())
         assertEquals(created.deviceId(), restored.deviceId())
         assertEquals(created.fingerprint(), restored.fingerprint())
-        try {
-            Device.restore(created.state(), softwareSigner(generateSecret()), emptyList())
-            fail("another signer restored the device")
-        } catch (_: MobileException) {
-        }
-    }
-
-    @Test
-    fun aHybridDeviceRestoresOnlyWithItsMlDsaHalf() {
-        val seed = generateSecret()
-        val mlDsa = generateSecret()
-        val created = device(hybridSigner(softwareSigner(seed.copyOf()), mlDsa.copyOf()))
-        assertFalse(created.signingUpgradePending())
-        Device.restore(created.state(), hybridSigner(softwareSigner(seed.copyOf()), mlDsa), emptyList())
-        for (other in listOf(softwareSigner(seed.copyOf()), hybridSigner(softwareSigner(seed.copyOf()), generateSecret()))) {
+        for (other in listOf(softwareSigner(generateEcdsaScalar(), seed.copyOf()), softwareSigner(scalar.copyOf(), generateSecret()))) {
             try {
                 Device.restore(created.state(), other, emptyList())
                 fail("another signer restored the device")
@@ -166,18 +211,16 @@ class CoreTest {
     }
 
     @Test
-    fun aClassicDeviceTakesTheHybridSignerOnce() {
+    fun aStateOfTheFormatBeforeCompositeSignaturesIsRefused() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
-        val created = device(softwareSigner(seed.copyOf()))
-        assertFalse(created.signingUpgradePending())
-        val restored = Device.restore(created.state(), hybridSoftwareSigner(seed.copyOf()), emptyList())
-        assertTrue(restored.signingUpgradePending())
-        restored.upgradeSigning()
-        assertFalse(restored.signingUpgradePending())
+        val state = device(softwareSigner(scalar.copyOf(), seed.copyOf())).state()
+        val older = org.json.JSONObject(state).put("version", 1).toString()
         try {
-            Device.restore(restored.state(), softwareSigner(seed), emptyList())
-            fail("the upgraded device restored without its ML-DSA half")
-        } catch (_: MobileException.Key) {
+            Device.restore(older, softwareSigner(scalar, seed), emptyList())
+            fail("a version 1 state was restored")
+        } catch (error: MobileException.Invalid) {
+            assertEquals(InvalidReason.UNSUPPORTED_STATE, error.reason)
         }
     }
 
@@ -188,7 +231,7 @@ class CoreTest {
         assertEquals(pqRecipient(key.publicKey()), enrollment.recipient())
         assertTrue(enrollment.recipient().startsWith("age1pq1"))
         assertTrue(enrollment.postQuantumProtected())
-        val created = Device.create(server, "test", hybridSoftwareSigner(), enrollment, emptyList())
+        val created = Device.create(server, "test", softwareSigner(), enrollment, emptyList())
         assertTrue(created.state().contains(enrollment.recipient()))
         try {
             PublicXWing(key.publicKey()).decapsulate(ByteArray(1120))
@@ -199,11 +242,16 @@ class CoreTest {
 
     @Test
     fun theStateCarriesNoPrivateKey() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
-        val state = device(softwareSigner(seed.copyOf())).state()
-        val encoded = java.util.Base64.getEncoder().encodeToString(seed)
-        assertFalse(state.contains(encoded))
-        assertFalse(state.contains(encoded.trimEnd('=')))
+        val state = device(softwareSigner(scalar.copyOf(), seed.copyOf())).state()
+        for (secret in listOf(scalar, seed)) {
+            for (encoder in listOf(java.util.Base64.getEncoder(), java.util.Base64.getUrlEncoder())) {
+                val encoded = encoder.encodeToString(secret)
+                assertFalse(state.contains(encoded))
+                assertFalse(state.contains(encoded.trimEnd('=')))
+            }
+        }
     }
 
     @Test
@@ -261,14 +309,15 @@ class CoreTest {
      */
     @Test
     fun aRestoredSealedDeviceOpensNothingWithoutTheAgeIdentity() {
+        val scalar = generateEcdsaScalar()
         val seed = generateSecret()
-        val created = Device.create("https://pasejo.example", "test", softwareSigner(seed.copyOf()), pqIdentity(), emptyList())
-        val restored = Device.restore(created.state(), softwareSigner(seed), emptyList())
+        val created = Device.create("https://pasejo.example", "test", softwareSigner(scalar.copyOf(), seed.copyOf()), pqIdentity(), emptyList())
+        val restored = Device.restore(created.state(), softwareSigner(scalar, seed), emptyList())
         assertEquals(false, restored.unlocked())
         assertEquals(emptyList<Any>(), restored.stores())
         val refused = runCatching { restored.reveal("s1", "mail") }.exceptionOrNull()
         assertTrue("a read without an unlock is refused, got $refused", refused is MobileException)
-        val foreign = runCatching { Device.restore(created.state(), softwareSigner(generateSecret()), emptyList()) }.exceptionOrNull()
+        val foreign = runCatching { Device.restore(created.state(), softwareSigner(), emptyList()) }.exceptionOrNull()
         assertTrue("another signing key restores nothing, got $foreign", foreign is MobileException.Key)
     }
 }
