@@ -192,7 +192,7 @@ class ImportModel(private val env: ImportEnvironment, private val changed: (Impo
         val conflicts = ui as? ImportUi.Conflicts ?: return
         val store = conflicts.store.id
         ui = ImportUi.Busy(env.text(R.string.add_file_opening))
-        env.withIdentityAfter({ editor(store).reread(store) }, { identity, read -> editor(store).reopen(store, identity, read) }) { result ->
+        env.withIdentitiesAfter({ editor(store).reread(store) }, { identities, read -> editor(store).reopen(store, identities, read) }) { result ->
             result.onSuccess {
                 applied = null
                 stores()
@@ -312,7 +312,7 @@ class ImportModel(private val env: ImportEnvironment, private val changed: (Impo
             SaveResult.NeedsIdentity -> {
                 if (authenticated) return stores(env.text(R.string.sync_moved_on))
                 ui = ImportUi.Busy(env.text(R.string.saving))
-                env.withIdentityAfter({ editor(store).reread(store) }, { identity, read -> editor(store).save(store, identity, read) }) { merged ->
+                env.withIdentitiesAfter({ editor(store).reread(store) }, { identities, read -> editor(store).save(store, identities, read) }) { merged ->
                     merged.fold({ saved(store, it, authenticated = true) }, ::failed)
                 }
             }

@@ -23,7 +23,7 @@ object Unlocker {
      * which are to be opened off the main thread. With `move`, classic keys
      * move to post-quantum ones as they open (see [DeviceKeys.identities]):
      * the prompt says so, and the sealed tier asks once more to seal the
-     * new key.
+     * new key, or to drop a previous identity nothing needs any more.
      */
     fun identities(activity: Activity, move: Boolean, done: (Result<() -> Identities>) -> Unit) {
         val keys = (activity.application as PasejoApp).keys
@@ -33,14 +33,12 @@ object Unlocker {
             return done(Result.failure(error))
         }
         val moving = move && keys.classic
+        val seal = { sealer: Cipher? ->
+            val description = if (keys.postQuantum) R.string.keys_retire_description else R.string.keys_move_seal_description
+            waitForAuthentication(activity, sealer, R.string.keys_create_subtitle, description)
+        }
         authenticate(activity, cipher, description = R.string.keys_move_description.takeIf { moving }) { authenticated ->
-            done(
-                authenticated.map { unsealer ->
-                    {
-                        keys.identities(unsealer, if (moving) { sealer -> waitForAuthentication(activity, sealer, R.string.keys_create_subtitle, R.string.keys_move_seal_description) } else null)
-                    }
-                },
-            )
+            done(authenticated.map { unsealer -> { keys.identities(unsealer, seal.takeIf { move }) } })
         }
     }
 

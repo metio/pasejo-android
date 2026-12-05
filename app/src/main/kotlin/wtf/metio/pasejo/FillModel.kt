@@ -128,9 +128,9 @@ class FillModel<Id>(
             result.onSuccess { (credential, saved) ->
                 when {
                     saved == null -> deliver(credential, withheld = (credential.hotp as? HotpFill.Refused)?.let { MobileException.File(it.refusal) })
-                    saved.getOrNull() == SaveResult.NeedsIdentity -> env.withIdentityAfter(
+                    saved.getOrNull() == SaveResult.NeedsIdentity -> env.withIdentitiesAfter(
                         { editor(match).reread(match.store) },
-                        { identity, read -> editor(match).save(match.store, identity, read) },
+                        { identities, read -> editor(match).save(match.store, identities, read) },
                     ) { merged -> hotpCode(match, credential, merged) }
                     else -> hotpCode(match, credential, saved)
                 }

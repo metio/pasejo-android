@@ -75,7 +75,7 @@ class StoresTest {
     fun aFileThatDoesNotOpenIsNeverListed() {
         documents[personal.uri] = "old"
         core.refused += "old"
-        assertThrows(MobileException.NotARecipient::class.java) { files.add(personal, unusedIdentity) }
+        assertThrows(MobileException.NotARecipient::class.java) { files.add(personal, Identities(unusedIdentity)) }
         assertEquals(emptyList<StoreFile>(), list.all())
     }
 
@@ -139,8 +139,8 @@ class StoresTest {
     fun openFilesAreNotReadAgain() {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
-        files.open(unusedIdentity)
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
+        files.open(Identities(unusedIdentity))
         assertEquals(1, core.opens)
     }
 
@@ -159,7 +159,7 @@ class StoresTest {
     fun aSaveOfAnUnchangedStoreWritesNothing() {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals(SaveResult.Saved, files.save("file-1", null))
         assertEquals(emptyList<String>(), docs.writes)
     }
@@ -168,7 +168,7 @@ class StoresTest {
     fun aDocumentChangedDuringASaveWithoutTheKeyIsNotWrittenOver() {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         core.setSecret("file-1", "bank", "1234")
         docs.afterRead = { documents[personal.uri] = "mail=pw\nshop=other device" }
         assertEquals(SaveResult.NeedsIdentity, files.save("file-1", null))
@@ -180,7 +180,7 @@ class StoresTest {
     fun aRefusedDeleteLeavesTheStoreOpenAndListed() {
         list.add(personal)
         documents[personal.uri] = "mail=pw"
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         docs.deleteRefused = true
         assertThrows(DocumentNotDeletedException::class.java) { files.remove("file-1", delete = true) }
         assertEquals(listOf(personal), list.all())
@@ -191,7 +191,7 @@ class StoresTest {
     @Test
     fun removingAFailedFileForgetsItsFailure() {
         list.add(personal)
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals(1, files.failed().size)
         files.remove("file-1")
         assertEquals(emptyList<FailedFile>(), files.failed())

@@ -12,6 +12,7 @@ import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRecipient
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
@@ -212,8 +213,8 @@ interface StoreEditor {
     /** `store` with its edits as Google Password Manager's CSV, in the clear. */
     fun exportGoogleCsv(store: String): CsvExport
 
-    /** Writes the edits of `store` to its document; `identity` lets the core merge a document that changed. */
-    fun save(store: String, identity: DecryptionIdentity?): SaveResult
+    /** Writes the edits of `store` to its document; `identities` let the core merge a document that changed. */
+    fun save(store: String, identities: Identities?): SaveResult
 
     /**
      * Merges the edits of `store` with `read`, its file as [reread] read it
@@ -221,7 +222,7 @@ interface StoreEditor {
      * inside a hardware key's short window. A file that changed after that
      * read needs the key again, and the save answers [SaveResult.NeedsIdentity].
      */
-    fun save(store: String, identity: DecryptionIdentity, read: Reread): SaveResult
+    fun save(store: String, identities: Identities, read: Reread): SaveResult
 
     /**
      * Reads what [reopen] needs, before the authentication: the document's
@@ -230,7 +231,7 @@ interface StoreEditor {
     fun reread(store: String): Reread
 
     /** Opens `store` again from what [reread] read, dropping the edits that were not written. */
-    fun reopen(store: String, identity: DecryptionIdentity, read: Reread)
+    fun reopen(store: String, identities: Identities, read: Reread)
 }
 
 /**
@@ -250,6 +251,12 @@ class NothingOpenedException : Exception()
 
 /** A store file that did not open during the last unlock. */
 data class FailedFile(val file: StoreFile, val error: Throwable)
+
+/** A store file that stays on this phone's previous recipient, and the names of the classic recipients that keep it there. */
+data class BlockedStore(val label: String, val recipients: List<String>)
+
+/** What [FileSource.moveTo] did: the stores it could not move, and whether it wrote any store to the current recipient. */
+data class FileMove(val blocked: List<BlockedStore>, val moved: Boolean)
 
 /**
  * The store files: the listed documents, read and written through
@@ -318,13 +325,13 @@ class FileSource(
      * the commits that wait for a push to a host that answered, for
      * [pushWaiting] once everything that needs the key is decrypted.
      */
-    fun open(identity: DecryptionIdentity, fetched: Fetched): List<WaitingPush> {
+    fun open(identities: Identities, fetched: Fetched): List<WaitingPush> {
         val open = core.stores().map { it.id }.toSet()
         val waiting = mutableListOf<WaitingPush>()
         for (file in list.all()) {
             if (file.id in open) continue
             try {
-                decrypt(file, fetched.of(file), identity)?.let(waiting::add)
+                decrypt(file, fetched.of(file), identities)?.let(waiting::add)
             } catch (error: Exception) {
                 synchronized(failures) { failures[file.id] = FailedFile(file, error) }
             }
@@ -333,7 +340,7 @@ class FileSource(
     }
 
     /** Reads and opens every listed file, then pushes the waiting commits. */
-    fun open(identity: DecryptionIdentity) = pushWaiting(open(identity, fetch()))
+    fun open(identities: Identities) = pushWaiting(open(identities, fetch()))
 
     /**
      * Pushes the commits that wait, without the device's key, so no
@@ -359,16 +366,16 @@ class FileSource(
     private fun Fetched.of(file: StoreFile): Fetched.Read = reads[file.id]?.getOrThrow() ?: throw NotFetchedException()
 
     /** Opens `file` and lists it only once it opened, so a file this phone cannot read is never kept. */
-    fun add(file: StoreFile, identity: DecryptionIdentity, fetched: Fetched = fetch(listOf(file))) {
-        decrypt(file, fetched.of(file), identity)
+    fun add(file: StoreFile, identities: Identities, fetched: Fetched = fetch(listOf(file))) {
+        decrypt(file, fetched.of(file), identities)
         list.add(file)
     }
 
     /**
      * Creates an empty store encrypted to this phone alone, named
-     * `deviceName` among its recipients, writes it to the new document of
-     * `file` and lists it. A write that fails closes the store again, so
-     * nothing is listed or open.
+     * `deviceName` among its recipients with the recipient of `identity`,
+     * writes it to the new document of `file` and lists it. A write that
+     * fails closes the store again, so nothing is listed or open.
      */
     fun create(file: StoreFile, deviceName: String, identity: DecryptionIdentity) {
         val bytes = core.create(file.id, file.label, deviceName, identity)
@@ -400,16 +407,17 @@ class FileSource(
     }
 
     /**
-     * Opens `file` from bytes already read. Returns the commit of a store
-     * that waits for a push to a host that answered.
+     * Opens `file` from bytes already read, with whichever identity its
+     * file is encrypted to. Returns the commit of a store that waits for a
+     * push to a host that answered.
      */
-    private fun decrypt(file: StoreFile, read: Fetched.Read, identity: DecryptionIdentity): WaitingPush? {
+    private fun decrypt(file: StoreFile, read: Fetched.Read, identities: Identities): WaitingPush? {
         val waiting = when (read) {
             is Fetched.Read.Document -> {
-                core.open(file.id, file.label, read.bytes, identity)
+                identities.attempt { core.open(file.id, file.label, read.bytes, it) }
                 null
             }
-            is Fetched.Read.Head -> openHead(file, read.head, identity)
+            is Fetched.Read.Head -> openHead(file, read.head, identities)
         }
         synchronized(failures) { failures.remove(file.id) }
         synchronized(fetchedRepositories) { fetchedRepositories -= file.id }
@@ -422,17 +430,17 @@ class FileSource(
      * branch moved on past its parent, it is merged with the fetched branch
      * now, while the device's key is at hand, for [pushWaiting] to push.
      */
-    private fun openHead(file: StoreFile, head: GitHead, identity: DecryptionIdentity): WaitingPush? {
+    private fun openHead(file: StoreFile, head: GitHead, identities: Identities): WaitingPush? {
         val unpushed = head.unpushed
         if (unpushed == null) {
-            core.open(file.id, file.label, head.bytes, identity)
+            identities.attempt { core.open(file.id, file.label, head.bytes, it) }
         } else {
-            core.restore(file.id, file.label, unpushed.parent, unpushed.bytes, identity)
+            identities.attempt { core.restore(file.id, file.label, unpushed.parent, unpushed.bytes, it) }
         }
         record(file.id, reached = !head.offline, waiting = unpushed != null)
         if (unpushed == null || head.offline) return null
         if (unpushed.onHead) return WaitingPush(file.id, merged = null)
-        return when (val outcome = core.save(file.id, head.bytes, identity)) {
+        return when (val outcome = core.save(file.id, head.bytes, identityOf(file.id, identities))) {
             is SaveOutcome.Write -> WaitingPush(file.id, merged = head.bytes to outcome.bytes)
             // Conflicts and recipients this phone cannot encrypt to show at
             // the next save, which keeps the commit pending until then.
@@ -445,9 +453,9 @@ class FileSource(
      * head and lists it once it opened, so a repository this phone cannot
      * read is never kept.
      */
-    fun addRepository(file: StoreFile, identity: DecryptionIdentity, fetched: Fetched = fetch(listOf(file))) {
+    fun addRepository(file: StoreFile, identities: Identities, fetched: Fetched = fetch(listOf(file))) {
         val read = fetched.of(file)
-        decrypt(file, read, identity)
+        decrypt(file, read, identities)
         val reached = read is Fetched.Read.Head && !read.head.offline
         list.add(if (reached) file.copy(git = file.git?.copy(lastSync = clock())) else file)
         repositoriesChanged()
@@ -521,7 +529,8 @@ class FileSource(
      * push answers [SaveResult.NeedsIdentity] and the edits stay unsaved.
      * Only a store in a repository syncs.
      */
-    fun sync(store: String, identity: DecryptionIdentity, pulled: ByteArray): SaveResult {
+    fun sync(store: String, identities: Identities, pulled: ByteArray): SaveResult {
+        val identity = identityOf(store, identities)
         val outcome = core.save(store, pulled, identity)
         when (val unwritten = outcome.unwritten()) {
             is SaveResult.Conflicts, is SaveResult.Unwritable -> return unwritten
@@ -533,7 +542,7 @@ class FileSource(
     }
 
     /** Pulls, merges and pushes `store`; for callers outside an authentication window. */
-    fun sync(store: String, identity: DecryptionIdentity): SaveResult = sync(store, identity, pullForSync(store))
+    fun sync(store: String, identities: Identities): SaveResult = sync(store, identities, pullForSync(store))
 
     /** The key the host of `store` presented instead of the pinned one, if it did. */
     fun presentedKey(store: String): String? = repository(store)?.presented
@@ -544,13 +553,13 @@ class FileSource(
      * with it. A store that is open keeps its edits; one that is not opens
      * from what that fetch read.
      */
-    fun trustPresentedKey(store: String, presented: String, identity: DecryptionIdentity, fetched: Fetched) {
+    fun trustPresentedKey(store: String, presented: String, identities: Identities, fetched: Fetched) {
         val read = fetched.of(file(store))
         list.update(store) { file ->
             val settings = file.git ?: return@update file
             file.copy(git = settings.copy(hostKey = presented, hostKeyConfirmed = clock(), presented = null))
         }
-        if (core.stores().none { it.id == store }) decrypt(file(store), read, identity)
+        if (core.stores().none { it.id == store }) decrypt(file(store), read, identities)
     }
 
     /**
@@ -571,9 +580,9 @@ class FileSource(
     }
 
     /** Fetches with the key the host of `store` presented, then trusts it as [trustPresentedKey] does; for callers outside an authentication window. */
-    fun trustPresentedKey(store: String, identity: DecryptionIdentity) {
+    fun trustPresentedKey(store: String, identities: Identities) {
         val presented = presentedKey(store) ?: return
-        trustPresentedKey(store, presented, identity, fetchTrusting(store, presented))
+        trustPresentedKey(store, presented, identities, fetchTrusting(store, presented))
     }
 
     /**
@@ -682,6 +691,63 @@ class FileSource(
         deployKeys?.delete(id)
     }
 
+    /** This phone's recipient in the open `store`, or `null` when the store does not list it. */
+    private fun deviceRecipient(store: String): String? = core.recipients(store).firstOrNull { it.device }?.publicKey
+
+    /** The identity that opens the file of the open `store`: the one its listed device recipient belongs to. */
+    private fun identityOf(store: String, identities: Identities): DecryptionIdentity =
+        identities.forRecipient(runCatching { deviceRecipient(store) }.getOrNull())
+
+    /**
+     * Moves every open store file still encrypted to the previous
+     * identity's recipient to the current one: the core puts the current
+     * recipient in this phone's place, keeping its name, and a save writes
+     * the file to it, merging with the previous identity what another
+     * device wrote meanwhile. age encrypts a file to post-quantum or to
+     * classic recipients only, so a store that lists other classic
+     * recipients stays on the previous one and is returned, with their
+     * names. A store holding edits that are not written waits for the next
+     * unlock, and so does one whose save fails, which opens again from its
+     * file.
+     */
+    fun moveTo(identities: Identities): FileMove {
+        val previous = identities.previous ?: return FileMove(emptyList(), moved = false)
+        val old = previous.recipient()
+        val blocked = mutableListOf<BlockedStore>()
+        var moved = false
+        for (view in core.stores()) {
+            val store = view.id
+            if (deviceRecipient(store) != old || core.edited(store)) continue
+            try {
+                core.moveDevice(store, identities.current)
+            } catch (error: MobileException.File) {
+                if (error.refusal == FileRefusal.CLASSIC_RECIPIENTS) {
+                    blocked += BlockedStore(view.label, core.recipients(store).filterNot { it.device }.map { it.name })
+                }
+                continue
+            }
+            moved = true
+            val saved = runCatching { save(store, Identities(previous)) }.getOrNull()
+            if (saved != SaveResult.Saved && saved != SaveResult.Pending) {
+                runCatching { reopen(store, Identities(previous)) }.onFailure { error ->
+                    core.close(store)
+                    synchronized(failures) { failures[store] = FailedFile(file(store), error) }
+                }
+            }
+        }
+        return FileMove(blocked, moved)
+    }
+
+    /**
+     * Whether every listed store file is open and none of them is still
+     * encrypted to the `previous` recipient, so nothing on this phone
+     * needs the identity that holds it.
+     */
+    fun moved(previous: String): Boolean {
+        val open = core.stores().map { it.id }.toSet()
+        return list.all().all { it.id in open && deviceRecipient(it.id) != previous }
+    }
+
     override fun unwritable(store: String) = core.unwritable(store)
     override fun edited(store: String) = core.edited(store)
 
@@ -705,7 +771,8 @@ class FileSource(
      * base only once [FileStoresInterface.committed] reports them, so a
      * write that fails leaves the edits pending for the next save.
      */
-    override fun save(store: String, identity: DecryptionIdentity?): SaveResult {
+    override fun save(store: String, identities: Identities?): SaveResult {
+        val identity = identities?.let { identityOf(store, it) }
         val file = file(store)
         if (file.git != null) return saveRepository(store, identity)
         val current = documents.read(file.uri)
@@ -717,10 +784,10 @@ class FileSource(
      * store file is read once more after the merge, outside the window, and
      * a document that changed meanwhile is not written over.
      */
-    override fun save(store: String, identity: DecryptionIdentity, read: Reread): SaveResult {
+    override fun save(store: String, identities: Identities, read: Reread): SaveResult {
         val file = file(store)
-        if (file.git != null) return sync(store, identity, read.bytes)
-        return saveDocument(store, file.uri, read.bytes, identity) { changed(file.uri, read.bytes) }
+        if (file.git != null) return sync(store, identities, read.bytes)
+        return saveDocument(store, file.uri, read.bytes, identityOf(store, identities)) { changed(file.uri, read.bytes) }
     }
 
     /**
@@ -798,9 +865,9 @@ class FileSource(
      * anew, which drops a commit that waits for a push; that reaches the
      * host only after the decryption, outside a hardware key's window.
      */
-    override fun reopen(store: String, identity: DecryptionIdentity, read: Reread) {
+    override fun reopen(store: String, identities: Identities, read: Reread) {
         val file = file(store)
-        core.open(file.id, file.label, read.bytes, identity)
+        identities.attempt { core.open(file.id, file.label, read.bytes, it) }
         synchronized(failures) { failures.remove(file.id) }
         val settings = file.git ?: return
         git().remove(store)
@@ -809,7 +876,7 @@ class FileSource(
     }
 
     /** Rereads and reopens `store`; for callers outside an authentication window. */
-    fun reopen(store: String, identity: DecryptionIdentity) = reopen(store, identity, reread(store))
+    fun reopen(store: String, identities: Identities) = reopen(store, identities, reread(store))
 
     fun lock() {
         core.lock()
@@ -873,6 +940,15 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     var deviceError: Throwable? = null
         private set
 
+    /**
+     * How far the last unlock that moved keys got in moving this phone to
+     * its current identity, until the next lock; `null` when there was
+     * nothing to move.
+     */
+    @Volatile
+    var keyMove: KeyMove? = null
+        private set
+
     /** The editor of `store`, or `null` for a store no editable source lists, such as a server's. */
     fun editor(store: String): StoreEditor? = files.takeIf { source -> source.stores().any { it.id == store } }
 
@@ -917,11 +993,16 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      * for a device whose session ended, or [NothingOpenedException].
      */
     fun open(identities: Identities, fetched: Fetched) {
-        val waiting = files.open(identities.files, fetched)
+        val waiting = files.open(identities, fetched)
         deviceError = null
+        keyMove = null
         val device = device()
         val joined = device?.takeIf { deviceJoined() }
         if (joined != null) {
+            // Changing the device's recipient needs no key, only the
+            // network, so a failure leaves it for the next unlock. The
+            // caller saves the device state the change wrote.
+            if (identities.move) runCatching { identities.moveDevice(joined) }
             try {
                 identities.unlock(joined)
             } catch (error: Exception) {
@@ -935,6 +1016,31 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
             throw NothingOpenedException()
         }
         files.pushWaiting(waiting)
+        if (identities.move) keyMove = move(identities, joined)
+    }
+
+    /**
+     * Moves the store files to the current identity and reports how far
+     * the move of this phone got; see [KeyMove]. The server device has
+     * moved once its recipient is the current one and no store it may read
+     * still has keys wrapped to the previous one alone; the files have
+     * moved once an unlock opened every one of them with the current
+     * identity.
+     */
+    private fun move(identities: Identities, joined: DeviceInterface?): KeyMove? {
+        val previous = identities.previous ?: return null
+        val files = files.moveTo(identities)
+        val recipient = joined?.recipient()
+        val moved = joined != null && joined.unlocked() && recipient == identities.current.recipient()
+        val keysMoved = moved && joined.keysMoved()
+        return KeyMove(
+            files.blocked,
+            serverWaiting = moved && !keysMoved,
+            // A file written to the current recipient now proves it opens
+            // with the current identity only once a later unlock opens it.
+            done = (joined == null || keysMoved) && !files.moved && this.files.moved(previous.recipient()),
+            deviceRecipient = recipient,
+        )
     }
 
     /** Reads and opens every store; for callers outside an authentication window. */
@@ -956,6 +1062,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
     fun lock() {
         files.lock()
         deviceError = null
+        keyMove = null
     }
 
     fun forget() {
@@ -973,6 +1080,17 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
         pending.clear()
     }
 }
+
+/**
+ * How far an unlock got in moving this phone from its previous, classic
+ * identity to its current one: the store files [blocked] by other classic
+ * recipients, whether server stores still wait for an admin's client to
+ * give them keys wrapped to the current recipient ([serverWaiting]),
+ * whether nothing needs the previous identity any more ([done]), and the
+ * server device's recipient after the move, if there is a device that
+ * joined its organization.
+ */
+data class KeyMove(val blocked: List<BlockedStore>, val serverWaiting: Boolean, val done: Boolean, val deviceRecipient: String? = null)
 
 /**
  * What opening store files needs, read before the authentication: each

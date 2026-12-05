@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">Protege las nuevas claves de este teléfono con tu bloqueo de pantalla</string>
     <string name="keys_move_description">Abrir los almacenes y pasar este teléfono a claves poscuánticas, una sola vez</string>
     <string name="keys_move_seal_description">Sella las nuevas claves poscuánticas de este teléfono con tu bloqueo de pantalla</string>
+    <string name="keys_retire_description">Elimina la antigua clave clásica de este teléfono, que ya nada usa</string>
+    <string name="keys_move_blocked">Estos almacenes aún usan la antigua clave clásica de este teléfono porque incluyen otras claves clásicas: %1$s. Cambiarán cuando esas personas tengan claves poscuánticas.</string>
+    <string name="keys_move_server_waiting">Algunos almacenes del servidor aún usan la antigua clave clásica de este teléfono hasta que un administrador de la organización abra pasejo, que les da claves nuevas.</string>
     <string name="unlock_period">Mantener desbloqueado durante</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">Este teléfono no puede cifrar para ese destinatario.</string>
     <string name="refusal_recipient_listed">Ese destinatario ya está en la lista.</string>
     <string name="refusal_device_recipient">Este teléfono sigue siendo destinatario para poder leer lo que guarda.</string>
+    <string name="refusal_classic_recipients">Este almacén incluye claves clásicas de otras personas, que no pueden compartir un archivo con una clave poscuántica.</string>
     <string name="refusal_not_last_save">El archivo escrito no es el último guardado.</string>
     <string name="refusal_not_a_store_file">El archivo no contiene ningún almacén.</string>
     <string name="refusal_encryption_failed">No se pudo cifrar el almacén.</string>

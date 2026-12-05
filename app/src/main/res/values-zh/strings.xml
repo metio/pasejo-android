@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">用屏幕锁保护此手机的新密钥</string>
     <string name="keys_move_description">打开存储库，并一次性将此手机迁移到后量子密钥</string>
     <string name="keys_move_seal_description">用屏幕锁密封此手机的新后量子密钥</string>
+    <string name="keys_retire_description">删除此手机不再使用的旧经典密钥</string>
+    <string name="keys_move_blocked">这些存储库仍在使用此手机的旧经典密钥，因为它们列有其他经典密钥：%1$s。这些人拥有后量子密钥后，它们就会迁移。</string>
+    <string name="keys_move_server_waiting">在组织管理员打开 pasejo 为它们提供新密钥之前，服务器的部分存储库仍使用此手机的旧经典密钥。</string>
     <string name="unlock_period">保持解锁时长</string>
     <string name="unlock_minutes">%1$d 分钟</string>
     <string name="unlock_seconds">%1$d 秒</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">这部手机无法为该接收者加密。</string>
     <string name="refusal_recipient_listed">该接收者已在列表中。</string>
     <string name="refusal_device_recipient">这部手机始终是接收者，以便读取它保存的内容。</string>
+    <string name="refusal_classic_recipients">此存储库列有其他人的经典密钥，它们无法与后量子密钥共用一个文件。</string>
     <string name="refusal_not_last_save">写入的文件不是上次保存的内容。</string>
     <string name="refusal_not_a_store_file">该文件不包含存储库。</string>
     <string name="refusal_encryption_failed">无法加密存储库。</string>

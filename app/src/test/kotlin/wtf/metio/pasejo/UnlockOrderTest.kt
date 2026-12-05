@@ -44,7 +44,7 @@ class UnlockOrderTest {
         val platform = FakePlatform(device)
         val (_, team) = platform.repositoryStore("mail=pw")
         val (_, family) = platform.repositoryStore("bank=pin", url = "git@example.org:me/family.git", id = "git-2", label = "Family")
-        platform.vault.files.open(unusedIdentity)
+        platform.vault.files.open(Identities(unusedIdentity))
         team.offline = true
         family.offline = true
         platform.vault.files.setSecret("git-1", "mail", "new")

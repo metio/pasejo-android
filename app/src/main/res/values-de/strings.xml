@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">Schütze die neuen Schlüssel dieses Telefons mit deiner Displaysperre</string>
     <string name="keys_move_description">Die Speicher öffnen und dieses Telefon einmalig auf Post-Quanten-Schlüssel umstellen</string>
     <string name="keys_move_seal_description">Die neuen Post-Quanten-Schlüssel dieses Telefons mit deiner Displaysperre versiegeln</string>
+    <string name="keys_retire_description">Den alten klassischen Schlüssel dieses Telefons entfernen, den nichts mehr braucht</string>
+    <string name="keys_move_blocked">Diese Speicher verwenden noch den alten klassischen Schlüssel dieses Telefons, weil sie weitere klassische Schlüssel listen: %1$s. Sie wechseln, sobald diese Personen Post-Quanten-Schlüssel haben.</string>
+    <string name="keys_move_server_waiting">Einige Speicher des Servers verwenden noch den alten klassischen Schlüssel dieses Telefons, bis eine Admin-Person der Organisation pasejo öffnet und ihnen neue Schlüssel gibt.</string>
     <string name="unlock_period">Entsperrt bleiben für</string>
     <string name="unlock_minutes">%1$d Min.</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">Dieses Telefon kann nicht für diesen Empfänger verschlüsseln.</string>
     <string name="refusal_recipient_listed">Dieser Empfänger ist schon eingetragen.</string>
     <string name="refusal_device_recipient">Dieses Telefon bleibt Empfänger, damit es lesen kann, was es speichert.</string>
+    <string name="refusal_classic_recipients">Dieser Speicher listet klassische Schlüssel anderer Personen, die sich keine Datei mit einem Post-Quanten-Schlüssel teilen können.</string>
     <string name="refusal_not_last_save">Die geschriebene Datei ist nicht die letzte Speicherung.</string>
     <string name="refusal_not_a_store_file">Die Datei enthält keinen Speicher.</string>
     <string name="refusal_encryption_failed">Der Speicher konnte nicht verschlüsselt werden.</string>

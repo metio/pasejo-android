@@ -31,7 +31,7 @@ class GitSyncTest {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore(text)
         val files = platform.vault.files
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertTrue(files.failed().toString(), files.failed().isEmpty())
         return Triple(platform, files, host)
     }
@@ -119,7 +119,7 @@ class GitSyncTest {
         files.save("git-1", null)
         files.lock()
         host.offline = false
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals("mail=new;", host.bytes)
         assertEquals(listOf("git-1"), platform.core.commits)
         assertFalse(files.repository("git-1")!!.waiting)
@@ -132,7 +132,7 @@ class GitSyncTest {
         files.setSecret("git-1", "mail", "new")
         files.save("git-1", null)
         files.lock()
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals("new", files.reveal("git-1", "mail"))
         assertTrue(files.edited("git-1"))
         assertTrue(files.repository("git-1")!!.waiting)
@@ -155,7 +155,7 @@ class GitSyncTest {
         files.syncInBackground()
         assertEquals(saves, platform.git.saves.size)
         platform.time = 9_000L
-        files.trustPresentedKey("git-1", unusedIdentity)
+        files.trustPresentedKey("git-1", Identities(unusedIdentity))
         val settings = files.repository("git-1")!!
         assertEquals("ssh-ed25519 AAAAanotherKey", settings.hostKey)
         assertEquals(9_000L, settings.hostKeyConfirmed)
@@ -170,9 +170,9 @@ class GitSyncTest {
         val (_, files, host) = opened("mail=pw")
         files.lock()
         host.hostKey = "ssh-ed25519 AAAAanotherKey"
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertTrue(files.failed().single().error is GitException.HostKeyMismatch)
-        files.trustPresentedKey("git-1", unusedIdentity)
+        files.trustPresentedKey("git-1", Identities(unusedIdentity))
         assertEquals(listOf("git-1"), files.stores().map { it.id })
     }
 
@@ -180,7 +180,7 @@ class GitSyncTest {
     fun syncingReadsWhatOtherDevicesPushed() {
         val (_, files, host) = opened("mail=pw")
         host.bytes = "mail=pw;bank=laptop;"
-        assertEquals(SaveResult.Saved, files.sync("git-1", unusedIdentity))
+        assertEquals(SaveResult.Saved, files.sync("git-1", Identities(unusedIdentity)))
         assertEquals(listOf("mail", "bank"), files.stores().single().secrets)
     }
 
@@ -190,7 +190,7 @@ class GitSyncTest {
         host.racing += "mail=pw;bank=laptop;"
         files.setSecret("git-1", "mail", "new")
         assertEquals(SaveResult.NeedsIdentity, files.save("git-1", null))
-        assertEquals(SaveResult.Saved, files.save("git-1", unusedIdentity))
+        assertEquals(SaveResult.Saved, files.save("git-1", Identities(unusedIdentity)))
         assertEquals("mail=new;bank=laptop;", host.bytes)
     }
 
@@ -200,7 +200,7 @@ class GitSyncTest {
         host.bytes = "mail=laptop;"
         platform.core.conflicting += wtf.metio.pasejo.core.FileConflict("secret", "mail")
         files.setSecret("git-1", "mail", "phone")
-        val result = files.save("git-1", unusedIdentity)
+        val result = files.save("git-1", Identities(unusedIdentity))
         assertEquals(SaveResult.Conflicts(listOf(wtf.metio.pasejo.core.FileConflict("secret", "mail"))), result)
         assertEquals("mail=laptop;", host.bytes)
     }
@@ -244,7 +244,7 @@ class GitSyncTest {
         files.setSecret("git-1", "mail", "new")
         files.save("git-1", null)
         host.offline = false
-        files.reopen("git-1", unusedIdentity)
+        files.reopen("git-1", Identities(unusedIdentity))
         assertEquals("pw", files.reveal("git-1", "mail"))
         assertFalse(files.edited("git-1"))
         assertEquals("mail=pw", host.bytes)
@@ -255,7 +255,7 @@ class GitSyncTest {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore("mail=pw")
         host.authorized.clear()
-        platform.vault.files.open(unusedIdentity)
+        platform.vault.files.open(Identities(unusedIdentity))
         assertTrue(platform.vault.files.failed().single().error is GitException.AuthenticationFailed)
     }
 
@@ -276,9 +276,9 @@ class GitSyncTest {
             StoreFile("git-1", "", "Team", "team.age", GitSettings(url, "main", "team.age", "ssh-ed25519 AAAAdeploy", HOST_KEY, 500L)),
         )
         val files = FileSource(FakeFileStores(), list, FakeDocuments(), git, recording)
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals(listOf("git-1"), files.stores().map { it.id })
-        files.reopen("git-1", unusedIdentity)
+        files.reopen("git-1", Identities(unusedIdentity))
         files.lock()
         files.syncInBackground()
         assertEquals("unlock, reopen and background push", 3, handed.size)
@@ -295,7 +295,7 @@ class GitSyncTest {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore("mail=pw")
         val files = platform.vault.files
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         host.hostKey = "ssh-ed25519 AAAAinterceptingKey"
         files.setSecret("git-1", "mail", "new")
         runCatching { files.save("git-1", null) }
@@ -316,7 +316,7 @@ class GitSyncTest {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore("mail=pw")
         val files = platform.vault.files
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         val other = "ssh-ed25519 AAAAinterceptingKey"
         host.hostKey = other
         files.setSecret("git-1", "mail", "new")
@@ -338,10 +338,10 @@ class GitSyncTest {
         val (_, host) = platform.repositoryStore("mail=pw")
         val files = platform.vault.files
         host.hostKey = "ssh-ed25519 AAAAinterceptingKey"
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals("ssh-ed25519 AAAAinterceptingKey", files.presentedKey("git-1"))
         host.hostKey = HOST_KEY
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         assertEquals(listOf("git-1"), files.stores().map { it.id })
         assertNull(files.presentedKey("git-1"))
     }
@@ -374,7 +374,7 @@ class GitSyncTest {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore("mail=pw")
         val files = platform.vault.files
-        files.open(unusedIdentity)
+        files.open(Identities(unusedIdentity))
         host.offline = true
         files.setSecret("git-1", "mail", "new")
         assertEquals(SaveResult.Pending, files.save("git-1", null))

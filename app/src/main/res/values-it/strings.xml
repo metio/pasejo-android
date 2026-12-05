@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">Proteggi le nuove chiavi di questo telefono con il blocco schermo</string>
     <string name="keys_move_description">Apri gli archivi e passa questo telefono a chiavi post-quantistiche, una volta sola</string>
     <string name="keys_move_seal_description">Sigilla le nuove chiavi post-quantistiche di questo telefono con il blocco schermo</string>
+    <string name="keys_retire_description">Elimina la vecchia chiave classica di questo telefono, che non usa più nulla</string>
+    <string name="keys_move_blocked">Questi archivi usano ancora la vecchia chiave classica di questo telefono perché elencano altre chiavi classiche: %1$s. Passeranno alle nuove quando quelle persone avranno chiavi post-quantistiche.</string>
+    <string name="keys_move_server_waiting">Alcuni archivi del server usano ancora la vecchia chiave classica di questo telefono finché un amministratore dell’organizzazione non apre pasejo, che dà loro nuove chiavi.</string>
     <string name="unlock_period">Resta sbloccato per</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">Questo telefono non può cifrare per quel destinatario.</string>
     <string name="refusal_recipient_listed">Quel destinatario è già nell’elenco.</string>
     <string name="refusal_device_recipient">Questo telefono resta destinatario, così può leggere ciò che salva.</string>
+    <string name="refusal_classic_recipients">Questo archivio elenca chiavi classiche di altre persone, che non possono condividere un file con una chiave post-quantistica.</string>
     <string name="refusal_not_last_save">Il file scritto non è l’ultimo salvataggio.</string>
     <string name="refusal_not_a_store_file">Il file non contiene alcun archivio.</string>
     <string name="refusal_encryption_failed">Impossibile cifrare l’archivio.</string>

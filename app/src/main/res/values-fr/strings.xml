@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">Protégez les nouvelles clés de ce téléphone avec votre verrouillage d’écran</string>
     <string name="keys_move_description">Ouvrir les coffres et passer ce téléphone à des clés post-quantiques, une seule fois</string>
     <string name="keys_move_seal_description">Scellez les nouvelles clés post-quantiques de ce téléphone avec votre verrouillage d’écran</string>
+    <string name="keys_retire_description">Supprimez l’ancienne clé classique de ce téléphone, que plus rien n’utilise</string>
+    <string name="keys_move_blocked">Ces coffres utilisent encore l’ancienne clé classique de ce téléphone, car ils listent d’autres clés classiques : %1$s. Ils changeront dès que ces personnes auront des clés post-quantiques.</string>
+    <string name="keys_move_server_waiting">Certains coffres du serveur utilisent encore l’ancienne clé classique de ce téléphone jusqu’à ce qu’un administrateur de l’organisation ouvre pasejo, qui leur donne de nouvelles clés.</string>
     <string name="unlock_period">Rester déverrouillé pendant</string>
     <string name="unlock_minutes">%1$d min</string>
     <string name="unlock_seconds">%1$d s</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">Ce téléphone ne peut pas chiffrer pour ce destinataire.</string>
     <string name="refusal_recipient_listed">Ce destinataire figure déjà dans la liste.</string>
     <string name="refusal_device_recipient">Ce téléphone reste destinataire pour pouvoir lire ce qu’il enregistre.</string>
+    <string name="refusal_classic_recipients">Ce coffre liste des clés classiques d’autres personnes, qui ne peuvent pas partager un fichier avec une clé post-quantique.</string>
     <string name="refusal_not_last_save">Le fichier écrit n’est pas la dernière sauvegarde.</string>
     <string name="refusal_not_a_store_file">Le fichier ne contient aucun coffre.</string>
     <string name="refusal_encryption_failed">Le coffre n’a pas pu être chiffré.</string>

@@ -44,6 +44,9 @@
     <string name="keys_create_subtitle">この端末の新しい鍵を画面ロックで保護します</string>
     <string name="keys_move_description">ストアを開き、この端末を一度だけポスト量子鍵に移行します</string>
     <string name="keys_move_seal_description">この端末の新しいポスト量子鍵を画面ロックで封印します</string>
+    <string name="keys_retire_description">もう使われていない、この端末の古い従来型の鍵を削除します</string>
+    <string name="keys_move_blocked">これらのストアは他の従来型の鍵を登録しているため、まだこの端末の古い従来型の鍵を使っています: %1$s。その人たちがポスト量子鍵を持てば移行します。</string>
+    <string name="keys_move_server_waiting">組織の管理者が pasejo を開いて新しい鍵を渡すまで、サーバーの一部のストアはこの端末の古い従来型の鍵を使い続けます。</string>
     <string name="unlock_period">ロック解除を維持する時間</string>
     <string name="unlock_minutes">%1$d 分</string>
     <string name="unlock_seconds">%1$d 秒</string>
@@ -198,6 +201,7 @@
     <string name="refusal_recipient_unsupported">このスマートフォンはその受信者向けに暗号化できません。</string>
     <string name="refusal_recipient_listed">その受信者はすでに登録されています。</string>
     <string name="refusal_device_recipient">このスマートフォンは保存した内容を読めるよう、受信者のままです。</string>
+    <string name="refusal_classic_recipients">このストアには他の人の従来型の鍵が登録されており、ポスト量子鍵と同じファイルを共有できません。</string>
     <string name="refusal_not_last_save">書き込まれたファイルは前回の保存ではありません。</string>
     <string name="refusal_not_a_store_file">このファイルにはストアが含まれていません。</string>
     <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
