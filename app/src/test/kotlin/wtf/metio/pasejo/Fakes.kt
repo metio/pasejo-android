@@ -1025,8 +1025,15 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override fun unlockSeconds() = managed.unlockSeconds(chosenUnlockSeconds, policy?.unlockMaxSeconds?.toInt())
     var keysDeleted = false
 
+    /**
+     * The device [reset] or [forgetServer] dropped. The server keeps its
+     * stores, so the next device [create] makes lists what this one left.
+     */
+    private var forgotten: FakeDevice? = null
+
     override fun reset() {
         keysDeleted = true
+        forgotten = device as? FakeDevice ?: forgotten
         device = null
         vault.forget(pendingRepositories)
     }
@@ -1046,6 +1053,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     }
     override fun forgetServer() {
         resetInsideRequest = inRequest
+        forgotten = device as? FakeDevice ?: forgotten
         device = null
     }
     override fun browse(url: String) {
@@ -1057,6 +1065,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     /** Whether a device [create] makes holds a writer grant on its store. */
     var createWritable = true
     override fun create(server: String): DeviceInterface = FakeDevice().also {
+        (device as? FakeDevice ?: forgotten)?.let { previous ->
+            it.names.clear()
+            it.names += previous.names
+            it.secrets.clear()
+            it.secrets += previous.secrets
+        }
         it.connectError = createError
         it.info = createInfo
         it.writable = createWritable
