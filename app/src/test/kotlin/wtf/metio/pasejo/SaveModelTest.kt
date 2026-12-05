@@ -401,7 +401,7 @@ class SaveModelTest {
 
     @Test
     fun theRequestOfADraftIsTheOneItsFillMatches() {
-        assertEquals(FillRequest(listOf("bank.example"), null), Saves.request(site))
-        assertEquals(FillRequest(emptyList(), AppRequest("com.example.mail", app.certificates)), Saves.request(app))
+        assertEquals(FillRequest(listOf("bank.example"), "https", null), Saves.request(site))
+        assertEquals(FillRequest(emptyList(), null, AppRequest("com.example.mail", app.certificates)), Saves.request(app))
     }
 }

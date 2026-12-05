@@ -13,7 +13,11 @@ data class SaveDraft(
     val name: String,
     val username: String,
     val password: String,
-    /** The `url:` field: `https://<domain>` for a site, `androidapp://<package>` for an app. */
+    /**
+     * The `url:` field: `https://<domain>` for a site, `http://<domain>`
+     * for a site reported on any other scheme, `androidapp://<package>`
+     * for an app.
+     */
     val url: String,
     /** The app's signing certificates as fingerprints, one `android-cert:` field each; empty for a site. */
     val certificates: List<String>,
@@ -32,6 +36,7 @@ object Saves {
     private const val CERT_KEY = "android-cert"
     private const val APP_SCHEME = "androidapp://"
     private const val SITE_SCHEME = "https://"
+    private const val PLAIN_SITE_SCHEME = "http://"
 
     /** The keys the matcher reads a username from, as the core's store settings name them by default. */
     private val USERNAME_KEYS = setOf("username", "user", "login", "email")
@@ -45,14 +50,18 @@ object Saves {
      * listed browser reports it; any other app is named by its package
      * and pinned to its signing certificates, so the secret fills that app
      * and no app that merely claims its name. A password must be one line,
-     * since the first line of a secret is its password.
+     * since the first line of a secret is its password. A site reported on
+     * any scheme but `https` is saved for `http://`, so the page that saved
+     * the login finds it again; an unreported scheme is saved for `https://`.
      */
     fun draft(caller: Caller, browser: Boolean, username: String?, password: String?): SaveDraft? {
         if (password.isNullOrEmpty() || password.any { it == '\n' || it == '\r' }) return null
         val user = username?.lineSequence()?.firstOrNull()?.trim().orEmpty()
         if (browser) {
             val domain = caller.webDomain?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-            return SaveDraft(domain, user, password, SITE_SCHEME + domain, emptyList())
+            val scheme = Requests.scheme(caller.webScheme)
+            val site = if (scheme == null || scheme == "https") SITE_SCHEME else PLAIN_SITE_SCHEME
+            return SaveDraft(domain, user, password, site + domain, emptyList())
         }
         if (caller.certificates.isEmpty()) return null
         val certificates = caller.certificates.map(::spelled).distinct()
@@ -63,15 +72,17 @@ object Saves {
     private fun spelled(fingerprint: String) = Fingerprints.normalize(fingerprint).chunked(2).joinToString(":")
 
     /**
-     * The request `draft` came from, as a fill names it: the site's domain,
+     * The request `draft` came from, as a fill names it: the site's domain on the scheme of its URL,
      * or the app's package with its certificates. The core's
      * `autofillSecret` writes a server's secret from it, so a query of the
      * same request finds the secret.
      */
     fun request(draft: SaveDraft): FillRequest {
         val app = draft.url.removePrefix(APP_SCHEME).takeIf { it != draft.url }
-        if (app != null) return FillRequest(domains = emptyList(), app = AppRequest(app, draft.certificates))
-        return FillRequest(domains = listOf(draft.url.removePrefix(SITE_SCHEME)), app = null)
+        if (app != null) return FillRequest(domains = emptyList(), webScheme = null, app = AppRequest(app, draft.certificates))
+        val plain = draft.url.startsWith(PLAIN_SITE_SCHEME)
+        val domain = draft.url.removePrefix(if (plain) PLAIN_SITE_SCHEME else SITE_SCHEME)
+        return FillRequest(domains = listOf(domain), webScheme = if (plain) "http" else "https", app = null)
     }
 
     /** The text of a new secret for `draft`. */

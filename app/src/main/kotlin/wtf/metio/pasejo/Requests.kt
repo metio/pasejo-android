@@ -26,6 +26,8 @@ data class Caller(
     val packageName: String,
     val certificates: List<String>,
     val webDomain: String?,
+    /** The scheme of the page `webDomain` names, as the platform reported it; `null` when it reports none. */
+    val webScheme: String?,
 )
 
 /** Turns a caller into the request the core matches. */
@@ -36,16 +38,26 @@ object Requests {
      * web views could claim any domain. An app gets the domains of its
      * package name whose statement file names it (`verified`), and its
      * `androidapp://` entries.
+     *
+     * A web request carries the page's scheme, so the core gives a page on
+     * any scheme but `https` only credentials stored for `http://`. A
+     * browser that reports a domain without a scheme leaves it unknown: the
+     * core then matches the bare host, as it would for `https`, since
+     * reading it as plain text would refuse every credential stored for
+     * `https` in that browser.
      */
     fun build(caller: Caller, browser: Boolean, verified: (String) -> Boolean): FillRequest? {
         if (browser) {
             val domain = caller.webDomain?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
-            return FillRequest(domains = listOf(domain), app = null)
+            return FillRequest(domains = listOf(domain), webScheme = scheme(caller.webScheme), app = null)
         }
         if (caller.certificates.isEmpty()) return null
         val domains = wtf.metio.pasejo.core.packageDomains(caller.packageName).filter(verified)
-        return FillRequest(domains = domains, app = AppRequest(caller.packageName, caller.certificates))
+        return FillRequest(domains = domains, webScheme = null, app = AppRequest(caller.packageName, caller.certificates))
     }
+
+    /** A reported scheme in lower case, or `null` when none was reported. */
+    fun scheme(reported: String?): String? = reported?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 }
 
 /**

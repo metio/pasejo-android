@@ -49,7 +49,7 @@ class StoresTest {
 
     @Test
     fun mergedResultsOrderMatchesByScoreAndKeepEveryVerifiedDomain() {
-        val request = FillRequest(listOf("bank.example"), AppRequest("com.bank", listOf("AB")))
+        val request = FillRequest(listOf("bank.example"), null, AppRequest("com.bank", listOf("AB")))
         val merged = mergeResults(
             request,
             listOf(
@@ -64,7 +64,7 @@ class StoresTest {
 
     @Test
     fun lookalikesCountOnlyWhenNoSourceMatched() {
-        val request = FillRequest(listOf("bank.example"), null)
+        val request = FillRequest(listOf("bank.example"), "https", null)
         val none = QueryResult(emptyList(), listOf("bank-example.com"), request)
         assertEquals(listOf("bank-example.com", "bnak.example"), mergeResults(request, listOf(none, none.copy(lookalikes = listOf("bnak.example")))).lookalikes)
         val some = QueryResult(listOf(found("s1", "a", 1.0)), emptyList(), request)

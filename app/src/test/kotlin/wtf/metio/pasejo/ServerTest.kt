@@ -173,7 +173,7 @@ class ServerTest {
     @Test
     fun aLockedDeviceAnswersNothing() {
         try {
-            device().query(FillRequest(listOf("example.com"), null), null)
+            device().query(FillRequest(listOf("example.com"), "https", null), null)
             fail("a locked device answered a query")
         } catch (_: MobileException.Locked) {
         }
