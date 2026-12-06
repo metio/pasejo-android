@@ -30,8 +30,8 @@ android {
         applicationId = "wtf.metio.pasejo"
         minSdk = minSdkLevel
         targetSdk = 36
-        versionCode = 1
-        versionName = "dev"
+        versionCode = 29289689
+        versionName = "2026.12.6000129"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += abis.keys }
     }
