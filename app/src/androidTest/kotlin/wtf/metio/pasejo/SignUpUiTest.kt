@@ -4,6 +4,9 @@
 package wtf.metio.pasejo
 
 import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,9 +27,12 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.hosted.ExplainScreen
 import wtf.metio.pasejo.hosted.FoundScreen
 import wtf.metio.pasejo.hosted.RecoveryCodesScreen
+import wtf.metio.pasejo.hosted.RequestScreen
 import wtf.metio.pasejo.hosted.SignUpActivity
 import wtf.metio.pasejo.hosted.SignUpUi
 
@@ -93,7 +99,7 @@ class SignUpUiTest {
         var founded: String? = null
         var later = 0
         compose.setContent {
-            PasejoTheme { FoundScreen(SignUpUi.Found("", "refused"), { founded = it }) { later++ } }
+            PasejoTheme { FoundScreen(SignUpUi.Found("", "refused"), { founded = it }, {}) { later++ } }
         }
         compose.onNodeWithText(text(R.string.sign_up_found_subscription)).assertIsDisplayed()
         compose.onNodeWithTag("sign-up-organization").performTextInput("acme")
@@ -107,12 +113,64 @@ class SignUpUiTest {
     fun anAccountWaitingForItsSignUpContinuesOrStartsOver() {
         var continued = 0
         var startedOver = 0
-        compose.setContent { PasejoTheme { AccountScreen("https://app.pasejo.org", pending = true, { continued++ }) { startedOver++ } } }
+        compose.setContent {
+            PasejoTheme { AccountScreen(Route.Account("https://app.pasejo.org", pending = true), { continued++ }, {}) { startedOver++ } }
+        }
         compose.onNodeWithText(text(R.string.account_pending, "https://app.pasejo.org")).assertIsDisplayed()
+        compose.onNodeWithTag("account-request").assertDoesNotExist()
         compose.onNodeWithTag("account-continue").performClick()
         compose.onNodeWithTag("account-start-over").performClick()
         assertEquals(1, continued)
         assertEquals(1, startedOver)
+    }
+
+    @Test
+    fun anAccountTheServerInvitesOffersARequestOrShowsTheWaitingOne() {
+        var requested = 0
+        var route by mutableStateOf(
+            Route.Account("https://app.pasejo.org", pending = false, request = FoundingRequestState.DECLINED, mayRequest = true),
+        )
+        compose.setContent { PasejoTheme { AccountScreen(route, {}, { requested++ }) {} } }
+        compose.onNodeWithText(text(R.string.founding_request_declined)).assertIsDisplayed()
+        compose.onNodeWithTag("account-request").performScrollTo().performClick()
+        assertEquals(1, requested)
+        route = route.copy(request = FoundingRequestState.PENDING, mayRequest = false)
+        compose.onNodeWithText(text(R.string.founding_request_pending)).assertIsDisplayed()
+        compose.onNodeWithTag("account-request").assertDoesNotExist()
+    }
+
+    @Test
+    fun anInvitationServerReplacesTheFormWithTheRequest() {
+        var requested = 0
+        val founding = Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true)
+        compose.setContent { PasejoTheme { FoundScreen(SignUpUi.Found("", null, founding), {}, { requested++ }) {} } }
+        compose.onNodeWithText(text(R.string.founding_request_intro)).assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-organization").assertDoesNotExist()
+        compose.onNodeWithTag("sign-up-request").performScrollTo().performClick()
+        assertEquals(1, requested)
+    }
+
+    @Test
+    fun aServerThatLetsNoAccountFoundSaysSoInPlaceOfTheForm() {
+        val founding = Founding(mayFound = false, request = null, inviteOnly = false, mayRequest = false)
+        compose.setContent { PasejoTheme { FoundScreen(SignUpUi.Found("", null, founding), {}, {}) {} } }
+        compose.onNodeWithText(text(R.string.founding_forbidden)).assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-organization").assertDoesNotExist()
+        compose.onNodeWithTag("sign-up-request").assertDoesNotExist()
+    }
+
+    @Test
+    fun theRequestSendsItsNoteOrGoesBack() {
+        var sent: String? = null
+        var cancelled = 0
+        compose.setContent { PasejoTheme { RequestScreen(SignUpUi.Request("", 280, "too long"), { sent = it }) { cancelled++ } } }
+        compose.onNodeWithText("too long").assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-request-note").performTextInput("a team of five")
+        compose.onNodeWithText("14 / 280").assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-request-send").performScrollTo().performClick()
+        compose.onNodeWithTag("sign-up-request-cancel").performScrollTo().performClick()
+        assertEquals("a team of five", sent)
+        assertEquals(1, cancelled)
     }
 }
 

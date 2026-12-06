@@ -42,6 +42,7 @@ import wtf.metio.pasejo.Notice
 import wtf.metio.pasejo.Page
 import wtf.metio.pasejo.R
 import wtf.metio.pasejo.Tone
+import wtf.metio.pasejo.core.FoundingRequestState
 
 /** The step of the sign-up that `ui` names. */
 @Composable
@@ -50,7 +51,8 @@ fun SignUpContent(ui: SignUpUi, model: SignUpModel) = when (ui) {
     is SignUpUi.Explain -> ExplainScreen(ui, model::choose, model::back)
     is SignUpUi.Pending -> PendingScreen(ui, model::finish, model::cancel, model::back)
     is SignUpUi.RecoveryCodes -> RecoveryCodesScreen(ui, model::copy, model::codesKept)
-    is SignUpUi.Found -> FoundScreen(ui, model::found, model::back)
+    is SignUpUi.Found -> FoundScreen(ui, model::found, model::requestAccess, model::back)
+    is SignUpUi.Request -> RequestScreen(ui, model::sendRequest, model::cancelRequest)
     is SignUpUi.Done -> DoneScreen(ui, model::done)
 }
 
@@ -138,31 +140,78 @@ fun RecoveryCodesScreen(ui: SignUpUi.RecoveryCodes, onCopy: (String) -> Unit, on
 
 /**
  * Founding the account's first organization, with this phone as its first
- * device. "Later" leaves the account signed in without one.
+ * device. A server that does not let the account found one says so in
+ * place of the form, and a server that founds by invitation offers a
+ * request for early access and shows where it stands. "Later" leaves the
+ * account signed in without an organization.
  */
 @Composable
-fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onLater: () -> Unit) =
+fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onRequest: () -> Unit, onLater: () -> Unit) =
     Page(title = stringResource(R.string.sign_up_found_title)) {
         var name by rememberSaveable(ui.name) { mutableStateOf(ui.name) }
+        val founding = ui.founding
         Text(stringResource(R.string.sign_up_found_explanation), style = MaterialTheme.typography.bodyMedium)
-        if (ui.problem != null) {
-            Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
-            Text(stringResource(R.string.sign_up_found_subscription), style = MaterialTheme.typography.bodyMedium)
+        if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+        val request = founding?.request
+        if (request != null) FoundingRequestNotice(request)
+        when {
+            founding?.mayRequest == true -> Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().testTag("sign-up-request")) {
+                Text(stringResource(R.string.action_founding_request))
+            }
+            founding?.mayFound == false && request == null ->
+                Notice(stringResource(R.string.founding_forbidden), Tone.WARNING, Icons.Filled.Info)
+            founding?.mayFound == false -> Unit
+            else -> {
+                if (ui.problem != null && founding == null) {
+                    Text(stringResource(R.string.sign_up_found_subscription), style = MaterialTheme.typography.bodyMedium)
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.sign_up_organization)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("sign-up-organization"),
+                )
+                Button(
+                    onClick = { onFound(name.trim()) },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().testTag("sign-up-found"),
+                ) { Text(stringResource(R.string.action_sign_up_found)) }
+            }
         }
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text(stringResource(R.string.sign_up_organization)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("sign-up-organization"),
-        )
-        Button(
-            onClick = { onFound(name.trim()) },
-            enabled = name.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().testTag("sign-up-found"),
-        ) { Text(stringResource(R.string.action_sign_up_found)) }
         OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
             Text(stringResource(R.string.action_later))
+        }
+    }
+
+/** Where the account's request for early access stands, on a server that founds by invitation. */
+@Composable
+fun FoundingRequestNotice(state: FoundingRequestState) = when (state) {
+    FoundingRequestState.NONE -> Notice(stringResource(R.string.founding_request_intro), Tone.INFO, Icons.Filled.Info)
+    FoundingRequestState.PENDING -> Notice(stringResource(R.string.founding_request_pending), Tone.INFO, Icons.Filled.Info)
+    FoundingRequestState.DECLINED -> Notice(stringResource(R.string.founding_request_declined), Tone.WARNING, Icons.Filled.Warning)
+    FoundingRequestState.GRANTED -> Notice(stringResource(R.string.founding_request_granted), Tone.INFO, Icons.Filled.CheckCircle)
+}
+
+/** A request for early access, with an optional note for the operator. */
+@Composable
+fun RequestScreen(ui: SignUpUi.Request, onSend: (String) -> Unit, onCancel: () -> Unit) =
+    Page(title = stringResource(R.string.action_founding_request), onBack = onCancel) {
+        var note by rememberSaveable(ui.note) { mutableStateOf(ui.note) }
+        Text(stringResource(R.string.founding_request_intro), style = MaterialTheme.typography.bodyMedium)
+        if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+        OutlinedTextField(
+            value = note,
+            onValueChange = { note = it },
+            label = { Text(stringResource(R.string.founding_request_note)) },
+            supportingText = { Text("${note.trim().codePointCount(0, note.trim().length)} / ${ui.maxNote}") },
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-request-note"),
+        )
+        Button(onClick = { onSend(note) }, modifier = Modifier.fillMaxWidth().testTag("sign-up-request-send")) {
+            Text(stringResource(R.string.action_founding_request))
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().testTag("sign-up-request-cancel")) {
+            Text(stringResource(R.string.action_back))
         }
     }
 

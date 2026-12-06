@@ -14,6 +14,8 @@ import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileStoresInterface
@@ -226,6 +228,26 @@ class FakeDevice : DeviceInterface {
         return stores()
     }
     override fun foundOrganization(name: String): OrgInfo = unused()
+
+    /** What the server says about the account founding an organization; it does not say. */
+    var founding = Founding(mayFound = null, request = null, inviteOnly = false, mayRequest = false)
+    var foundingError: Throwable? = null
+    var foundingAsked = 0
+    override fun founding(): Founding {
+        foundingAsked++
+        foundingError?.let { throw it }
+        return founding
+    }
+
+    /** The notes of the requests for early access, in order. */
+    val requested = mutableListOf<String?>()
+    var requestError: Throwable? = null
+    override fun requestFounding(note: String?): FoundingRequestState {
+        requestError?.let { throw it }
+        requested += note
+        founding = founding.copy(request = FoundingRequestState.PENDING, mayRequest = false)
+        return FoundingRequestState.PENDING
+    }
     override fun beginPasskeySignUp(
         client: PasskeyClient,
         displayName: String,
@@ -1096,8 +1118,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     /** Whether this build has the sign-up; off, as in a build without the hosted package. */
     override var signUpAvailable = false
     var signUpsStarted = 0
-    override fun startSignUp() {
+
+    /** The sign-ups started at the request for early access. */
+    var requestsStarted = 0
+    override fun startSignUp(request: Boolean) {
         signUpsStarted++
+        if (request) requestsStarted++
     }
     override fun passkeyClient(verified: Boolean) = PasskeyClient("android:apk-key-hash:test", MainActivity.REDIRECT, verified)
 

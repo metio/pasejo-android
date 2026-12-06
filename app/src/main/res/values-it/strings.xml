@@ -480,4 +480,16 @@
     <string name="account_title">Il tuo account</string>
     <string name="account_pending">Una passkey per %1$s è salvata e attende il suo account.</string>
     <string name="account_no_organization">Il tuo account su %1$s non ha ancora un’organizzazione.</string>
+    <string name="founding_checking">Verifico se il tuo account può creare un’organizzazione…</string>
+    <string name="founding_forbidden">Questo server non consente al tuo account di creare organizzazioni. Chiedi a un amministratore di un’organizzazione esistente di aggiungerti, oppure all’operatore del server di consentirti di crearne una.</string>
+    <string name="founding_request_intro">Questo servizio è in accesso anticipato: le organizzazioni si creano su invito. Richiedi l’accesso anticipato e l’operatore permetterà al tuo account di crearne una.</string>
+    <string name="founding_request_note">Una nota per l’operatore (facoltativa)</string>
+    <string name="action_founding_request">Richiedi l’accesso anticipato</string>
+    <string name="founding_requesting">Richiedo l’accesso anticipato…</string>
+    <string name="founding_request_pending">La tua richiesta di accesso anticipato attende l’operatore. Torna più tardi: una volta concessa, potrai creare qui la tua organizzazione.</string>
+    <string name="founding_request_declined">La tua richiesta di accesso anticipato è stata rifiutata. Puoi chiederlo di nuovo.</string>
+    <string name="founding_request_granted">La tua richiesta di accesso anticipato è stata concessa.</string>
+    <string name="founding_note_too_long">La nota può avere al massimo %1$d caratteri.</string>
+    <string name="founding_note_control">Scrivi la nota su una sola riga, senza caratteri di controllo.</string>
+    <string name="founding_no_requests">Questo server non accetta richieste di accesso anticipato.</string>
 </resources>

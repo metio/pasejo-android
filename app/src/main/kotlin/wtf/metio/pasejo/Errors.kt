@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
@@ -12,6 +13,7 @@ import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
 import wtf.metio.pasejo.core.WriteRefusal
+import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.git.GitException
 
 /** A string resource and its arguments; an argument may be a phrase itself, worded before it is put in. */
@@ -44,6 +46,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Plan -> planRefusalText(error.refusal) to emptyList()
     is MobileException.Import -> importRefusalText(error.refusal)
     is MobileException.Passkey -> passkeyRefusalText(error.refusal) to emptyList()
+    is MobileException.Founding -> foundingRefusalText(error.refusal)
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -78,6 +81,13 @@ fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
     PasskeyRefusal.UNCONFIRMED -> R.string.passkey_unconfirmed
     PasskeyRefusal.NO_SIGN_UP -> R.string.passkey_no_sign_up
     PasskeyRefusal.NOT_SAVED -> R.string.passkey_not_saved
+}
+
+/** Why a request for early access was refused. */
+fun foundingRefusalText(refusal: FoundingRefusal): Pair<Int, List<Any>> = when (refusal) {
+    FoundingRefusal.NO_REQUESTS -> R.string.founding_no_requests to emptyList()
+    FoundingRefusal.NOTE_TOO_LONG -> R.string.founding_note_too_long to listOf(maxFoundingNote().toInt())
+    FoundingRefusal.NOTE_CONTROL_CHARACTER -> R.string.founding_note_control to emptyList()
 }
 
 /** The text of a request the organization's plan refused. */

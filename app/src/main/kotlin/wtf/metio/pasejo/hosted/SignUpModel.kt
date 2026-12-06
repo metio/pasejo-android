@@ -11,10 +11,12 @@ import wtf.metio.pasejo.R
 import wtf.metio.pasejo.SaveResult
 import wtf.metio.pasejo.StoreFile
 import wtf.metio.pasejo.core.DeviceInterface
+import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasskeySignUp
+import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.persisting
 import wtf.metio.pasejo.withIdentities
 
@@ -43,8 +45,19 @@ sealed interface SignUpUi {
      */
     data class RecoveryCodes(val codes: List<String>, val lost: Boolean) : SignUpUi
 
-    /** The account is signed in without an organization; founding one makes this phone its first device. */
-    data class Found(val name: String, val problem: String?) : SignUpUi
+    /**
+     * The account is signed in without an organization; founding one makes
+     * this phone its first device. `founding` is what the server says about
+     * the account founding one, `null` while it said nothing: whether it
+     * may, and where its request for early access stands.
+     */
+    data class Found(val name: String, val problem: String?, val founding: Founding? = null) : SignUpUi
+
+    /**
+     * A request for early access to the server's operator, with an optional
+     * note of at most `maxNote` characters.
+     */
+    data class Request(val note: String, val maxNote: Int, val problem: String?) : SignUpUi
 
     /** The organization exists; the passkeys store `store` holds the account passkey on this phone alone. */
     data class Done(val organization: String, val store: String) : SignUpUi
@@ -102,7 +115,11 @@ class PasskeyNotWrittenException(val result: SaveResult) : Exception()
  * then asks the server to create the account. The state carries the
  * sign-up across the app ending, which [SignUpUi.Pending] finishes.
  */
-class SignUpModel(private val env: SignUpEnvironment, private val changed: (SignUpUi) -> Unit = {}) {
+class SignUpModel(
+    private val env: SignUpEnvironment,
+    request: Boolean = false,
+    private val changed: (SignUpUi) -> Unit = {},
+) {
     var ui: SignUpUi = SignUpUi.Busy("")
         private set(value) {
             field = value
@@ -119,6 +136,14 @@ class SignUpModel(private val env: SignUpEnvironment, private val changed: (Sign
     /** Whether the device was created by this sign-up and is not saved yet, so leaving forgets it. */
     private var created = false
 
+    /** What the server said about the account founding an organization, once [askedFounding] got an answer. */
+    private var founding: Founding? = null
+    private var askedFounding = Asked.NOT_YET
+
+    /** Whether the person asks for early access, which the server must still offer. */
+    private var requesting = request
+    private var note = ""
+
     /** Draws the step the device's state calls for. The device is read only while no request runs. */
     fun render() {
         if (env.requests.busy) {
@@ -131,9 +156,21 @@ class SignUpModel(private val env: SignUpEnvironment, private val changed: (Sign
             founded != null -> SignUpUi.Done(founded!!, PASSKEYS)
             device == null -> SignUpUi.Explain(server, name, problem)
             device.pendingPasskeySignUp() != null -> SignUpUi.Pending(device.pendingPasskeySignUp()!!.expires.toLong(), problem)
-            device.signedIn() && device.organization() == null -> SignUpUi.Found(organization, problem)
+            device.signedIn() && device.organization() == null -> foundStep()
             created -> SignUpUi.Explain(server, name, problem)
             else -> SignUpUi.Explain(server, name, env.text(R.string.sign_up_blocked), blocked = true)
+        }
+        // Asked only once the step is drawn, since the answer draws again.
+        if (device != null && ui is SignUpUi.Busy && askedFounding == Asked.NOT_YET) askFounding(device)
+    }
+
+    private fun askFounding(device: DeviceInterface) {
+        askedFounding = Asked.ASKING
+        env.background({ device.founding() }) { result ->
+            // A server that cannot say leaves the founding to its answer.
+            founding = result.getOrNull()
+            askedFounding = Asked.ANSWERED
+            render()
         }
     }
 
@@ -304,6 +341,61 @@ class SignUpModel(private val env: SignUpEnvironment, private val changed: (Sign
         }
     }
 
+    /**
+     * Founding the organization, once the server said whether the account
+     * may and where its request stands; the request's own step while the
+     * person asks for early access and the server still offers it.
+     */
+    private fun foundStep(): SignUpUi {
+        if (askedFounding != Asked.ANSWERED) return SignUpUi.Busy(env.text(R.string.founding_checking))
+        if (requesting && founding?.mayRequest == true) return SignUpUi.Request(note, MAX_NOTE, problem)
+        requesting = false
+        return SignUpUi.Found(organization, problem, founding)
+    }
+
+    /** The app returns to the front: the operator may have decided the request meanwhile. */
+    fun resumed() {
+        if (askedFounding == Asked.ANSWERED) askedFounding = Asked.NOT_YET
+        render()
+    }
+
+    /** Opens the request for early access. */
+    fun requestAccess() {
+        if (env.requests.busy) return
+        requesting = true
+        problem = null
+        render()
+    }
+
+    /**
+     * Asks the operator for early access with `note`, which may be empty.
+     * The core refuses a note the server would refuse before sending it.
+     */
+    fun sendRequest(note: String) {
+        if (env.requests.busy) return
+        val device = env.device ?: return render()
+        this.note = note
+        problem = null
+        busy(R.string.founding_requesting)
+        env.background({ device.requestFounding(note.trim().ifEmpty { null }) }) { result ->
+            result.onSuccess {
+                requesting = false
+                this.note = ""
+                askedFounding = Asked.NOT_YET
+            }
+            result.onFailure { problem = describe(it) }
+            render()
+        }
+    }
+
+    /** Leaves the request without sending it. */
+    fun cancelRequest() {
+        if (env.requests.busy) return
+        requesting = false
+        problem = null
+        render()
+    }
+
     /** The person read the recovery codes; founding the organization comes next. */
     fun codesKept() {
         codes = null
@@ -331,7 +423,11 @@ class SignUpModel(private val env: SignUpEnvironment, private val changed: (Sign
                 // organization's stores with one authentication.
                 env.lock()
             }
-            result.onFailure { problem = describe(it) }
+            result.onFailure {
+                problem = describe(it)
+                // The refusal may come with a request for early access to offer.
+                askedFounding = Asked.NOT_YET
+            }
             render()
         }
     }
@@ -379,9 +475,12 @@ class SignUpModel(private val env: SignUpEnvironment, private val changed: (Sign
         ui = SignUpUi.Busy(env.text(text))
     }
 
+    private enum class Asked { NOT_YET, ASKING, ANSWERED }
+
     companion object {
         /** The label of the store file that keeps the account passkey. */
         const val PASSKEYS = "passkeys"
         private const val CLIPBOARD_SECONDS = 45
+        private val MAX_NOTE = maxFoundingNote().toInt()
     }
 }
