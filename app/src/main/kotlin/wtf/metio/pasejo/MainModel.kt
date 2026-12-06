@@ -7,6 +7,8 @@ import java.util.UUID
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyClient
@@ -127,9 +129,16 @@ sealed interface Route {
      * A server account this phone signed up for that waits for the
      * sign-up: its passkey is saved and the account not created yet
      * ([pending]), or the account has no organization yet. The sign-up
-     * continues it.
+     * continues it. On a server that founds by invitation, [request] is
+     * where the account's request for early access stands, and
+     * [mayRequest] says that the server offers one.
      */
-    data class Account(val server: String, val pending: Boolean) : Route
+    data class Account(
+        val server: String,
+        val pending: Boolean,
+        val request: FoundingRequestState? = null,
+        val mayRequest: Boolean = false,
+    ) : Route
     /** Locked with a server device. */
     data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
 
@@ -379,8 +388,11 @@ interface MainEnvironment : Platform {
     /** Whether this build signs up for a server account from the phone; see [startSignUp]. */
     val signUpAvailable: Boolean
 
-    /** Opens the sign-up for a server account, which keeps its passkey in a store file. */
-    fun startSignUp()
+    /**
+     * Opens the sign-up for a server account, which keeps its passkey in a
+     * store file; with `request`, at the request for early access.
+     */
+    fun startSignUp(request: Boolean = false)
 
     /** The client of a passkey ceremony as this app; `verified` says the person authenticated for it. */
     fun passkeyClient(verified: Boolean): PasskeyClient
@@ -489,6 +501,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** Whether the last render dropped a loaded draft because the managed policy forbids copying. */
     private var editRefused = false
+
+    /**
+     * What the server said about the account of [Route.Account] founding an
+     * organization, for the device it was asked of; the answer is `null`
+     * while it runs or when it failed.
+     */
+    private var founding: Pair<DeviceInterface, Founding?>? = null
+    private var foundingToAsk: DeviceInterface? = null
     private var conflicts: List<FileConflict>? = null
     private var saveProblem: String? = null
 
@@ -516,7 +536,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             repositoryOpen -> repositoryRoute()
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
-            awaitsSignUp(device) -> Route.Account(device.serverUrl(), pending = device.pendingPasskeySignUp() != null)
+            awaitsSignUp(device) -> accountRoute(device)
             !device.signedIn() -> signedOut(device)
             !joined(device) && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
             !joined(device) -> notJoined(device)
@@ -526,6 +546,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val refused = editRefused
         editRefused = false
         ui = MainUi(route = route, value = if (refused) Shown.Message(env.text(R.string.edit_copy_forbidden)) else Shown.Hidden)
+        // Asked only once the route is drawn, since the answer draws again.
+        foundingToAsk?.let(::askFounding)
+    }
+
+    private fun askFounding(device: DeviceInterface) {
+        foundingToAsk = null
+        founding = device to null
+        work({ device.founding() }) { result ->
+            if (founding?.first === device) founding = device to result.getOrNull()
+            render()
+        }
     }
 
     private fun joined(device: DeviceInterface) = !unenrolled && device.organization() != null
@@ -544,7 +575,30 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Opens the sign-up, which continues a sign-up the device waits on. */
     fun signUp() {
         if (working) return
+        // The sign-up may found the organization or send a request, so the
+        // server is asked again on return.
+        founding = null
         env.startSignUp()
+    }
+
+    /** Opens the sign-up at the request for early access. */
+    fun requestEarlyAccess() {
+        if (working) return
+        founding = null
+        env.startSignUp(request = true)
+    }
+
+    /**
+     * The account of a sign-up that is not over, with what the server says
+     * about its founding once asked. The device is asked once per sign-up
+     * visit; a failed answer leaves the route as it is without one.
+     */
+    private fun accountRoute(device: DeviceInterface): Route {
+        val pending = device.pendingPasskeySignUp() != null
+        val known = founding?.takeIf { it.first === device }
+        if (known == null && !pending && device.signedIn()) foundingToAsk = device
+        val answer = known?.second?.takeIf { it.mayFound == false }
+        return Route.Account(device.serverUrl(), pending, answer?.request, answer?.mayRequest == true)
     }
 
     private fun withoutDevice(): Route {

@@ -480,4 +480,16 @@
     <string name="account_title">你的账号</string>
     <string name="account_pending">%1$s 的通行密钥已保存，正在等待它的账号。</string>
     <string name="account_no_organization">你在 %1$s 的账号还没有组织。</string>
+    <string name="founding_checking">正在检查你的账号能否创建组织…</string>
+    <string name="founding_forbidden">此服务器不允许你的账号创建组织。请现有组织的管理员添加你，或请服务器运营者允许你创建组织。</string>
+    <string name="founding_request_intro">本服务处于抢先体验阶段：组织需受邀创建。申请抢先体验后，运营者会允许你的账号创建一个组织。</string>
+    <string name="founding_request_note">给运营者的备注（可选）</string>
+    <string name="action_founding_request">申请抢先体验</string>
+    <string name="founding_requesting">正在申请抢先体验…</string>
+    <string name="founding_request_pending">你的抢先体验申请正在等待运营者处理。请稍后再来：获批后即可在此创建你的组织。</string>
+    <string name="founding_request_declined">你的抢先体验申请被拒绝了。你可以再次申请。</string>
+    <string name="founding_request_granted">你的抢先体验申请已获批准。</string>
+    <string name="founding_note_too_long">备注最多 %1$d 个字符。</string>
+    <string name="founding_note_control">请把备注写在一行内，不要包含控制字符。</string>
+    <string name="founding_no_requests">此服务器不接受抢先体验申请。</string>
 </resources>

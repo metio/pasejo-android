@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.StoreView
@@ -315,16 +316,33 @@ fun WelcomeScreen(
 
 /**
  * A server account whose sign-up is not over: its passkey waits for the
- * account ([pending]), or the account has no organization yet. The
- * sign-up continues it; starting over forgets the server device and keeps
- * the store files, the passkey included.
+ * account, or the account has no organization yet. On a server that founds
+ * by invitation, it shows where the account's request for early access
+ * stands and offers one. The sign-up continues it; starting over forgets
+ * the server device and keeps the store files, the passkey included.
  */
 @Composable
-fun AccountScreen(server: String, pending: Boolean, onContinue: () -> Unit, onStartOver: () -> Unit) = Page(title = null) {
+fun AccountScreen(
+    route: Route.Account,
+    onContinue: () -> Unit,
+    onRequest: () -> Unit,
+    onStartOver: () -> Unit,
+) = Page(title = null) {
     Hero(
         stringResource(R.string.account_title),
-        stringResource(if (pending) R.string.account_pending else R.string.account_no_organization, server),
+        stringResource(if (route.pending) R.string.account_pending else R.string.account_no_organization, route.server),
     )
+    when (route.request) {
+        FoundingRequestState.PENDING -> Notice(stringResource(R.string.founding_request_pending), Tone.INFO, Icons.Filled.Info)
+        FoundingRequestState.DECLINED -> Notice(stringResource(R.string.founding_request_declined), Tone.WARNING, Icons.Filled.Warning)
+        FoundingRequestState.NONE -> Notice(stringResource(R.string.founding_request_intro), Tone.INFO, Icons.Filled.Info)
+        FoundingRequestState.GRANTED, null -> Unit
+    }
+    if (route.mayRequest) {
+        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().testTag("account-request")) {
+            Text(stringResource(R.string.action_founding_request))
+        }
+    }
     Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("account-continue")) {
         Text(stringResource(R.string.action_continue))
     }

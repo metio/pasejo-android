@@ -480,4 +480,16 @@
     <string name="account_title">アカウント</string>
     <string name="account_pending">%1$s のパスキーが保存され、アカウントの作成を待っています。</string>
     <string name="account_no_organization">%1$s のアカウントにはまだ組織がありません。</string>
+    <string name="founding_checking">アカウントで組織を作成できるか確認しています…</string>
+    <string name="founding_forbidden">このサーバーでは、あなたのアカウントは組織を作成できません。既存の組織の管理者に追加を依頼するか、サーバーの運用者に作成の許可を依頼してください。</string>
+    <string name="founding_request_intro">このサービスはアーリーアクセス中です。組織は招待制で作成されます。アーリーアクセスをリクエストすると、運用者があなたのアカウントに組織の作成を許可します。</string>
+    <string name="founding_request_note">運用者へのメモ（任意）</string>
+    <string name="action_founding_request">アーリーアクセスをリクエスト</string>
+    <string name="founding_requesting">アーリーアクセスをリクエストしています…</string>
+    <string name="founding_request_pending">アーリーアクセスのリクエストは運用者の確認待ちです。後でもう一度お越しください。許可されると、ここで組織を作成できます。</string>
+    <string name="founding_request_declined">アーリーアクセスのリクエストは却下されました。もう一度リクエストできます。</string>
+    <string name="founding_request_granted">アーリーアクセスのリクエストが許可されました。</string>
+    <string name="founding_note_too_long">メモは%1$d文字以内にしてください。</string>
+    <string name="founding_note_control">メモは制御文字を使わず、1行で書いてください。</string>
+    <string name="founding_no_requests">このサーバーはアーリーアクセスのリクエストを受け付けていません。</string>
 </resources>
