@@ -152,9 +152,10 @@ class OidcProvider : AutoCloseable {
 
 /**
  * A pasejo server in a temporary directory, signing people in through
- * `provider`, with an app sign-in that redirects to the app.
+ * `provider`, with an app sign-in that redirects to the app. `extra` is
+ * appended to its configuration, for sections such as `[passkeys]`.
  */
-class LocalServer(binary: File, provider: OidcProvider) : AutoCloseable {
+class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : AutoCloseable {
     private val dir = Files.createTempDirectory("pasejo-server").toFile()
     private val process: Process
     val url: String
@@ -181,7 +182,7 @@ class LocalServer(binary: File, provider: OidcProvider) : AutoCloseable {
 
             [apps]
             redirect_uris = ["${MainActivity.REDIRECT}"]
-            """.trimIndent(),
+            """.trimIndent() + "\n" + extra,
         )
         process = ProcessBuilder(binary.path, "--config", File(dir, "pasejo-server.toml").path, "serve")
             .redirectErrorStream(true)

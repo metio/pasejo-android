@@ -1,0 +1,181 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo.hosted
+
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import java.util.Date
+import wtf.metio.pasejo.Busy
+import wtf.metio.pasejo.Hero
+import wtf.metio.pasejo.Notice
+import wtf.metio.pasejo.Page
+import wtf.metio.pasejo.R
+import wtf.metio.pasejo.Tone
+
+/** The step of the sign-up that `ui` names. */
+@Composable
+fun SignUpContent(ui: SignUpUi, model: SignUpModel) = when (ui) {
+    is SignUpUi.Busy -> Busy(ui.text)
+    is SignUpUi.Explain -> ExplainScreen(ui, model::choose, model::back)
+    is SignUpUi.Pending -> PendingScreen(ui, model::finish, model::cancel, model::back)
+    is SignUpUi.RecoveryCodes -> RecoveryCodesScreen(ui, model::copy, model::codesKept)
+    is SignUpUi.Found -> FoundScreen(ui, model::found, model::back)
+    is SignUpUi.Done -> DoneScreen(ui, model::done)
+}
+
+/**
+ * What the account is and where its passkey lives, with the account's
+ * name and the server. The server field starts at the hosted service; a
+ * self-hosted server that lists the app's origin works the same way.
+ */
+@Composable
+fun ExplainScreen(ui: SignUpUi.Explain, onChoose: (String, String) -> Unit, onBack: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_title), onBack = onBack) {
+        var name by rememberSaveable(ui.name) { mutableStateOf(ui.name) }
+        var server by rememberSaveable(ui.server) { mutableStateOf(ui.server) }
+        Text(stringResource(R.string.sign_up_explanation), style = MaterialTheme.typography.bodyMedium)
+        Notice(stringResource(R.string.sign_up_no_email), Tone.INFO, Icons.Filled.Info)
+        if (ui.problem != null) Notice(ui.problem, if (ui.blocked) Tone.WARNING else Tone.ERROR, Icons.Filled.Warning)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.sign_up_name)) },
+            supportingText = { Text(stringResource(R.string.sign_up_name_hint)) },
+            singleLine = true,
+            enabled = !ui.blocked,
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-name"),
+        )
+        OutlinedTextField(
+            value = server,
+            onValueChange = { server = it },
+            label = { Text(stringResource(R.string.setup_server)) },
+            singleLine = true,
+            enabled = !ui.blocked,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-server"),
+        )
+        Button(
+            onClick = { onChoose(server.trim(), name.trim()) },
+            enabled = !ui.blocked && name.isNotBlank() && server.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-create"),
+        ) { Text(stringResource(R.string.action_sign_up_create)) }
+    }
+
+/** A saved passkey whose account is not created yet, as after the app ended between the two. */
+@Composable
+fun PendingScreen(ui: SignUpUi.Pending, onFinish: () -> Unit, onCancel: () -> Unit, onBack: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_title), onBack = onBack) {
+        val context = LocalContext.current
+        val time = DateFormat.getTimeFormat(context).format(Date(ui.expires))
+        Text(stringResource(R.string.sign_up_pending, time), style = MaterialTheme.typography.bodyMedium)
+        if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+        Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().testTag("sign-up-finish")) {
+            Text(stringResource(R.string.action_sign_up_finish))
+        }
+        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().testTag("sign-up-cancel")) {
+            Text(stringResource(R.string.action_sign_up_cancel))
+        }
+    }
+
+/**
+ * The account's recovery codes, which the server shows only this once.
+ * There is no way back: the screen leaves only once the person says they
+ * kept the codes.
+ */
+@Composable
+fun RecoveryCodesScreen(ui: SignUpUi.RecoveryCodes, onCopy: (String) -> Unit, onKept: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_codes_title)) {
+        if (ui.lost) {
+            Notice(stringResource(R.string.sign_up_codes_lost), Tone.WARNING, Icons.Filled.Warning)
+        } else {
+            Text(stringResource(R.string.sign_up_codes_explanation), style = MaterialTheme.typography.bodyMedium)
+            ElevatedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp).testTag("sign-up-codes"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ui.codes.forEach { code ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            SelectionContainer(Modifier.weight(1f)) { Text(code, fontFamily = FontFamily.Monospace) }
+                            TextButton(onClick = { onCopy(code) }) { Text(stringResource(R.string.action_copy)) }
+                        }
+                    }
+                }
+            }
+        }
+        Button(onClick = onKept, modifier = Modifier.fillMaxWidth().testTag("sign-up-codes-kept")) {
+            Text(stringResource(if (ui.lost) R.string.action_continue else R.string.action_sign_up_codes_kept))
+        }
+    }
+
+/**
+ * Founding the account's first organization, with this phone as its first
+ * device. "Later" leaves the account signed in without one.
+ */
+@Composable
+fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onLater: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_found_title)) {
+        var name by rememberSaveable(ui.name) { mutableStateOf(ui.name) }
+        Text(stringResource(R.string.sign_up_found_explanation), style = MaterialTheme.typography.bodyMedium)
+        if (ui.problem != null) {
+            Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+            Text(stringResource(R.string.sign_up_found_subscription), style = MaterialTheme.typography.bodyMedium)
+        }
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text(stringResource(R.string.sign_up_organization)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-organization"),
+        )
+        Button(
+            onClick = { onFound(name.trim()) },
+            enabled = name.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().testTag("sign-up-found"),
+        ) { Text(stringResource(R.string.action_sign_up_found)) }
+        OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
+            Text(stringResource(R.string.action_later))
+        }
+    }
+
+/**
+ * The organization exists. The passkeys store is on this phone alone, so
+ * the screen asks for a second copy: another recipient of the store, or
+ * the store kept in a git repository.
+ */
+@Composable
+fun DoneScreen(ui: SignUpUi.Done, onDone: () -> Unit) = Page(title = null) {
+    Hero(stringResource(R.string.sign_up_done_title), stringResource(R.string.sign_up_done, ui.organization))
+    Notice(stringResource(R.string.sign_up_second_copy, ui.store), Tone.WARNING, Icons.Filled.CheckCircle)
+    Button(onClick = onDone, modifier = Modifier.fillMaxWidth().testTag("sign-up-done")) {
+        Text(stringResource(R.string.action_continue))
+    }
+}

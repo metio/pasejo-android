@@ -9,6 +9,7 @@ import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.ServerInfo
@@ -121,6 +122,14 @@ sealed interface Route {
         val cancellable: Boolean = false,
     ) : Route
     data class SignIn(val server: String) : Route
+
+    /**
+     * A server account this phone signed up for that waits for the
+     * sign-up: its passkey is saved and the account not created yet
+     * ([pending]), or the account has no organization yet. The sign-up
+     * continues it.
+     */
+    data class Account(val server: String, val pending: Boolean) : Route
     /** Locked with a server device. */
     data class Locked(val fingerprint: String, val command: String, val tier: Tier?) : Route
 
@@ -367,6 +376,15 @@ interface MainEnvironment : Platform {
     /** Opens the import of a Google Password Manager export into a store file. */
     fun startImport()
 
+    /** Whether this build signs up for a server account from the phone; see [startSignUp]. */
+    val signUpAvailable: Boolean
+
+    /** Opens the sign-up for a server account, which keeps its passkey in a store file. */
+    fun startSignUp()
+
+    /** The client of a passkey ceremony as this app; `verified` says the person authenticated for it. */
+    fun passkeyClient(verified: Boolean): PasskeyClient
+
     /** Opens the export of a store file in Google Password Manager's format. */
     fun startExport()
 
@@ -498,6 +516,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             repositoryOpen -> repositoryRoute()
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
+            awaitsSignUp(device) -> Route.Account(device.serverUrl(), pending = device.pendingPasskeySignUp() != null)
             !device.signedIn() -> signedOut(device)
             !joined(device) && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
             !joined(device) -> notJoined(device)
@@ -510,6 +529,23 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     private fun joined(device: DeviceInterface) = !unenrolled && device.organization() != null
+
+    /**
+     * Whether the device came from a sign-up that is not over: its passkey
+     * waits for the account, or the account it signed in has no
+     * organization and nothing names one to join. Only a build with the
+     * sign-up creates such a device.
+     */
+    private fun awaitsSignUp(device: DeviceInterface): Boolean = env.signUpAvailable && (
+        device.pendingPasskeySignUp() != null ||
+            (device.signedIn() && device.organization() == null && env.managed.organization == null && env.setup.org.isEmpty())
+        )
+
+    /** Opens the sign-up, which continues a sign-up the device waits on. */
+    fun signUp() {
+        if (working) return
+        env.startSignUp()
+    }
 
     private fun withoutDevice(): Route {
         val files = env.vault.files.listed()
@@ -1725,6 +1761,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun signIn() {
         if (working) return
         val device = env.device ?: return
+        accountPasskey(device.serverUrl(), env.vault.files.passkeys())?.let { return signInWithPasskey(device, it) }
         work({
             env.persisting {
                 if (!device.connect(null).signsIn) throw NoSignInException(device.serverUrl())
@@ -1732,6 +1769,25 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
         }) { result ->
             result.mapCatching(env::browse).onFailure(::failed)
+        }
+    }
+
+    /**
+     * Signs in with `passkey`, which an open store file keeps for the
+     * device's server, without a browser. The core signs the assertion as
+     * this app; the authentication before it verifies the person, which the
+     * server requires.
+     */
+    private fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) {
+        busy(R.string.sign_in_finishing)
+        val files = env.vault.files
+        val client = env.passkeyClient(verified = true)
+        env.withIdentities({ env.persisting { device.signInWithPasskey(client, files.passkeyStores, passkey.store, passkey.name) } }) { result ->
+            result.onFailure(::failed)
+            result.onSuccess {
+                deviceArrived()
+                render()
+            }
         }
     }
 

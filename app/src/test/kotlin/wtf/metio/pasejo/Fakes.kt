@@ -235,7 +235,9 @@ class FakeDevice : DeviceInterface {
         current: ByteArray,
         identity: DecryptionIdentity?,
     ): PasskeySignUpStart = unused()
-    override fun pendingPasskeySignUp(): PendingPasskeySignUp? = null
+    /** The passkey sign-up the device state holds, as one the app ended in the middle of. */
+    var pendingSignUp: PendingPasskeySignUp? = null
+    override fun pendingPasskeySignUp(): PendingPasskeySignUp? = pendingSignUp
     override fun finishPasskeySignUp(passkeys: FileStores): PasskeySignUp = unused()
     override fun signInWithPasskey(client: PasskeyClient, passkeys: FileStores, store: String, name: String) = unused()
     override fun transfer(files: FileStores, request: TransferRequest): TransferOutcome = unused()
@@ -1090,6 +1092,14 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override fun startExport() {
         exportsStarted++
     }
+
+    /** Whether this build has the sign-up; off, as in a build without the hosted package. */
+    override var signUpAvailable = false
+    var signUpsStarted = 0
+    override fun startSignUp() {
+        signUpsStarted++
+    }
+    override fun passkeyClient(verified: Boolean) = PasskeyClient("android:apk-key-hash:test", MainActivity.REDIRECT, verified)
 
     /** The clear delay of each copy, in the order of [copied]. */
     val clearSeconds = mutableListOf<Int>()
