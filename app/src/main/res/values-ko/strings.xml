@@ -480,4 +480,16 @@
     <string name="account_title">내 계정</string>
     <string name="account_pending">%1$s용 패스키가 저장되어 계정을 기다리고 있습니다.</string>
     <string name="account_no_organization">%1$s의 계정에는 아직 조직이 없습니다.</string>
+    <string name="founding_checking">계정으로 조직을 만들 수 있는지 확인하는 중…</string>
+    <string name="founding_forbidden">이 서버에서는 계정으로 조직을 만들 수 없습니다. 기존 조직의 관리자에게 추가를 요청하거나, 서버 운영자에게 조직을 만들 수 있게 해 달라고 요청하세요.</string>
+    <string name="founding_request_intro">이 서비스는 얼리 액세스 중입니다. 조직은 초대로만 만들 수 있습니다. 얼리 액세스를 요청하면 운영자가 계정에 조직 생성을 허용합니다.</string>
+    <string name="founding_request_note">운영자에게 남길 메모(선택)</string>
+    <string name="action_founding_request">얼리 액세스 요청</string>
+    <string name="founding_requesting">얼리 액세스를 요청하는 중…</string>
+    <string name="founding_request_pending">얼리 액세스 요청이 운영자의 결정을 기다리고 있습니다. 나중에 다시 방문하세요. 승인되면 여기에서 조직을 만들 수 있습니다.</string>
+    <string name="founding_request_declined">얼리 액세스 요청이 거절되었습니다. 다시 요청할 수 있습니다.</string>
+    <string name="founding_request_granted">얼리 액세스 요청이 승인되었습니다.</string>
+    <string name="founding_note_too_long">메모는 최대 %1$d자까지 쓸 수 있습니다.</string>
+    <string name="founding_note_control">메모는 제어 문자 없이 한 줄로 쓰세요.</string>
+    <string name="founding_no_requests">이 서버는 얼리 액세스 요청을 받지 않습니다.</string>
 </resources>

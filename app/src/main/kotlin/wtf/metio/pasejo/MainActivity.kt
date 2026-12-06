@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                 onMigrate = model::migrate,
                 onSignUp = if (signUpAvailable) model::signUp else null,
             )
-            is Route.Account -> AccountScreen(current.server, current.pending, model::signUp, model::forgetServer)
+            is Route.Account -> AccountScreen(current, model::signUp, model::requestEarlyAccess, model::forgetServer)
             is Route.AddRepository -> AddRepositoryScreen(
                 current,
                 onSubmit = model::submitRepository,
@@ -361,7 +361,9 @@ class MainActivity : ComponentActivity() {
 
         override val deviceName: String get() = Build.MODEL
         override val signUpAvailable: Boolean get() = this@MainActivity.signUpAvailable
-        override fun startSignUp() = startActivity(signUpIntent())
+        override fun startSignUp(request: Boolean) {
+            startActivity(signUpIntent().putExtra(SIGN_UP_REQUEST, request))
+        }
         override fun passkeyClient(verified: Boolean) = passkeyClient(appOrigin(this@MainActivity), verified)
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
@@ -427,5 +429,8 @@ class MainActivity : ComponentActivity() {
         const val REDIRECT = "$REDIRECT_SCHEME:/auth"
         private const val CLIP_LABEL = "pasejo"
         private const val SIGN_UP_ACTIVITY = "wtf.metio.pasejo.hosted.SignUpActivity"
+
+        /** The sign-up's extra that opens its request for early access. */
+        private const val SIGN_UP_REQUEST = "wtf.metio.pasejo.hosted.REQUEST"
     }
 }

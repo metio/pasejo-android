@@ -480,4 +480,16 @@
     <string name="account_title">Dein Konto</string>
     <string name="account_pending">Ein Passkey für %1$s ist gespeichert und wartet auf sein Konto.</string>
     <string name="account_no_organization">Dein Konto bei %1$s hat noch keine Organisation.</string>
+    <string name="founding_checking">Prüfe, ob dein Konto eine Organisation anlegen darf…</string>
+    <string name="founding_forbidden">Dieser Server erlaubt deinem Konto nicht, Organisationen anzulegen. Bitte einen Admin einer bestehenden Organisation, dich hinzuzufügen, oder den Betreiber des Servers, es dir zu erlauben.</string>
+    <string name="founding_request_intro">Dieser Dienst ist im frühen Zugang: Organisationen werden auf Einladung angelegt. Bitte um frühen Zugang, und der Betreiber erlaubt deinem Konto, eine anzulegen.</string>
+    <string name="founding_request_note">Eine Notiz für den Betreiber (optional)</string>
+    <string name="action_founding_request">Frühen Zugang anfragen</string>
+    <string name="founding_requesting">Frage frühen Zugang an…</string>
+    <string name="founding_request_pending">Deine Anfrage nach frühem Zugang wartet auf den Betreiber. Schau später wieder vorbei: Sobald sie bewilligt ist, kannst du hier deine Organisation anlegen.</string>
+    <string name="founding_request_declined">Deine Anfrage nach frühem Zugang wurde abgelehnt. Du kannst erneut anfragen.</string>
+    <string name="founding_request_granted">Deine Anfrage nach frühem Zugang wurde bewilligt.</string>
+    <string name="founding_note_too_long">Die Notiz darf höchstens %1$d Zeichen lang sein.</string>
+    <string name="founding_note_control">Schreib die Notiz in eine Zeile, ohne Steuerzeichen.</string>
+    <string name="founding_no_requests">Dieser Server nimmt keine Anfragen nach frühem Zugang an.</string>
 </resources>

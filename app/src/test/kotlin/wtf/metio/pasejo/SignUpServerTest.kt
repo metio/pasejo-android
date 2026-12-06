@@ -18,8 +18,11 @@ import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.SaveOutcome
+import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.hosted.SignUpEnvironment
 import wtf.metio.pasejo.hosted.SignUpModel
 import wtf.metio.pasejo.hosted.SignUpUi
@@ -208,6 +211,66 @@ class SignUpServerTest {
         val device = requireNotNull(phone.device)
         assertTrue(device.signedIn())
         assertNull(device.organization())
+    }
+
+    @Test
+    fun aSelfHostedServerThatLetsNoAccountFoundOffersNoRequest() {
+        val (_, model) = signUp(noFounding)
+        model.codesKept()
+        val found = model.ui as SignUpUi.Found
+        assertEquals(Founding(mayFound = false, request = null, inviteOnly = false, mayRequest = false), found.founding)
+        model.requestAccess()
+        assertTrue(model.ui.toString(), model.ui is SignUpUi.Found)
+    }
+
+    @Test
+    fun aRefusedAccountRequestsEarlyAccessFromTheHostedServiceAndFollowsItsRequest() {
+        LocalServer(binary(), provider, "[orgs]\ncreation = \"nobody\"\n").use { server -> HostedFront(server.url).use { front ->
+            val phone = Phone(front.url)
+            val device = phone.create(front.url)
+            provider.subject = "dora"
+            val callback = server.followToCallback(device.startSignIn(MainActivity.REDIRECT))
+            device.finishSignIn(requireNotNull(callback.location) { "no redirect to the app: $callback" })
+            val model = SignUpModel(phone)
+            model.render()
+            var found = model.ui as SignUpUi.Found
+            assertEquals(Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true), found.founding)
+
+            model.requestAccess()
+            val request = model.ui as SignUpUi.Request
+            assertEquals(maxFoundingNote().toInt(), request.maxNote)
+            // The core refuses a note the service would refuse before sending it.
+            model.sendRequest("x".repeat(request.maxNote + 1))
+            val refused = model.ui as SignUpUi.Request
+            assertEquals("text ${R.string.founding_note_too_long} [${request.maxNote}]", refused.problem)
+            assertEquals(emptyList<String?>(), front.notes)
+
+            model.sendRequest("  a team of five  ")
+            found = model.ui as SignUpUi.Found
+            assertEquals(FoundingRequestState.PENDING, found.founding?.request)
+            assertFalse(requireNotNull(found.founding).mayRequest)
+            assertEquals(listOf<String?>("a team of five"), front.notes)
+
+            // The operator declines; back in the app, the state is read again.
+            front.decide(grant = false)
+            model.resumed()
+            found = model.ui as SignUpUi.Found
+            assertEquals(FoundingRequestState.DECLINED, found.founding?.request)
+            assertTrue(requireNotNull(found.founding).mayRequest)
+
+            // Opened from the account screen, the sign-up starts at the request.
+            val again = SignUpModel(phone, request = true)
+            again.render()
+            assertTrue(again.ui.toString(), again.ui is SignUpUi.Request)
+            again.sendRequest("")
+            assertEquals(FoundingRequestState.PENDING, (again.ui as SignUpUi.Found).founding?.request)
+            assertEquals(listOf("a team of five", null), front.notes)
+
+            front.decide(grant = true)
+            again.resumed()
+            found = again.ui as SignUpUi.Found
+            assertEquals(Founding(mayFound = true, request = FoundingRequestState.GRANTED, inviteOnly = true, mayRequest = false), found.founding)
+        } }
     }
 
     @Test

@@ -7,6 +7,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.FilePasskey
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PendingPasskeySignUp
 
 /**
@@ -68,6 +71,71 @@ class AccountRouteTest {
         assertEquals(Route.SignIn("https://pasejo.example"), model.ui.route)
         model.signUp()
         assertEquals(1, env.signUpsStarted)
+    }
+
+    private fun accountWithoutOrganization(founding: Founding): Triple<MainModel, FakeEnvironment, FakeDevice> {
+        val device = FakeDevice().apply {
+            organization = null
+            this.founding = founding
+        }
+        val (model, env) = model(device, signUp = true)
+        env.setup = SetupValues("https://pasejo.example", "", "", "")
+        return Triple(model, env, device)
+    }
+
+    @Test
+    fun anAccountTheServerInvitesShowsItsRequestAndOpensTheRequest() {
+        val (model, env, device) = accountWithoutOrganization(
+            Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true),
+        )
+        model.render()
+        // The route is drawn before the server answers.
+        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
+        env.finishAll()
+        assertEquals(
+            Route.Account("https://pasejo.example", pending = false, request = FoundingRequestState.NONE, mayRequest = true),
+            model.ui.route,
+        )
+        model.requestEarlyAccess()
+        assertEquals(1, env.requestsStarted)
+        // Back from the sign-up, the server is asked again.
+        model.render()
+        env.finishAll()
+        assertEquals(2, device.foundingAsked)
+    }
+
+    @Test
+    fun aWaitingRequestIsShownWithoutOfferingAnother() {
+        val (model, env, _) = accountWithoutOrganization(
+            Founding(mayFound = false, request = FoundingRequestState.PENDING, inviteOnly = true, mayRequest = false),
+        )
+        model.render()
+        env.finishAll()
+        assertEquals(
+            Route.Account("https://pasejo.example", pending = false, request = FoundingRequestState.PENDING),
+            model.ui.route,
+        )
+    }
+
+    @Test
+    fun anAccountThatMayFoundOrAServerThatCannotSayShowsNoRequest() {
+        val (model, env, device) = accountWithoutOrganization(
+            Founding(mayFound = true, request = FoundingRequestState.GRANTED, inviteOnly = true, mayRequest = false),
+        )
+        model.render()
+        env.finishAll()
+        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
+
+        device.founding = Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true)
+        device.foundingError = MobileException.Network("offline")
+        model.signUp()
+        model.render()
+        env.finishAll()
+        model.render()
+        env.finishAll()
+        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
+        // A failed answer is not asked again on every redraw.
+        assertEquals(2, device.foundingAsked)
     }
 
     @Test
