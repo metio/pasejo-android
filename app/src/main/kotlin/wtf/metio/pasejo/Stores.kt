@@ -11,8 +11,10 @@ import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileRefusal
+import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
@@ -386,6 +388,42 @@ class FileSource(
             throw error
         }
         list.add(file)
+    }
+
+    /**
+     * The core's open store files, as the device's passkey ceremonies take
+     * them; only the app's own store files are the core's.
+     */
+    val passkeyStores: FileStores
+        get() = core as? FileStores ?: throw IllegalStateException("the store files are not the core's")
+
+    /** The passkeys of every open store file, by store; a store whose passkeys cannot be read is left out. */
+    fun passkeys(): List<Pair<String, List<FilePasskey>>> =
+        if (!core.unlocked()) emptyList() else core.stores().mapNotNull { store -> runCatching { store.id to core.passkeys(store.id) }.getOrNull() }
+
+    /** Takes the passkey `name` out of the open `store`; the next save writes the file without it. */
+    fun removePasskey(store: String, name: String) = core.removePasskey(store, name)
+
+    /**
+     * Runs `begin`, which keeps a new passkey in the open store file
+     * `store` and saves it in the core, over what the document holds now.
+     * A save to write is written only after `persist` kept what the core
+     * needs to finish the passkey's ceremony after the app ended, and the
+     * core takes the written bytes as its base. Returns what the save came
+     * to; anything but [SaveResult.Saved] wrote nothing, and the core took
+     * the passkey back out. A store in a repository is refused, since its
+     * write waits for a push that may come after the ceremony expired.
+     */
+    fun savePasskey(store: String, begin: (FileStores, ByteArray) -> SaveOutcome, persist: () -> Unit): SaveResult {
+        val file = file(store)
+        if (file.git != null) throw MobileException.NotFound()
+        val outcome = begin(passkeyStores, documents.read(file.uri))
+        outcome.unwritten()?.let { return it }
+        val bytes = (outcome as SaveOutcome.Write).bytes
+        persist()
+        documents.write(file.uri, bytes)
+        core.committed(store, bytes)
+        return SaveResult.Saved
     }
 
     /**

@@ -273,6 +273,7 @@ fun WelcomeScreen(
     onCreateFile: () -> Unit = {},
     onAddRepository: () -> Unit = {},
     onMigrate: () -> Unit = {},
+    onSignUp: (() -> Unit)? = null,
 ) = Page(title = null) {
     var adding by rememberSaveable { mutableStateOf(false) }
     Hero(stringResource(R.string.welcome_title), stringResource(R.string.welcome_explanation))
@@ -289,6 +290,16 @@ fun WelcomeScreen(
             }
         }
     }
+    if (onSignUp != null) {
+        ElevatedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.welcome_sign_up), style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onSignUp, modifier = Modifier.fillMaxWidth().testTag("sign-up")) {
+                    Text(stringResource(R.string.action_sign_up))
+                }
+            }
+        }
+    }
     if (adding) {
         AddStoreSheet(
             canConnect = true,
@@ -297,7 +308,28 @@ fun WelcomeScreen(
             onOpenFile = onOpenFile,
             onCreateFile = onCreateFile,
             onDismiss = { adding = false },
+            onSignUp = onSignUp,
         )
+    }
+}
+
+/**
+ * A server account whose sign-up is not over: its passkey waits for the
+ * account ([pending]), or the account has no organization yet. The
+ * sign-up continues it; starting over forgets the server device and keeps
+ * the store files, the passkey included.
+ */
+@Composable
+fun AccountScreen(server: String, pending: Boolean, onContinue: () -> Unit, onStartOver: () -> Unit) = Page(title = null) {
+    Hero(
+        stringResource(R.string.account_title),
+        stringResource(if (pending) R.string.account_pending else R.string.account_no_organization, server),
+    )
+    Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("account-continue")) {
+        Text(stringResource(R.string.action_continue))
+    }
+    TextButton(onClick = onStartOver, modifier = Modifier.fillMaxWidth().testTag("account-start-over")) {
+        Text(stringResource(R.string.action_start_over))
     }
 }
 
@@ -688,6 +720,7 @@ fun StoresScreen(
     outdated: String? = null,
     keyMove: List<String> = emptyList(),
     canConnect: Boolean = false,
+    onSignUp: (() -> Unit)? = null,
     onSignIn: (() -> Unit)? = null,
     onRetryRestore: (() -> Unit)? = null,
     onRetryJoin: (() -> Unit)? = null,
@@ -874,6 +907,7 @@ fun StoresScreen(
                 onOpenFile = onAddFile,
                 onCreateFile = onCreateFile,
                 onDismiss = { adding = false },
+                onSignUp = onSignUp,
             )
         }
     }

@@ -45,6 +45,7 @@ fun AddStoreSheet(
     onOpenFile: () -> Unit,
     onCreateFile: () -> Unit,
     onDismiss: () -> Unit,
+    onSignUp: (() -> Unit)? = null,
 ) = ModalBottomSheet(onDismissRequest = onDismiss) {
     val choose = { action: () -> Unit ->
         onDismiss()
@@ -63,6 +64,14 @@ fun AddStoreSheet(
                 R.string.add_store_server_detail,
                 Modifier.clickable(role = Role.Button) { choose(onConnect) }.testTag("add-store-server"),
             )
+            if (onSignUp != null) {
+                Place(
+                    R.drawable.ic_server,
+                    R.string.add_store_sign_up,
+                    R.string.add_store_sign_up_detail,
+                    Modifier.clickable(role = Role.Button) { choose(onSignUp) }.testTag("add-store-sign-up"),
+                )
+            }
         }
         Place(
             R.drawable.ic_repository,

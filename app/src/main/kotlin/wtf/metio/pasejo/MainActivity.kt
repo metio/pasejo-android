@@ -131,7 +131,9 @@ class MainActivity : ComponentActivity() {
                 onCreateFile = model::newFile,
                 onAddRepository = model::addRepository,
                 onMigrate = model::migrate,
+                onSignUp = if (signUpAvailable) model::signUp else null,
             )
+            is Route.Account -> AccountScreen(current.server, current.pending, model::signUp, model::forgetServer)
             is Route.AddRepository -> AddRepositoryScreen(
                 current,
                 onSubmit = model::submitRepository,
@@ -200,6 +202,7 @@ class MainActivity : ComponentActivity() {
                 outdated = current.outdated,
                 keyMove = current.keyMove,
                 canConnect = current.canConnect,
+                onSignUp = if (signUpAvailable) model::signUp else null,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
                 onForgetServer = if (current.join || current.restoreFailed) model::forgetServer else null,
@@ -327,6 +330,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * The sign-up's activity, named by its class so that this screen holds
+     * no reference to it: a build that leaves the hosted package out
+     * resolves nothing, and the sign-up is not offered.
+     */
+    private fun signUpIntent() = Intent().setClassName(this, SIGN_UP_ACTIVITY)
+
+    /**
+     * Whether this build has the sign-up and nothing rules it out: a
+     * managed configuration that names a server keeps the phone on it.
+     */
+    private val signUpAvailable: Boolean
+        get() = app.managed.serverUrl == null && packageManager.resolveActivity(signUpIntent(), 0) != null
+
     /** Hands a sign-in redirect to the model; one replayed from recents answers no sign-in in progress. */
     private fun handleRedirect(intent: Intent?) {
         val data = intent?.data ?: return
@@ -343,6 +360,9 @@ class MainActivity : ComponentActivity() {
         private fun authenticateForNewKeys(cipher: Cipher?) = Unlocker.authenticateForNewKeys(this@MainActivity, cipher)
 
         override val deviceName: String get() = Build.MODEL
+        override val signUpAvailable: Boolean get() = this@MainActivity.signUpAvailable
+        override fun startSignUp() = startActivity(signUpIntent())
+        override fun passkeyClient(verified: Boolean) = passkeyClient(appOrigin(this@MainActivity), verified)
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
@@ -406,5 +426,6 @@ class MainActivity : ComponentActivity() {
         const val REDIRECT_SCHEME = BuildConfig.APPLICATION_ID
         const val REDIRECT = "$REDIRECT_SCHEME:/auth"
         private const val CLIP_LABEL = "pasejo"
+        private const val SIGN_UP_ACTIVITY = "wtf.metio.pasejo.hosted.SignUpActivity"
     }
 }

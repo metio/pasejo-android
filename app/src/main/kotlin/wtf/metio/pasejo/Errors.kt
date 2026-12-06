@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
@@ -42,6 +43,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Write -> writeRefusalText(error.refusal)
     is MobileException.Plan -> planRefusalText(error.refusal) to emptyList()
     is MobileException.Import -> importRefusalText(error.refusal)
+    is MobileException.Passkey -> passkeyRefusalText(error.refusal) to emptyList()
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -63,6 +65,19 @@ fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusa
     WriteRefusal.Busy -> R.string.write_busy to emptyList()
     WriteRefusal.Rekeyed -> R.string.write_rekeyed to emptyList()
     WriteRefusal.TooLarge -> R.string.write_too_large to emptyList()
+}
+
+/** Why the account passkey could not be created or used. */
+fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
+    PasskeyRefusal.APP_ORIGIN -> R.string.passkey_app_origin
+    PasskeyRefusal.RELYING_PARTY -> R.string.passkey_relying_party
+    PasskeyRefusal.ALGORITHM -> R.string.passkey_algorithm
+    PasskeyRefusal.STORE_REFUSES -> R.string.passkey_store_refuses
+    PasskeyRefusal.OTHER_RELYING_PARTY -> R.string.passkey_other_relying_party
+    PasskeyRefusal.NOT_ACCEPTED -> R.string.passkey_not_accepted
+    PasskeyRefusal.UNCONFIRMED -> R.string.passkey_unconfirmed
+    PasskeyRefusal.NO_SIGN_UP -> R.string.passkey_no_sign_up
+    PasskeyRefusal.NOT_SAVED -> R.string.passkey_not_saved
 }
 
 /** The text of a request the organization's plan refused. */
