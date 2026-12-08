@@ -24,6 +24,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
@@ -122,7 +123,7 @@ class AutofillTest {
 
     /** What became of a login typed into the form. */
     private sealed interface Submission {
-        data class Offered(val save: UiObject2) : Submission
+        data object Offered : Submission
         data object NotOffered : Submission
         data object SessionLost : Submission
     }
@@ -150,9 +151,7 @@ class AutofillTest {
 
     /**
      * Ends the login form with the back key, pressed only while the
-     * system still holds the session with the typed login. The offer
-     * slides in from the bottom, and a click while it moves lands outside
-     * it and dismisses it, so the button counts only once it holds still.
+     * system still holds the session with the typed login.
      */
     private fun submit(): Submission {
         if (!until { holdsLogin() }) return Submission.SessionLost
@@ -163,7 +162,7 @@ class AutofillTest {
         }
         assertTrue("the back key left the login form open", ui.wait(Until.gone(FORM), TIMEOUT))
         if (!ui.wait(Until.hasObject(SAVE_BUTTON), TIMEOUT)) return Submission.NotOffered
-        return settled(SAVE_BUTTON)?.let { Submission.Offered(it) } ?: Submission.NotOffered
+        return Submission.Offered
     }
 
     /**
@@ -212,49 +211,48 @@ class AutofillTest {
         return condition()
     }
 
-    /** The object `selector` finds once its bounds stopped changing. */
-    private fun settled(selector: androidx.test.uiautomator.BySelector): UiObject2? {
-        var last: android.graphics.Rect? = null
+    /**
+     * Accepts the save dialog through its accessibility node and returns
+     * [screen] once it appears, or `null` when the dialog went away
+     * without opening it. The click is an accessibility action on the
+     * button, so it does not depend on where the dialog is while it slides
+     * in, and the dialog is accepted as soon as it exists, well inside the
+     * time the system keeps it. A button still on screen after the action
+     * means the dialog was not ready for it, so the action is repeated.
+     */
+    private fun acceptSave(screen: androidx.test.uiautomator.BySelector): UiObject2? {
         val deadline = SystemClock.uptimeMillis() + TIMEOUT
         while (SystemClock.uptimeMillis() < deadline) {
-            ui.waitForIdle()
-            val found = ui.findObject(selector) ?: return null
-            val bounds = found.visibleBounds
-            if (bounds == last) return found
-            last = bounds
-            SystemClock.sleep(SETTLE)
+            if (!clickSave()) return ui.wait(Until.findObject(screen), ABSENCE)
+            ui.wait(Until.findObject(screen), SETTLE)?.let { return it }
         }
         return null
     }
 
-    /**
-     * Clicks the save dialog's accept button until [screen] appears. On a
-     * busy emulator a click can reach the dialog while it still draws and
-     * leave it open without accepting: the logcat then shows neither
-     * `setSaveUiState(..., false)` nor the save activity. A button still
-     * on screen means the click was lost, so it is clicked again; once it
-     * is gone the dialog took the click and only the screen is awaited.
-     */
-    private fun acceptSave(save: UiObject2, screen: androidx.test.uiautomator.BySelector): UiObject2? {
-        save.click()
-        repeat(ATTEMPTS) {
-            ui.wait(Until.findObject(screen), ABSENCE)?.let { return it }
-            val again = settled(SAVE_BUTTON) ?: return ui.wait(Until.findObject(screen), TIMEOUT)
-            again.click()
-        }
-        return ui.wait(Until.findObject(screen), TIMEOUT)
-    }
+    /** Performs the click action on the dialog's accept button; `false` when the dialog shows none. */
+    private fun clickSave(): Boolean = instrumentation.uiAutomation.windows
+        .mapNotNull { it.root }
+        .flatMap { it.findAccessibilityNodeInfosByViewId("android:id/autofill_save_yes") }
+        .any { it.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK) }
 
     @Test
     fun aSubmittedLoginIsOfferedToPasejoAndNeedsAStoreFile() {
         val app = instrumentation.targetContext.applicationContext as PasejoApp
         assertTrue("store files are listed on the device under test", app.vault.files.listed().isEmpty())
-        val submitted = submitLogin()
-        assertNotEquals("the system kept no autofill session with the typed login", Submission.SessionLost, submitted)
-        assertTrue("Android offered no save", submitted is Submission.Offered)
         val pasejo = instrumentation.targetContext.packageName
         val message = instrumentation.targetContext.getString(R.string.save_no_store_file)
-        assertNotNull("no save screen", acceptSave((submitted as Submission.Offered).save, By.pkg(pasejo).text(message)))
+        var screen: UiObject2? = null
+        // A save dialog that closes without opening pasejo's screen is
+        // offered again by submitting the login anew.
+        for (attempt in 1..ATTEMPTS) {
+            val submitted = submitLogin()
+            assertNotEquals("the system kept no autofill session with the typed login", Submission.SessionLost, submitted)
+            assertEquals("Android offered no save", Submission.Offered, submitted)
+            screen = acceptSave(By.pkg(pasejo).text(message))
+            if (screen != null) break
+            ui.pressBack()
+        }
+        assertNotNull("no save screen", screen)
         ui.findObject(By.pkg(pasejo).text(instrumentation.targetContext.getString(android.R.string.cancel))).click()
         assertTrue(ui.wait(Until.gone(By.pkg(pasejo).text(message)), TIMEOUT))
     }
@@ -289,29 +287,39 @@ class AutofillTest {
 
     /**
      * The caller [FillActivity] reads from the structure the system hands
-     * it when pasejo's entry is chosen on a form reporting `page`.
+     * it when pasejo's entry is chosen on a form reporting `page`. The
+     * system can still hold the suggestions of the form that was on screen
+     * before, and choosing one of those starts the fill screen with that
+     * form's structure, which reports no page. Only a structure of the web
+     * form counts; any other closes the screen and tries again.
      */
     private fun callerOn(page: String): Caller? {
         val intent = AtomicReference<Intent>()
         val monitor = ActivityLifecycleCallback { activity, stage ->
-            if (activity is FillActivity && stage == Stage.PRE_ON_CREATE) intent.compareAndSet(null, activity.intent)
+            if (activity is FillActivity && stage == Stage.PRE_ON_CREATE) intent.set(activity.intent)
         }
         ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(monitor)
         try {
-            for (attempt in 1..ATTEMPTS) {
+            repeat(ATTEMPTS) {
+                intent.set(null)
                 open(WebLoginActivity::class.java) { it.putExtra(WebLoginActivity.EXTRA_PAGE, page) }
                 focus("username")
-                val offered = ui.wait(Until.findObject(By.text(entry)), TIMEOUT) ?: continue
+                val offered = ui.wait(Until.findObject(By.text(entry)), TIMEOUT) ?: return@repeat
                 offered.click()
-                if (until { intent.get() != null }) break
+                if (!until { intent.get() != null }) return@repeat
+                structureOf(intent.get())?.takeIf { it.activityComponent.className == WebLoginActivity::class.java.name }?.let {
+                    return Forms.read(instrumentation.targetContext, it)?.caller
+                }
             }
         } finally {
             ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(monitor)
         }
-        val structure = intent.get()?.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
-        assertNotNull("no structure for $page", structure)
-        return Forms.read(instrumentation.targetContext, structure!!)?.caller
+        fail("no structure of the web form for $page")
+        return null
     }
+
+    private fun structureOf(intent: Intent): AssistStructure? =
+        intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
 
     /**
      * Android derives the web scheme from the page a form reports, and a
