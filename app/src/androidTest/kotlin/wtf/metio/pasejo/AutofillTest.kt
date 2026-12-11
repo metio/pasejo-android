@@ -292,24 +292,32 @@ class AutofillTest {
      * before, and choosing one of those starts the fill screen with that
      * form's structure, which reports no page. Only a structure of the web
      * form counts; any other closes the screen and tries again.
+     *
+     * The structure is read on the main thread before [FillActivity]'s
+     * `onCreate`. The test and the activity share the intent and with it
+     * one [AssistStructure], whose views arrive over binder on the first
+     * read, and the structure counts as complete from the moment that read
+     * starts. A read on the test thread while the activity's own read is
+     * still under way therefore sees no windows at all.
      */
     private fun callerOn(page: String): Caller? {
-        val intent = AtomicReference<Intent>()
+        val seen = AtomicReference<Seen>()
         val monitor = ActivityLifecycleCallback { activity, stage ->
-            if (activity is FillActivity && stage == Stage.PRE_ON_CREATE) intent.set(activity.intent)
+            if (activity is FillActivity && stage == Stage.PRE_ON_CREATE) {
+                val structure = structureOf(activity.intent)
+                seen.set(Seen(structure?.activityComponent?.className, structure?.let { Forms.read(instrumentation.targetContext, it)?.caller }))
+            }
         }
         ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(monitor)
         try {
             repeat(ATTEMPTS) {
-                intent.set(null)
+                seen.set(null)
                 open(WebLoginActivity::class.java) { it.putExtra(WebLoginActivity.EXTRA_PAGE, page) }
                 focus("username")
                 val offered = ui.wait(Until.findObject(By.text(entry)), TIMEOUT) ?: return@repeat
                 offered.click()
-                if (!until { intent.get() != null }) return@repeat
-                structureOf(intent.get())?.takeIf { it.activityComponent.className == WebLoginActivity::class.java.name }?.let {
-                    return Forms.read(instrumentation.targetContext, it)?.caller
-                }
+                if (!until { seen.get() != null }) return@repeat
+                seen.get().takeIf { it.activity == WebLoginActivity::class.java.name }?.let { return it.caller }
             }
         } finally {
             ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(monitor)
@@ -317,6 +325,9 @@ class AutofillTest {
         fail("no structure of the web form for $page")
         return null
     }
+
+    /** The activity a fill screen's structure belongs to and the caller read from it. */
+    private class Seen(val activity: String?, val caller: Caller?)
 
     private fun structureOf(intent: Intent): AssistStructure? =
         intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
