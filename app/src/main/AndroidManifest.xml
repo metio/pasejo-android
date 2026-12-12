@@ -76,16 +76,6 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:exported="false" />
 
-        <!-- The sign-up for a pasejo account, kept apart in the hosted
-             package: the main screen starts it by its class name and offers
-             it only when it resolves, so a build without this entry and the
-             package has no sign-up. It holds the sign-up's steps in memory;
-             recreating it on a rotation would start them again. -->
-        <activity
-            android:name=".hosted.SignUpActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
-            android:exported="false" />
-
         <service
             android:name=".PasejoAutofillService"
             android:exported="true"

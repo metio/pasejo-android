@@ -8,11 +8,14 @@
 # and dev/set-core-version.sh gives the core the release's day YYYY.M.D,
 # which the core compares with an organization's min_client_version.
 # That commit is tagged with the version and never merged into main, so
-# F-Droid finds literal versions in every tagged build file. The APK is signed
-# with the release key from the secrets ANDROID_KEYSTORE (the PKCS#12
-# keystore, base64) and ANDROID_KEYSTORE_PASSWORD, must carry the certificate
-# named in SIGNER_SHA256, which F-Droid checks as well, and is published with
-# a SHA256SUMS file signed by cosign.
+# F-Droid finds literal versions in every tagged build file. Both flavors are
+# released: pasejo-<version>.apk is the store flavor with the sign-up, and
+# pasejo-fdroid-<version>.apk the F-Droid flavor without it, which F-Droid's
+# reproducible build compares with its own. Each APK is signed with the
+# release key from the secrets ANDROID_KEYSTORE (the PKCS#12 keystore, base64)
+# and ANDROID_KEYSTORE_PASSWORD, must carry the certificate named in
+# SIGNER_SHA256, which F-Droid checks as well, and is published with a
+# SHA256SUMS file signed by cosign.
 
 name: Release
 on:
@@ -133,14 +136,20 @@ jobs:
           CORE_VERSION: ${{ steps.core.outputs.version }}
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
-          libraries=$(unzip -Z1 "$apk" 'lib/*/libpasejo_mobile.so')
-          [ -n "$libraries" ] || { echo "::error::$apk holds no libpasejo_mobile.so"; exit 1; }
-          for library in $libraries; do
-            unzip -p "$apk" "$library" | grep -qaF "$CORE_VERSION" ||
-              { echo "::error::$library does not carry the version $CORE_VERSION"; exit 1; }
-            echo "$library carries $CORE_VERSION"
+          for flavor in store fdroid; do
+            apk="app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
+            libraries=$(unzip -Z1 "$apk" 'lib/*/libpasejo_mobile.so')
+            [ -n "$libraries" ] || { echo "::error::$apk holds no libpasejo_mobile.so"; exit 1; }
+            for library in $libraries; do
+              unzip -p "$apk" "$library" | grep -qaF "$CORE_VERSION" ||
+                { echo "::error::$flavor $library does not carry the version $CORE_VERSION"; exit 1; }
+              echo "$flavor $library carries $CORE_VERSION"
+            done
           done
+      - name: Check what each flavor holds of the sign-up
+        run: |
+          dev/flavor-check.sh store app/build/outputs/apk/store/release/app-store-release-unsigned.apk
+          dev/flavor-check.sh fdroid app/build/outputs/apk/fdroid/release/app-fdroid-release-unsigned.apk
       - name: Sign
         env:
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
@@ -152,12 +161,17 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           (umask 077; echo "$ANDROID_KEYSTORE" | base64 -d > "$keystore")
           mkdir dist
-          apk="dist/pasejo-$VERSION.apk"
-          "$tools/apksigner" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias pasejo \
-            --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
-          rm -f "$apk.idsig"
-          signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          [ "$signer" = "$SIGNER_SHA256" ] || { echo "::error::signed by $signer instead of $SIGNER_SHA256"; exit 1; }
+          for flavor in store fdroid; do
+            case "$flavor" in
+              store) apk="dist/pasejo-$VERSION.apk" ;;
+              fdroid) apk="dist/pasejo-fdroid-$VERSION.apk" ;;
+            esac
+            "$tools/apksigner" sign --ks "$keystore" --ks-pass env:ANDROID_KEYSTORE_PASSWORD --ks-key-alias pasejo \
+              --out "$apk" "app/build/outputs/apk/$flavor/release/app-$flavor-release-unsigned.apk"
+            rm -f "$apk.idsig"
+            signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+            [ "$signer" = "$SIGNER_SHA256" ] || { echo "::error::$apk is signed by $signer instead of $SIGNER_SHA256"; exit 1; }
+          done
       - name: Calculate checksums
         working-directory: dist
         run: sha256sum ./*.apk > SHA256SUMS
@@ -175,7 +189,7 @@ jobs:
       - name: Create the release
         run: |
           gh release create "$VERSION" --verify-tag --title "$VERSION" --generate-notes \
-            --notes "Built against metio/pasejo@${PASEJO_REF}. The APK is signed by the certificate with SHA-256 \`${SIGNER_SHA256}\`." \
+            --notes "Built against metio/pasejo@${PASEJO_REF}. \`pasejo-fdroid-${VERSION}.apk\` is the F-Droid flavor, without the sign-up for an account. Both APKs are signed by the certificate with SHA-256 \`${SIGNER_SHA256}\`." \
             dist/*
         env:
           GH_TOKEN: ${{ github.token }}

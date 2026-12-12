@@ -37,9 +37,11 @@ The app needs Android 13 (API 33) or later and a secure lock screen.
 
 ## Account sign-up
 
-The welcome screen offers creating an account on a pasejo server from the phone, by default on the hosted service at app.pasejo.org. The account is guarded by a passkey that the core creates, signs with as the WebAuthn client and keeps in a store file of the phone's own, labelled `passkeys`, which the person places through the document picker. The server must list the app's origin, `android:apk-key-hash:` and the base64url SHA-256 of its signing certificate, in `[passkeys] app_origins`. The account is created only once the store file holds the passkey: the app keeps the device state, writes the file, and then asks the server, so a sign-up the app ended in the middle of finishes after the next start, and a passkey no account holds is taken out of the store again. The server shows the account's ten recovery codes once. Founding the first organization makes the phone its first device; whether the account may found one is the server's decision, through its `[orgs]` configuration or a subscription, which the app cannot buy yet. The sign-up asks for a second copy of the `passkeys` store, as another recipient or in a git repository, since the phone holds the only one. When the session ends, a passkey for the server's host in an open store file signs the device in again without a browser. No email address is asked for.
+The welcome screen of the store flavor offers creating an account on a pasejo server from the phone, by default on the hosted service at app.pasejo.org. The account is guarded by a passkey that the core creates, signs with as the WebAuthn client and keeps in a store file of the phone's own, labelled `passkeys`, which the person places through the document picker. The server must list the app's origin, `android:apk-key-hash:` and the base64url SHA-256 of its signing certificate, in `[passkeys] app_origins`. The account is created only once the store file holds the passkey: the app keeps the device state, writes the file, and then asks the server, so a sign-up the app ended in the middle of finishes after the next start, and a passkey no account holds is taken out of the store again. The server shows the account's ten recovery codes once. Founding the first organization makes the phone its first device; whether the account may found one is the server's decision, through its `[orgs]` configuration or a subscription, which the app cannot buy yet. The sign-up asks for a second copy of the `passkeys` store, as another recipient or in a git repository, since the phone holds the only one. When the session ends, a passkey for the server's host in an open store file signs the device in again without a browser. No email address is asked for.
 
-The sign-up lives in the package `wtf.metio.pasejo.hosted` and its activity's manifest entry. The rest of the app starts it by its class name and offers it only when the activity resolves, so a build without both has no sign-up.
+The app comes in two flavors of the same package and signing key. The store flavor (`store`) has the sign-up, whose server field starts at app.pasejo.org and takes any other server. The F-Droid flavor (`fdroid`) has no sign-up and no mention of the hosted service; its set-up screen connects to any server, app.pasejo.org included, and a passkey for a server's host in an open store file signs the device in again as in the store flavor. The sign-up lives in the package `wtf.metio.pasejo.hosted` and its activity's manifest entry, both in `app/src/store`. The rest of the app starts it by its class name and offers it only when the activity resolves, so the F-Droid flavor, which has neither, offers no sign-up.
+
+A passkey's origin names the signing certificate, so an app origin listed in `[passkeys] app_origins` holds only for APKs signed with that certificate. Both flavors of a release carry the release certificate. F-Droid publishes the developer-signed APK only when its build reproduces `pasejo-fdroid-<version>.apk` and its metadata allows that certificate; an F-Droid build signed with F-Droid's own key has another origin, which a server must list as well before such a phone signs in with a passkey.
 
 ## Managed configuration
 
@@ -54,12 +56,16 @@ The app compiles `pasejo-mobile` and `pasejo-git` from a pasejo checkout next to
 - The Rust targets `aarch64-linux-android` and `x86_64-linux-android`.
 
 ```sh
-gradle assembleDebug              # app/build/outputs/apk/debug/app-debug.apk
-gradle testDebugUnitTest          # JVM tests, with the core and pasejo-server built for this computer
-gradle connectedDebugAndroidTest  # instrumented tests on a running emulator or phone
+gradle assembleDebug                   # app/build/outputs/apk/{store,fdroid}/debug/app-*-debug.apk
+gradle testStoreDebugUnitTest          # JVM tests, with the core and pasejo-server built for this computer
+gradle connectedStoreDebugAndroidTest  # instrumented tests on a running emulator or phone
+gradle connectedFdroidDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=wtf.metio.pasejo.FdroidBuildTest
+dev/flavor-check.sh fdroid app/build/outputs/apk/fdroid/debug/app-fdroid-debug.apk   # no sign-up, no app.pasejo.org
 ```
 
-The debug build is `wtf.metio.pasejo.debug`, named "pasejo dev", and installs next to the release build. It is a separate device with its own keys, and signs in through `wtf.metio.pasejo.debug:/auth`, which a server accepts only once its configuration lists it:
+The store flavor's tests cover the F-Droid flavor's, since the store flavor only adds the sign-up and its tests; `FdroidBuildTest` checks that the F-Droid flavor offers no sign-up.
+
+The debug build of either flavor is `wtf.metio.pasejo.debug`, named "pasejo dev", and installs next to the release build. It is a separate device with its own keys, and signs in through `wtf.metio.pasejo.debug:/auth`, which a server accepts only once its configuration lists it:
 
 ```toml
 [apps]
@@ -76,8 +82,8 @@ The instrumented suite also runs in a work profile, with the test APK as the pro
 adb shell pm create-user --profileOf 0 --managed Work      # prints the profile's user id, here 10
 adb shell am start-user -w 10
 adb shell settings --user 10 put secure user_setup_complete 1
-adb install --user 10 -t app/build/outputs/apk/debug/app-debug.apk
-adb install --user 10 -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb install --user 10 -t app/build/outputs/apk/store/debug/app-store-debug.apk
+adb install --user 10 -t app/build/outputs/apk/androidTest/store/debug/app-store-debug-androidTest.apk
 adb shell dpm set-profile-owner --user 10 wtf.metio.pasejo.debug.test/wtf.metio.pasejo.testapp.TestAdmin
 adb shell am instrument --user 10 -w -r wtf.metio.pasejo.debug.test/androidx.test.runner.AndroidJUnitRunner
 adb shell pm remove-user 10
@@ -93,7 +99,7 @@ eval "$(breto env)"              # Node, from model/.breto.edn
 npm ci
 npm run typecheck && npm test && npm run simulate
 ./traces.sh traces               # the committed witness traces; ./traces.sh DIR SEED 300 adds random runs
-PASEJO_MODEL_TRACES=DIR gradle testDebugUnitTest --tests wtf.metio.pasejo.RouteModelReplayTest   # from the root, in its breto env
+PASEJO_MODEL_TRACES=DIR gradle testStoreDebugUnitTest --tests wtf.metio.pasejo.RouteModelReplayTest   # from the root, in its breto env
 ```
 
 CI checks the model and replays 300 fresh random traces with the committed ones on every run.
@@ -102,7 +108,7 @@ CI checks the model and replays 300 fresh random traces with the committed ones 
 
 A push to `main` that changes `app/`, the Gradle build files, `pasejo.ref` or `.github/workflows/release.yml` releases the app. The version is a calendar version, the UTC date and time of the release as `YYYY.M.DHHMMSS` (such as `2026.11.18071819`), and the version code counts the seconds from 2026-01-01 UTC to that time, so every release has a larger one. `main` carries the placeholder version `dev`: the release workflow writes the version into `app/build.gradle.kts` with `dev/set-version.sh`, commits that on top of the pushed commit and tags the commit with the version, without merging it into `main`. The core of a release carries the release's day `YYYY.M.D` (`dev/set-core-version.sh` runs the core's own `dev/set-version.sh`), because the core compares its version with an organization's `min_client_version`, which names a day; a core built outside the release reports `1.0.0`, older than every release. The app builds the metio/pasejo commit named in `pasejo.ref`, in Verify and in releases alike; to move the core, change that file. A pull request may name a core commit that is not merged yet, but the merge queue and the release workflow accept only commits on pasejo's `main`.
 
-`.github/workflows/release.yml` builds the APK, signs it with the release key and publishes it with a `SHA256SUMS` file signed by cosign (keyless, a Sigstore bundle next to it). The APK is signed by the certificate with SHA-256 `ff117c4cada7bdb1c000989519c95e3e2d0f0611520302495615346052d8a3ed`; check a download with `apksigner verify --print-certs`. The store listing for F-Droid lives in `fastlane/metadata/android/`.
+`.github/workflows/release.yml` builds both flavors, signs them with the release key and publishes them, the store flavor as `pasejo-<version>.apk` and the F-Droid flavor as `pasejo-fdroid-<version>.apk`, with a `SHA256SUMS` file signed by cosign (keyless, a Sigstore bundle next to it). Both APKs are signed by the certificate with SHA-256 `ff117c4cada7bdb1c000989519c95e3e2d0f0611520302495615346052d8a3ed`; check a download with `apksigner verify --print-certs`. The store listing for F-Droid lives in `fastlane/metadata/android/`. F-Droid builds the `fdroid` flavor (`gradle: [fdroid]` in its metadata) and, for a reproducible build, compares it with `pasejo-fdroid-<version>.apk`.
 
 ## License
 
