@@ -72,6 +72,10 @@ fi
 
 if "${emulator}"; then
   avdmanager="$(tool avdmanager)"
+  # avdmanager has no --sdk_root and finds the SDK two levels above this
+  # property, which defaults to its own directory; a breto installation sits
+  # outside the SDK.
+  export AVDMANAGER_OPTS="${AVDMANAGER_OPTS:-} -Dcom.android.sdkmanager.toolsdir=${ANDROID_HOME}/cmdline-tools/latest"
   if "${avdmanager}" list avd -c | grep -qx "${avd}"; then
     echo "AVD ${avd} exists"
   else
