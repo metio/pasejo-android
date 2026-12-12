@@ -112,7 +112,7 @@ class PasejoApp : Application() {
             waiting = { SyncWork.soon(this) },
             repositoriesChanged = ::repositoriesChanged,
         )
-        vault = Vault({ device }, files)
+        vault = Vault({ device }, files, FileKeyRotation(keys.fileKeys, keys::retireFileKey))
         // A save left waiting by the last run is pushed as soon as there is a network.
         val synced = list.all().any { it.git != null }
         SyncWork.schedule(this, synced)
@@ -334,10 +334,11 @@ class PasejoApp : Application() {
 
     /**
      * This phone's age recipient, which a store file is encrypted to for
-     * this phone to open it: the current one, post-quantum for every key
-     * that moved.
+     * this phone to open it: the store-file key's, or the device's current
+     * identity's until a rotation separated the two; post-quantum for
+     * every key that moved.
      */
-    fun ageRecipient(): String = keys.recipient()
+    fun ageRecipient(): String = keys.fileRecipient()
 
     /**
      * Forgets the server device, the store files, the repository set-up

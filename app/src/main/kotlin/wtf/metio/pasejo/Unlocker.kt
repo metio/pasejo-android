@@ -23,7 +23,11 @@ object Unlocker {
      * which are to be opened off the main thread. With `move`, classic keys
      * move to post-quantum ones as they open (see [DeviceKeys.identities]):
      * the prompt says so, and the sealed tier asks once more to seal the
-     * new key, or to drop a previous identity nothing needs any more.
+     * new key, or to drop a previous identity nothing needs any more. With
+     * `move` a store-file key rotation that is due starts too, and the
+     * sealed tier asks to seal the new key. The sealed tier asks once more
+     * for the store-file key and for a rotation's new key, each sealed
+     * under a key of its own; see [DeviceKeys.identities].
      */
     fun identities(activity: Activity, move: Boolean, done: (Result<() -> Identities>) -> Unit) {
         val keys = (activity.application as PasejoApp).keys
@@ -37,8 +41,14 @@ object Unlocker {
             val description = if (keys.postQuantum) R.string.keys_retire_description else R.string.keys_move_seal_description
             waitForAuthentication(activity, sealer, R.string.keys_create_subtitle, description)
         }
+        val unsealFiles = { unsealer: Cipher? ->
+            waitForAuthentication(activity, unsealer, R.string.unlock_subtitle, R.string.keys_files_unseal_description)
+        }
+        val rotate = { sealer: Cipher? ->
+            waitForAuthentication(activity, sealer, R.string.keys_create_subtitle, R.string.keys_rotate_seal_description)
+        }
         authenticate(activity, cipher, description = R.string.keys_move_description.takeIf { moving }) { authenticated ->
-            done(authenticated.map { unsealer -> { keys.identities(unsealer, seal.takeIf { move }) } })
+            done(authenticated.map { unsealer -> { keys.identities(unsealer, unsealFiles, rotate.takeIf { move }, move = seal.takeIf { move }) } })
         }
     }
 

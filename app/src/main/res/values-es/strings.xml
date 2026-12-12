@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">La nota puede tener como máximo %1$d caracteres.</string>
     <string name="founding_note_control">Escribe la nota en una sola línea, sin caracteres de control.</string>
     <string name="founding_no_requests">Este servidor no acepta solicitudes de acceso anticipado.</string>
+    <string name="keys_files_unseal_description">Abre la clave de los archivos de almacén de este teléfono</string>
+    <string name="keys_rotate_seal_description">Sella la nueva clave de archivos de almacén de este teléfono con tu bloqueo de pantalla</string>
+    <string name="key_rotate">Sustituir clave</string>
+    <string name="key_rotate_title">¿Sustituir la clave de este teléfono?</string>
+    <string name="key_rotate_message">pasejo crea una clave nueva, la añade a cada archivo de almacén, comprueba que abre cada uno, después quita de ellos la clave antigua y la elimina. Los almacenes que no pueden cambiar ahora terminan en un desbloqueo posterior.</string>
+    <string name="keys_rotating">Sustituyendo la clave de este teléfono…</string>
+    <string name="keys_rotation_waiting">Se está sustituyendo la clave de este teléfono. Estos almacenes terminan en un desbloqueo posterior: %1$s</string>
+    <string name="keys_rotation_done">Este teléfono tiene una clave nueva para sus archivos de almacén. Los ordenadores que añadan este teléfono a un almacén necesitan la clave nueva.</string>
+    <string name="action_cancel">Cancelar</string>
 </resources>
