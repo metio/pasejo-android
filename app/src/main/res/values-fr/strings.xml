@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">La note compte au plus %1$d caractères.</string>
     <string name="founding_note_control">Écrivez la note sur une seule ligne, sans caractères de contrôle.</string>
     <string name="founding_no_requests">Ce serveur n’accepte pas de demandes d’accès anticipé.</string>
+    <string name="keys_files_unseal_description">Ouvrez la clé des fichiers de coffre de ce téléphone</string>
+    <string name="keys_rotate_seal_description">Scellez la nouvelle clé des fichiers de coffre de ce téléphone avec votre verrouillage d’écran</string>
+    <string name="key_rotate">Remplacer la clé</string>
+    <string name="key_rotate_title">Remplacer la clé de ce téléphone ?</string>
+    <string name="key_rotate_message">pasejo crée une nouvelle clé, l’ajoute à chaque fichier de coffre, vérifie qu’elle ouvre chacun d’eux, puis en retire l’ancienne clé et la supprime. Les coffres qui ne peuvent pas changer maintenant terminent lors d’un déverrouillage ultérieur.</string>
+    <string name="keys_rotating">Remplacement de la clé de ce téléphone…</string>
+    <string name="keys_rotation_waiting">La clé de ce téléphone est en cours de remplacement. Ces coffres terminent lors d’un déverrouillage ultérieur : %1$s</string>
+    <string name="keys_rotation_done">Ce téléphone a une nouvelle clé pour ses fichiers de coffre. Les ordinateurs qui ajoutent ce téléphone à un coffre ont besoin de la nouvelle clé.</string>
+    <string name="action_cancel">Annuler</string>
 </resources>

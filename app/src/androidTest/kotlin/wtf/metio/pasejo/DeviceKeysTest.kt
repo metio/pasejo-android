@@ -486,6 +486,118 @@ class DeviceKeysTest {
         }
     }
 
+    /** Whether `identity` opens a store file encrypted to `recipient`. */
+    private fun opensWhatItReceives(identity: DecryptionIdentity, recipient: String = identity.recipient()): Boolean {
+        val stores = FileStores()
+        val bytes = stores.create("probe", "Probe", "phone", keys.enrollmentIdentity())
+        stores.addRecipient("probe", "files", recipient)
+        val written = (stores.save("probe", bytes, null) as wtf.metio.pasejo.core.SaveOutcome.Write).bytes
+        return FileKeyRotation.opensWith(written, identity)
+    }
+
+    private fun aliasesWithPrefix(): List<String> =
+        KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.aliases().toList().filter { it.startsWith("$TEST_ALIAS_PREFIX.files.") }
+
+    @Test
+    fun aRotationStartsAtAnUnlockOnlyWhenAskedOrDue() {
+        for (tier in Tier.entries) {
+            keys.create(tier) { it }
+            val unlocked = keys.identities(keys.unsealCipher(), rotate = { it })
+            assertNull("$tier: new keys are not due", unlocked.rotating)
+            assertNull("$tier", keys.fileKeys.rotation)
+            keys.fileKeys.request()
+            // Autofill's unlock never starts one.
+            assertNull("$tier", keys.identities(keys.unsealCipher()).rotating)
+            val started = keys.identities(keys.unsealCipher(), rotate = { it })
+            val rotating = requireNotNull(started.rotating) { "$tier started no rotation" }
+            assertTrue("$tier", rotating.postQuantumProtected())
+            val rotation = requireNotNull(keys.fileKeys.rotation)
+            assertEquals("$tier", Rotation(RotationPhase.ADDING, 1, rotating.recipient(), 0, keys.recipient()), rotation)
+            assertFalse("$tier", keys.fileKeys.requested)
+            assertTrue("$tier", opensWhatItReceives(rotating))
+            // Every later unlock opens the new key too, and starts nothing more.
+            val later = keys.identities(keys.unsealCipher(), rotate = { fail("rotated twice"); it })
+            assertEquals("$tier", rotating.recipient(), later.rotating?.recipient())
+            assertTrue("$tier", opensWhatItReceives(requireNotNull(later.rotating)))
+            assertEquals("$tier: files stay on the device identity until the rotation ends", keys.recipient(), keys.fileRecipient())
+            keys.destroy()
+        }
+    }
+
+    @Test
+    fun theSealedTierAsksOnceMoreForTheStoreFileKeyAtEveryUnlock() {
+        keys.create(Tier.SEALED) { it }
+        keys.fileKeys.request()
+        var seals = 0
+        var unseals = 0
+        val started = keys.identities(keys.unsealCipher(), unseal = { unseals++; it }, rotate = { seals++; it })
+        assertEquals("the new key is sealed under its own key, which asks once", 1, seals)
+        assertEquals("the new key is open already", 0, unseals)
+        val rotation = requireNotNull(keys.fileKeys.rotation)
+        // While the rotation runs, its new key asks once more.
+        keys.identities(keys.unsealCipher(), unseal = { unseals++; it })
+        assertEquals(1, unseals)
+        keys.fileKeys.promote(rotation)
+        keys.retireFileKey(rotation.oldGeneration)
+        keys.fileKeys.finished()
+        assertEquals(requireNotNull(started.rotating).recipient(), keys.fileRecipient())
+        unseals = 0
+        val after = keys.identities(keys.unsealCipher(), unseal = { unseals++; it })
+        assertEquals("one prompt for the device identity, which the caller made, and one for the store-file key", 1, unseals)
+        assertEquals(keys.fileRecipient(), after.files?.recipient())
+        assertEquals(keys.recipient(), after.current.recipient())
+        assertTrue(keys.fileRecipient() != keys.recipient())
+        assertTrue(opensWhatItReceives(after.fileIdentity))
+        // The seed is sealed alone: a 12-byte IV, the 32-byte seed and a 16-byte tag.
+        assertEquals(60, File(dir, "files-1.sealed").length())
+    }
+
+    @Test
+    fun theHardwareTierOpensTheStoreFileKeyWithoutAnotherPrompt() {
+        keys.create(Tier.HARDWARE) { it }
+        keys.fileKeys.request()
+        val started = keys.identities(keys.unsealCipher(), unseal = { fail("asked for the store-file key"); it }, rotate = { fail("asked to seal"); it })
+        val rotation = requireNotNull(keys.fileKeys.rotation)
+        keys.fileKeys.promote(rotation)
+        keys.fileKeys.finished()
+        val after = keys.identities(keys.unsealCipher(), unseal = { fail("asked for the store-file key"); it })
+        assertEquals(started.rotating?.recipient(), after.files?.recipient())
+        assertTrue(opensWhatItReceives(after.fileIdentity))
+        assertEquals(setOf("$TEST_ALIAS_PREFIX.files.1.agreement", "$TEST_ALIAS_PREFIX.files.1.seal"), aliasesWithPrefix().toSet())
+    }
+
+    @Test
+    fun aCancelledSealStartsNoRotationAndTheUnlockGoesOn() {
+        keys.create(Tier.SEALED) { it }
+        keys.fileKeys.request()
+        val unlocked = keys.identities(keys.unsealCipher(), rotate = { throw SecurityException("cancelled") })
+        assertNull(unlocked.rotating)
+        assertEquals(keys.recipient(), unlocked.current.recipient())
+        assertNull(keys.fileKeys.rotation)
+        assertTrue("the request waits for the next unlock", keys.fileKeys.requested)
+        assertTrue(aliasesWithPrefix().isEmpty())
+        assertFalse(File(dir, "files-1.pub").exists())
+        assertFalse(File(dir, "files-1.sealed").exists())
+    }
+
+    @Test
+    fun retiringAndDestroyingDeleteTheStoreFileKeys() {
+        keys.create(Tier.HARDWARE) { it }
+        keys.fileKeys.request()
+        keys.identities(keys.unsealCipher(), rotate = { it })
+        assertEquals(2, aliasesWithPrefix().size)
+        keys.retireFileKey(0)
+        assertEquals("the device identity is not a store-file key", 2, aliasesWithPrefix().size)
+        keys.retireFileKey(1)
+        assertTrue(aliasesWithPrefix().isEmpty())
+        keys.fileKeys.clear()
+        keys.fileKeys.request()
+        keys.identities(keys.unsealCipher(), rotate = { it })
+        keys.destroy()
+        assertTrue(aliasesWithPrefix().isEmpty())
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+
     private companion object {
         const val ML_DSA_87_PUBLIC_KEY_BYTES = 2592
 
