@@ -92,6 +92,16 @@ abstract class CargoTask : DefaultTask() {
 
 val ndkDir = extensions.getByType(AndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
 
+// The NDK ships one LLVM toolchain per build host. Its macOS binaries are
+// universal (x86_64 and arm64) but still sit under darwin-x86_64.
+val ndkHostTag: String = System.getProperty("os.name").lowercase().let { os ->
+    when {
+        os.startsWith("mac") -> "darwin-x86_64"
+        os.startsWith("linux") -> "linux-x86_64"
+        else -> error("no NDK toolchain for the build host $os")
+    }
+}
+
 val cargoAndroid by tasks.registering(CargoTask::class) {
     description = "Cross-compiles pasejo-mobile and pasejo-git for every ABI the app ships."
     outputDir.set(layout.buildDirectory.dir("generated/jniLibs"))
@@ -99,7 +109,7 @@ val cargoAndroid by tasks.registering(CargoTask::class) {
     inputs.file(File(pasejoDir, "Cargo.lock"))
     inputs.file(File(gitManifest.parentFile, "Cargo.lock"))
     doLast {
-        val bin = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt/linux-x86_64/bin")
+        val bin = ndkDir.get().asFile.resolve("toolchains/llvm/prebuilt/$ndkHostTag/bin")
         for ((abi, triple) in abis) {
             val clang = bin.resolve("$triple$minSdkLevel-clang").path
             val key = triple.uppercase().replace('-', '_')

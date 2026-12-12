@@ -26,8 +26,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  NDK_VERSION: 30.0.16248370
-  BUILD_TOOLS: 36.0.0
   SIGNER_SHA256: ff117c4cada7bdb1c000989519c95e3e2d0f0611520302495615346052d8a3ed
 
 jobs:
@@ -111,9 +109,7 @@ jobs:
         with:
           registries: github:metio/toolchains
       - name: Set up Android
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;${NDK_VERSION}" "build-tools;${BUILD_TOOLS}"
+        run: dev/android-sdk.sh --no-emulator
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
@@ -147,7 +143,7 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          tools="$ANDROID_HOME/build-tools/$(dev/android-sdk.sh --build-tools)"
           keystore="$RUNNER_TEMP/release.p12"
           trap 'rm -f "$keystore"' EXIT
           (umask 077; echo "$ANDROID_KEYSTORE" | base64 -d > "$keystore")

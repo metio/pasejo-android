@@ -50,7 +50,7 @@ A device policy controller can set `server_url`, `organization`, `genesis_hash`,
 The app compiles `pasejo-mobile` and `pasejo-git` from a pasejo checkout next to this one (`../pasejo`, or `-Ppasejo.dir=<path>`). `crates/pasejo-git` sits outside the pasejo workspace with its own `Cargo.lock`, so the build compiles it from its own manifest into `app/build/cargo-git` and packages `libpasejo_git.so` beside `libpasejo_mobile.so`. The toolchain:
 
 - The JDK, Gradle and Rust come from [breto](https://github.com/metio/breto): run `eval "$(breto env)"`. The project has no Gradle wrapper; `.breto.edn` names the Gradle it builds with.
-- The Android SDK with `platforms;android-36` and NDK `30.0.16248370`, named in `local.properties` as `sdk.dir=<path>`.
+- The Android SDK, named in `local.properties` as `sdk.dir=<path>`. `dev/android-sdk.sh` installs the components CI installs (`platforms;android-36`, NDK `30.0.16248370`, build-tools, platform-tools) into `$ANDROID_HOME` (default `~/.local/share/android-sdk`), plus the emulator, the google_apis system image of the host's architecture and the AVD `pasejo36-gapis`, and writes `local.properties` when it is missing. It needs `sdkmanager` and `avdmanager` on `PATH` or in the SDK's `cmdline-tools/latest/bin`. The build runs on Linux and macOS hosts.
 - The Rust targets `aarch64-linux-android` and `x86_64-linux-android`.
 
 ```sh

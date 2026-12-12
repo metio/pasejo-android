@@ -12,9 +12,6 @@ on:
 permissions:
   contents: read
 
-env:
-  NDK_VERSION: 30.0.16248370
-
 jobs:
   test:
     name: Build and JVM tests
@@ -75,9 +72,7 @@ jobs:
             app/build/cargo
           key: android-cargo-${{ hashFiles('pasejo/Cargo.lock') }}
       - name: Set up Android
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;${NDK_VERSION}"
+        run: dev/android-sdk.sh --no-emulator
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
@@ -197,9 +192,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Set up Android
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "ndk;${NDK_VERSION}"
+        run: dev/android-sdk.sh --no-emulator
       - name: Set up Rust targets
         working-directory: pasejo
         run: rustup target add aarch64-linux-android x86_64-linux-android
