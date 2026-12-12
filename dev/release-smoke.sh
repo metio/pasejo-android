@@ -7,7 +7,7 @@
 # Shrinking only happens in the release variant, so a rule R8 needs and lacks
 # surfaces nowhere else before the release.
 #
-#   dev/release-smoke.sh app/build/outputs/apk/release/app-release-unsigned.apk
+#   dev/release-smoke.sh app/build/outputs/apk/store/release/app-store-release-unsigned.apk
 #
 # ANDROID_HOME names the SDK (default: sdk.dir in local.properties) and
 # ANDROID_SERIAL the device when several are attached. The script refuses a

@@ -49,6 +49,21 @@ android {
         }
     }
 
+    // Both flavors are the same app under the same application id, and a
+    // release signs both with its one key. The store flavor adds the sign-up
+    // in src/store, whose server field starts at the hosted service; the
+    // F-Droid flavor leaves it out, and its set-up screen still connects to
+    // any server, the hosted one included.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("store") {
+            dimension = "distribution"
+        }
+        create("fdroid") {
+            dimension = "distribution"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
