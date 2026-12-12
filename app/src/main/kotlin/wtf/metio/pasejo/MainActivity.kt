@@ -230,6 +230,8 @@ class MainActivity : ComponentActivity() {
                 autofill = current.autofill,
                 onChooseService = { AutofillSettings.chooseService(this) },
                 onChromeSettings = { AutofillSettings.openChrome(this, it) },
+                onRotate = model::rotateKey,
+                rotation = current.rotation,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
@@ -370,6 +372,7 @@ class MainActivity : ComponentActivity() {
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()
+        override fun requestKeyRotation() = app.keys.fileKeys.request()
         override fun restore() = app.restore()
         override val managed: ManagedConfig get() = app.managed
         override val policy: PolicyView? get() = app.policy

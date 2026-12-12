@@ -88,4 +88,22 @@ class ThisPhoneTest {
         model.lock()
         assertEquals(Route.FilesLocked(Tier.HARDWARE), model.ui.route)
     }
+
+    @Test
+    fun replacingTheKeyAsksForARotationAuthenticatesOnceAndReadsTheRecipientAgain() {
+        val (model, env) = stores()
+        model.openPhone()
+        env.finishAll()
+        val authentications = env.authentications
+        model.rotateKey()
+        assertTrue(model.ui.route is Route.Busy)
+        env.finishAll()
+        assertEquals(1, env.rotationsRequested)
+        assertEquals(authentications + 1, env.authentications)
+        val phone = model.ui.route as Route.ThisPhone
+        assertEquals("age1phone", phone.recipient)
+        // The fake app runs no rotation, so there is nothing to report.
+        assertEquals(null, phone.rotation)
+        assertTrue(env.queue.isEmpty())
+    }
 }

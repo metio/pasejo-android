@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">备注最多 %1$d 个字符。</string>
     <string name="founding_note_control">请把备注写在一行内，不要包含控制字符。</string>
     <string name="founding_no_requests">此服务器不接受抢先体验申请。</string>
+    <string name="keys_files_unseal_description">打开此手机存储文件的密钥</string>
+    <string name="keys_rotate_seal_description">用屏幕锁密封此手机新的存储文件密钥</string>
+    <string name="key_rotate">更换密钥</string>
+    <string name="key_rotate_title">要更换此手机的密钥吗？</string>
+    <string name="key_rotate_message">pasejo 会生成新密钥，把它添加到每个存储文件，确认它能打开每个文件，然后从中移除旧密钥并将其删除。现在无法更改的存储库会在之后的解锁中完成。</string>
+    <string name="keys_rotating">正在更换此手机的密钥…</string>
+    <string name="keys_rotation_waiting">正在更换此手机的密钥。这些存储库会在之后的解锁中完成：%1$s</string>
+    <string name="keys_rotation_done">此手机已有用于存储文件的新密钥。把此手机添加到存储库的电脑需要新密钥。</string>
+    <string name="action_cancel">取消</string>
 </resources>

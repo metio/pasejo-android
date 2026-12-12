@@ -12,37 +12,42 @@ import wtf.metio.pasejo.core.DeviceInterface
  * identity and, while store keys or files are still encrypted to the
  * classic X25519 recipient it replaced, that `previous` identity. With
  * `move`, the authentication came from the app's own screen, whose unlock
- * moves the server device and the store files to the current identity;
- * autofill only reads with both.
+ * moves the server device and the store files to the current identity
+ * and runs the store-file key rotation; autofill only reads with both.
+ * The store files have a key of their own, `files`, once a rotation
+ * separated it from the device's identity, and `rotating` is the key a
+ * rotation in progress moves them to.
  */
-class Identities(val current: DecryptionIdentity, val previous: DecryptionIdentity? = null, val move: Boolean = false) {
-    /**
-     * The identity that opens what is encrypted to `recipient`: the
-     * previous one for its recipient, the current one for anything else.
-     */
-    fun forRecipient(recipient: String?): DecryptionIdentity =
-        previous?.takeIf { recipient != null && recipient == it.recipient() } ?: current
+class Identities(
+    val current: DecryptionIdentity,
+    val previous: DecryptionIdentity? = null,
+    val move: Boolean = false,
+    val files: DecryptionIdentity? = null,
+    val rotating: DecryptionIdentity? = null,
+) {
+    /** The identity new store files are encrypted to: the store-file key, or the device's identity before a rotation separated them. */
+    val fileIdentity: DecryptionIdentity
+        get() = files ?: current
+
+    /** Every identity, in the order [attempt] tries them. */
+    private val all: List<DecryptionIdentity>
+        get() = listOfNotNull(fileIdentity, rotating, current, previous).distinct()
 
     /**
-     * Runs `work` with the current identity and, when that fails and there
-     * is a previous one, with the previous one, for something encrypted to
-     * either. A failure of both reports the previous identity's failure,
-     * with the current one's suppressed.
+     * The identity that opens what is encrypted to `recipient`: the one
+     * whose recipient it is, the store-file identity for anything else.
      */
-    fun <T> attempt(work: (DecryptionIdentity) -> T): T {
-        val failure = try {
-            return work(current)
-        } catch (error: Exception) {
-            if (previous == null) throw error
-            error
-        }
-        try {
-            return work(previous)
-        } catch (error: Exception) {
-            error.addSuppressed(failure)
-            throw error
-        }
-    }
+    fun forRecipient(recipient: String?): DecryptionIdentity =
+        all.firstOrNull { recipient != null && recipient == it.recipient() } ?: fileIdentity
+
+    /**
+     * Runs `work`, for a store file encrypted to any of the identities,
+     * with each identity in turn until one succeeds: the store-file
+     * identity, the key a rotation moves to, the device's current identity
+     * and its previous one. A failure of all reports the last one's
+     * failure, with the others suppressed.
+     */
+    fun <T> attempt(work: (DecryptionIdentity) -> T): T = firstOf(all, work)
 
     /**
      * Makes the current identity's recipient that of `device` while the
@@ -67,10 +72,25 @@ class Identities(val current: DecryptionIdentity, val previous: DecryptionIdenti
         when {
             previous == null -> device.unlock(current)
             device.recipient() == current.recipient() -> device.unlockMoving(current, previous)
-            else -> attempt { device.unlock(it) }
+            else -> firstOf(listOfNotNull(current, previous)) { device.unlock(it) }
         }
     }
 }
 
 /** The age recipient the device's organization wraps its store keys to, as the device's state names it. */
 fun DeviceInterface.recipient(): String? = JSONObject(state()).optString("recipient").ifEmpty { null }
+
+/** Runs `work` with each of `identities` until one succeeds; see [Identities.attempt]. */
+private fun <T> firstOf(identities: List<DecryptionIdentity>, work: (DecryptionIdentity) -> T): T {
+    val failures = mutableListOf<Exception>()
+    for (identity in identities) {
+        try {
+            return work(identity)
+        } catch (error: Exception) {
+            failures += error
+        }
+    }
+    val last = failures.removeAt(failures.lastIndex)
+    failures.forEach(last::addSuppressed)
+    throw last
+}

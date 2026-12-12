@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">Die Notiz darf höchstens %1$d Zeichen lang sein.</string>
     <string name="founding_note_control">Schreib die Notiz in eine Zeile, ohne Steuerzeichen.</string>
     <string name="founding_no_requests">Dieser Server nimmt keine Anfragen nach frühem Zugang an.</string>
+    <string name="keys_files_unseal_description">Den Schlüssel der Speicherdateien dieses Telefons öffnen</string>
+    <string name="keys_rotate_seal_description">Den neuen Speicherdatei-Schlüssel dieses Telefons mit deiner Displaysperre versiegeln</string>
+    <string name="key_rotate">Schlüssel ersetzen</string>
+    <string name="key_rotate_title">Den Schlüssel dieses Telefons ersetzen?</string>
+    <string name="key_rotate_message">pasejo erzeugt einen neuen Schlüssel, fügt ihn jeder Speicherdatei hinzu, prüft, dass er jede öffnet, entfernt dann den alten Schlüssel aus ihnen und löscht ihn. Speicher, die sich jetzt nicht ändern lassen, folgen bei einem späteren Entsperren.</string>
+    <string name="keys_rotating">Der Schlüssel dieses Telefons wird ersetzt…</string>
+    <string name="keys_rotation_waiting">Der Schlüssel dieses Telefons wird ersetzt. Diese Speicher folgen bei einem späteren Entsperren: %1$s</string>
+    <string name="keys_rotation_done">Dieses Telefon hat einen neuen Schlüssel für seine Speicherdateien. Computer, die dieses Telefon zu einem Speicher hinzufügen, brauchen den neuen Schlüssel.</string>
+    <string name="action_cancel">Abbrechen</string>
 </resources>

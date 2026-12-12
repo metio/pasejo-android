@@ -690,6 +690,38 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theKeyCardReplacesTheKeyOnlyOnceThePersonConfirmed() {
+        var rotations = 0
+        compose.setContent {
+            PasejoTheme {
+                ThisPhoneScreen(
+                    "age1phone", "Pixel 9a", null, onCopy = {}, onBack = {},
+                    onRotate = { rotations++ }, rotation = text(R.string.keys_rotation_waiting, "Team"),
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.keys_rotation_waiting, "Team")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("key-rotate").performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.key_rotate_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.onNodeWithText(text(R.string.key_rotate_title)).assertDoesNotExist()
+        assertEquals(0, rotations)
+        compose.onNodeWithTag("key-rotate").performScrollTo().performClick()
+        compose.onNodeWithTag("key-rotate-confirm").performClick()
+        compose.onNodeWithText(text(R.string.key_rotate_title)).assertDoesNotExist()
+        assertEquals(1, rotations)
+    }
+
+    @Test
+    fun aKeyCardWithoutRotationOffersNoReplacement() {
+        compose.setContent {
+            PasejoTheme { ThisPhoneScreen("age1phone", "Pixel 9a", null, onCopy = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("key-card").assertIsDisplayed()
+        compose.onNodeWithTag("key-rotate").assertDoesNotExist()
+    }
+
+    @Test
     fun thisPhoneWithoutKeysSaysSoAndOffersNothingToCopy() {
         compose.setContent {
             PasejoTheme { ThisPhoneScreen(null, "Pixel 9a", null, onCopy = {}, onBack = {}) }

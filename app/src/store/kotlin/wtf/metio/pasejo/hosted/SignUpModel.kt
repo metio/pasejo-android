@@ -235,7 +235,7 @@ class SignUpModel(
         val client = env.passkeyClient(verified = true)
         var passkey = ""
         env.withIdentities({ identities ->
-            if (new) files.create(file, env.deviceName, identities.current) else open(file, identities)
+            if (new) files.create(file, env.deviceName, identities.fileIdentity) else open(file, identities)
             passkey = freeName(file.id)
             val saved = files.savePasskey(file.id, { stores, current ->
                 device.beginPasskeySignUp(client, name, stores, file.id, passkey, current, null).save

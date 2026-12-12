@@ -43,7 +43,8 @@ import com.google.zxing.qrcode.encoder.Encoder
  * A public key as people compare and pass it on: what it is for in plain
  * words, a short fingerprint as the one thing to read aloud, the full key
  * behind a tap, and Copy, Share and Show QR. [fingerprint] comes from
- * [KeyFingerprints.short].
+ * [KeyFingerprints.short]. With `onRotate`, the card also offers to
+ * replace the key, after the person confirmed it.
  */
 @Composable
 fun KeyCard(
@@ -52,9 +53,11 @@ fun KeyCard(
     fingerprint: String,
     onCopy: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onRotate: (() -> Unit)? = null,
 ) {
     var expanded by rememberSaveable(publicKey) { mutableStateOf(false) }
     var showingQr by rememberSaveable(publicKey) { mutableStateOf(false) }
+    var confirmingRotation by rememberSaveable(publicKey) { mutableStateOf(false) }
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.key_share_title)
     OutlinedCard(modifier.fillMaxWidth().testTag("key-card")) {
@@ -91,6 +94,11 @@ fun KeyCard(
                     Text(stringResource(R.string.action_show_qr))
                 }
             }
+            if (onRotate != null) {
+                TextButton(onClick = { confirmingRotation = true }, modifier = Modifier.testTag("key-rotate")) {
+                    Text(stringResource(R.string.key_rotate))
+                }
+            }
         }
     }
     if (showingQr) {
@@ -99,6 +107,23 @@ fun KeyCard(
             title = { Text(fingerprint, fontFamily = FontFamily.Monospace) },
             text = { QrCode(publicKey, stringResource(R.string.key_qr_description)) },
             confirmButton = { TextButton(onClick = { showingQr = false }) { Text(stringResource(R.string.action_close)) } },
+        )
+    }
+    if (confirmingRotation && onRotate != null) {
+        AlertDialog(
+            onDismissRequest = { confirmingRotation = false },
+            title = { Text(stringResource(R.string.key_rotate_title)) },
+            text = { Text(stringResource(R.string.key_rotate_message)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingRotation = false
+                        onRotate()
+                    },
+                    modifier = Modifier.testTag("key-rotate-confirm"),
+                ) { Text(stringResource(R.string.key_rotate)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmingRotation = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

@@ -224,6 +224,7 @@ sealed interface Route {
      * on a computer, and the [repositories] it syncs with their deploy
      * keys, and whether pasejo fills logins through [autofill]. Without
      * keys there is no recipient and no command.
+     * [rotation] says how far a replacement of the key got.
      */
     data class ThisPhone(
         val recipient: String?,
@@ -231,6 +232,7 @@ sealed interface Route {
         val command: String?,
         val repositories: List<RepositoryRow>,
         val autofill: AutofillStatus,
+        val rotation: String? = null,
     ) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
@@ -368,6 +370,9 @@ interface MainEnvironment : Platform {
 
     /** This phone's age recipient; needs the keys. */
     fun recipient(): String
+
+    /** Asks the next authentication of this screen to replace the store-file key; see [FileKeyRotation]. */
+    fun requestKeyRotation()
 
     /** The name this phone gets as a recipient. */
     val deviceName: String
@@ -756,7 +761,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val autofill = autofillStatus(env.autofill())
         if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories, autofill)
         val known = recipient
-        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories, autofill)
+        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories, autofill, rotationNotice(env.vault.keyRotation))
         work({ env.recipient() }) { result ->
             result.fold(
                 {
@@ -802,7 +807,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             restoreFailed = restoreError != null,
             join = joinProblem != null,
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
-            keyMove = keyMoveNotices(vault.keyMove),
+            keyMove = keyMoveNotices(vault.keyMove) + listOfNotNull(rotationNotice(vault.keyRotation)),
         )
     }
 
@@ -820,6 +825,33 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             blocked?.let { env.text(R.string.keys_move_blocked, it) },
             env.text(R.string.keys_move_server_waiting).takeIf { move.serverWaiting },
         )
+    }
+
+    /** What the last run of the store-file key rotation came to, in words; `null` when none ran. */
+    private fun rotationNotice(status: RotationStatus?): String? = when {
+        status == null -> null
+        status.done -> env.text(R.string.keys_rotation_done)
+        status.problem != null -> env.describe(status.problem)
+        else -> env.text(R.string.keys_rotation_waiting, status.waiting.joinToString(", "))
+    }
+
+    /**
+     * Replaces the store-file key: asks the next authentication to start a
+     * rotation, then authenticates and runs it, opening the stores first
+     * when they are closed. The recipient shown is read again afterwards,
+     * since a rotation that finished changed it.
+     */
+    fun rotateKey() {
+        if (working) return
+        busy(R.string.keys_rotating)
+        work({ env.requestKeyRotation() }) { requested ->
+            requested.onFailure { return@work failed(it) }
+            env.rotateStoreFiles { result ->
+                recipient = null
+                result.onFailure(::failed)
+                result.onSuccess { render() }
+            }
+        }
     }
 
     /** Drops the draft, the conflicts and the last save problem; the core forgets unsaved edits on its own when it locks. */
@@ -1867,6 +1899,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun unlock() {
         if (working) return
         env.unlockStores { result ->
+            // A rotation the unlock finished changed the recipient.
+            recipient = null
             result.onFailure { error ->
                 val changed = env.vault.files.failed().firstOrNull { it.error === error && error is GitException.HostKeyMismatch }
                 if (changed != null) openSync(changed.file.id) else failed(error)

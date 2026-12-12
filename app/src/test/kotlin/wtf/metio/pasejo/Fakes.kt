@@ -754,7 +754,9 @@ class FakeGitHost(var bytes: String?, var hostKey: String = HOST_KEY) {
  * repository's fetched head and unpushed commit outlive [close] and
  * [lock] and go with [remove]; a save fetches, pushes a ready unpushed
  * commit or commits what the merge returns, retries a rejected push, and
- * reports `committed` only after an accepted push.
+ * reports `committed` only after an accepted push. Files travel as
+ * ISO-8859-1 text, which keeps every byte, so the core's binary store
+ * files pass unchanged.
  */
 class FakeGitStores(private val events: MutableList<String> = mutableListOf()) : GitStoresInterface {
     val hosts = mutableMapOf<String, FakeGitHost>()
@@ -786,7 +788,7 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
     }
 
     private fun unpushed(local: Local) = local.unpushed?.let { (parent, bytes) ->
-        Unpushed(parent.toByteArray(), bytes.toByteArray(), onHead = parent == local.fetched)
+        Unpushed(parent.toByteArray(Charsets.ISO_8859_1), bytes.toByteArray(Charsets.ISO_8859_1), onHead = parent == local.fetched)
     }
 
     override fun open(id: String, remote: GitRemote, keys: SshKeys): GitHead {
@@ -798,7 +800,7 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
         val fetched = repo.local.fetched ?: throw GitException.Unreachable()
         open[id] = repo
         opens += id
-        return GitHead(fetched.toByteArray(), unpushed(repo.local), offline)
+        return GitHead(fetched.toByteArray(Charsets.ISO_8859_1), unpushed(repo.local), offline)
     }
 
     private fun repo(id: String): Repo {
@@ -810,7 +812,7 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
         events += "git.pull:$id"
         val repo = repo(id)
         if (!fetch(repo)) throw GitException.Unreachable()
-        return requireNotNull(repo.local.fetched).toByteArray()
+        return requireNotNull(repo.local.fetched).toByteArray(Charsets.ISO_8859_1)
     }
 
     override fun save(id: String, merge: StoreMerge): SyncOutcome {
@@ -822,8 +824,8 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
         var online = fetch(repo)
         repeat(4) {
             val ready = unpushed(local)?.takeIf { it.onHead && merge.pending()?.contentEquals(it.bytes) == true }
-            val bytes = ready?.let { String(it.bytes) } ?: when (val outcome = merge.merge(requireNotNull(local.fetched).toByteArray())) {
-                is MergeOutcome.Write -> String(outcome.bytes).also { local.unpushed = requireNotNull(local.fetched) to it }
+            val bytes = ready?.let { String(it.bytes, Charsets.ISO_8859_1) } ?: when (val outcome = merge.merge(requireNotNull(local.fetched).toByteArray(Charsets.ISO_8859_1))) {
+                is MergeOutcome.Write -> String(outcome.bytes, Charsets.ISO_8859_1).also { local.unpushed = requireNotNull(local.fetched) to it }
                 MergeOutcome.Unchanged -> return SyncOutcome.UNCHANGED
                 MergeOutcome.NeedsIdentity -> return SyncOutcome.NEEDS_IDENTITY
                 MergeOutcome.Conflicts -> return SyncOutcome.CONFLICTS
@@ -841,7 +843,7 @@ class FakeGitStores(private val events: MutableList<String> = mutableListOf()) :
                 repo.host.pushes++
                 local.fetched = bytes
                 local.unpushed = null
-                merge.committed(bytes.toByteArray())
+                merge.committed(bytes.toByteArray(Charsets.ISO_8859_1))
                 return SyncOutcome.PUSHED
             }
         }
@@ -1068,6 +1070,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         keysEnsured++
     }
     override fun recipient() = "age1phone"
+
+    /** How often the screen asked for a store-file key rotation. */
+    var rotationsRequested = 0
+    override fun requestKeyRotation() {
+        rotationsRequested++
+    }
     override val deviceName = "Pixel 9a"
 
     /** The names the document picker was asked to suggest, in order. */

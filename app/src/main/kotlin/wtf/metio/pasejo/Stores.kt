@@ -732,13 +732,43 @@ class FileSource(
     /** This phone's recipient in the open `store`, or `null` when the store does not list it. */
     private fun deviceRecipient(store: String): String? = core.recipients(store).firstOrNull { it.device }?.publicKey
 
+    /** This phone's recipient in the open `store`: the recipient of the identity that opened it. */
+    fun device(store: String): String? = deviceRecipient(store)
+
+    /** Puts the recipient of `identity` in this phone's place in the open `store`; see [FileStoresInterface.moveDevice]. */
+    fun moveDevice(store: String, identity: DecryptionIdentity) = core.moveDevice(store, identity)
+
+    /** Whether `store` lives in a repository and a commit of it waits for a push. */
+    fun waiting(store: String): Boolean = repository(store)?.waiting == true
+
+    /**
+     * The file of `store` as it is written now: the document read again,
+     * or the branch fetched again from the repository's host.
+     */
+    fun written(store: String): ByteArray {
+        val file = file(store)
+        return if (file.git == null) documents.read(file.uri) else pull(store)
+    }
+
+    /**
+     * Drops the edits of `store` that were not written by opening it again
+     * from its file; a store that does not open again closes and is
+     * remembered as failed, as at an unlock.
+     */
+    fun discard(store: String, identities: Identities) {
+        runCatching { reopen(store, identities) }.onFailure { error ->
+            core.close(store)
+            synchronized(failures) { failures[store] = FailedFile(file(store), error) }
+        }
+    }
+
     /** The identity that opens the file of the open `store`: the one its listed device recipient belongs to. */
     private fun identityOf(store: String, identities: Identities): DecryptionIdentity =
         identities.forRecipient(runCatching { deviceRecipient(store) }.getOrNull())
 
     /**
      * Moves every open store file still encrypted to the previous
-     * identity's recipient to the current one: the core puts the current
+     * identity's recipient to the store-file identity: the core puts its
      * recipient in this phone's place, keeping its name, and a save writes
      * the file to it, merging with the previous identity what another
      * device wrote meanwhile. age encrypts a file to post-quantum or to
@@ -757,7 +787,7 @@ class FileSource(
             val store = view.id
             if (deviceRecipient(store) != old || core.edited(store)) continue
             try {
-                core.moveDevice(store, identities.current)
+                core.moveDevice(store, identities.fileIdentity)
             } catch (error: MobileException.File) {
                 if (error.refusal == FileRefusal.CLASSIC_RECIPIENTS) {
                     blocked += BlockedStore(view.label, core.recipients(store).filterNot { it.device }.map { it.name })
@@ -766,12 +796,7 @@ class FileSource(
             }
             moved = true
             val saved = runCatching { save(store, Identities(previous)) }.getOrNull()
-            if (saved != SaveResult.Saved && saved != SaveResult.Pending) {
-                runCatching { reopen(store, Identities(previous)) }.onFailure { error ->
-                    core.close(store)
-                    synchronized(failures) { failures[store] = FailedFile(file(store), error) }
-                }
-            }
+            if (saved != SaveResult.Saved && saved != SaveResult.Pending) discard(store, Identities(previous))
         }
         return FileMove(blocked, moved)
     }
@@ -970,7 +995,11 @@ data class ListedStore(
  * Every store of this phone, from the server device and the store files,
  * read as one [StoreSource]. One authentication opens them all.
  */
-class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
+class Vault(
+    private val device: () -> DeviceInterface?,
+    val files: FileSource,
+    private val rotation: FileKeyRotation? = null,
+) :
     StoreSource by Stores({ listOfNotNull(device()?.let(::DeviceSource), files) }) {
 
     /** Why the server device's stores did not open while files did, until the next lock. */
@@ -985,6 +1014,14 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      */
     @Volatile
     var keyMove: KeyMove? = null
+        private set
+
+    /**
+     * How far the last run of the store-file key rotation got, until the
+     * next lock; `null` when no rotation ran.
+     */
+    @Volatile
+    var keyRotation: RotationStatus? = null
         private set
 
     /** The editor of `store`, or `null` for a store no editable source lists, such as a server's. */
@@ -1029,11 +1066,16 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
      * the only network call in that window. Fails only when nothing opened:
      * with the device's error, a file's error, [MobileException.NotSignedIn]
      * for a device whose session ended, or [NothingOpenedException].
+     * An unlock of the app's own screen also runs the store-file key
+     * rotation in progress, proving the files `fetched` read right after
+     * they opened; see [FileKeyRotation].
      */
     fun open(identities: Identities, fetched: Fetched) {
         val waiting = files.open(identities, fetched)
         deviceError = null
         keyMove = null
+        keyRotation = null
+        if (identities.move) runCatching { rotation?.proveFetched(identities, fetched) }
         val device = device()
         val joined = device?.takeIf { deviceJoined() }
         if (joined != null) {
@@ -1055,6 +1097,20 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
         }
         files.pushWaiting(waiting)
         if (identities.move) keyMove = move(identities, joined)
+        if (identities.move) rotate(identities)
+    }
+
+    /**
+     * Runs the store-file key rotation in progress over the open store
+     * files; see [FileKeyRotation]. A run that fails keeps its state for
+     * the next one, and the status carries the error.
+     */
+    fun rotate(identities: Identities) {
+        keyRotation = try {
+            rotation?.run(identities, files)
+        } catch (error: Exception) {
+            RotationStatus(done = false, waiting = files.listed().map { it.label }, problem = error)
+        }
     }
 
     /**
@@ -1101,6 +1157,7 @@ class Vault(private val device: () -> DeviceInterface?, val files: FileSource) :
         files.lock()
         deviceError = null
         keyMove = null
+        keyRotation = null
     }
 
     fun forget() {

@@ -494,4 +494,13 @@
     <string name="founding_note_too_long">Keep the note to at most %1$d characters.</string>
     <string name="founding_note_control">Keep the note on one line, without control characters.</string>
     <string name="founding_no_requests">This server takes no requests for early access.</string>
+    <string name="keys_files_unseal_description">Open the key of this phone\'s store files</string>
+    <string name="keys_rotate_seal_description">Seal this phone\'s new store-file key with your screen lock</string>
+    <string name="key_rotate">Replace key</string>
+    <string name="key_rotate_title">Replace this phone\'s key?</string>
+    <string name="key_rotate_message">pasejo makes a new key, adds it to every store file, checks that it opens each of them, then removes the old key from them and deletes it. Stores that cannot change now finish at a later unlock.</string>
+    <string name="keys_rotating">Replacing this phone\'s key…</string>
+    <string name="keys_rotation_waiting">This phone\'s key is being replaced. These stores finish at a later unlock: %1$s</string>
+    <string name="keys_rotation_done">This phone has a new key for its store files. Computers that add this phone to a store need the new key.</string>
+    <string name="action_cancel">Cancel</string>
 </resources>

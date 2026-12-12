@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">La nota può avere al massimo %1$d caratteri.</string>
     <string name="founding_note_control">Scrivi la nota su una sola riga, senza caratteri di controllo.</string>
     <string name="founding_no_requests">Questo server non accetta richieste di accesso anticipato.</string>
+    <string name="keys_files_unseal_description">Apri la chiave dei file di archivio di questo telefono</string>
+    <string name="keys_rotate_seal_description">Sigilla la nuova chiave dei file di archivio di questo telefono con il blocco schermo</string>
+    <string name="key_rotate">Sostituisci chiave</string>
+    <string name="key_rotate_title">Sostituire la chiave di questo telefono?</string>
+    <string name="key_rotate_message">pasejo crea una nuova chiave, la aggiunge a ogni file di archivio, verifica che li apra tutti, poi rimuove da essi la vecchia chiave e la elimina. Gli archivi che ora non possono cambiare terminano a uno sblocco successivo.</string>
+    <string name="keys_rotating">Sostituzione della chiave di questo telefono…</string>
+    <string name="keys_rotation_waiting">La chiave di questo telefono è in sostituzione. Questi archivi terminano a uno sblocco successivo: %1$s</string>
+    <string name="keys_rotation_done">Questo telefono ha una nuova chiave per i suoi file di archivio. I computer che aggiungono questo telefono a un archivio hanno bisogno della nuova chiave.</string>
+    <string name="action_cancel">Annulla</string>
 </resources>

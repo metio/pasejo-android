@@ -498,7 +498,8 @@ fun AddRecipientScreen(
  * recipients, whether pasejo fills logins, the command that adds it to a
  * store on a computer, then the stores it syncs with git repositories,
  * each with its deploy key's fingerprint. Without keys it says so and
- * offers nothing to copy.
+ * offers nothing to copy. With `onRotate` the key card offers to replace
+ * the key, and `rotation` says how far a replacement got.
  */
 @Composable
 fun ThisPhoneScreen(
@@ -512,6 +513,8 @@ fun ThisPhoneScreen(
     autofill: AutofillStatus? = null,
     onChooseService: () -> Unit = {},
     onChromeSettings: (String) -> Unit = {},
+    onRotate: (() -> Unit)? = null,
+    rotation: String? = null,
 ) = Page(title = stringResource(R.string.this_phone_title), onBack = onBack) {
     Text(stringResource(R.string.this_phone_explanation), style = MaterialTheme.typography.bodyMedium)
     if (recipient == null) {
@@ -522,8 +525,10 @@ fun ThisPhoneScreen(
             publicKey = recipient,
             fingerprint = KeyFingerprints.short(recipient),
             onCopy = onCopy,
+            onRotate = onRotate,
         )
     }
+    if (rotation != null) Notice(rotation, Tone.INFO, Icons.Filled.Info)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle(stringResource(R.string.this_phone_name))
         Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)

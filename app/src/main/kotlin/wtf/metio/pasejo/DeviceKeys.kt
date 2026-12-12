@@ -84,10 +84,13 @@ class NoScreenLockException : GeneralSecurityException("the phone has no secure 
 class DeviceKeys(
     private val dir: File,
     /** Prefix of every key store alias; keys under different prefixes never touch each other. */
-    aliasPrefix: String,
+    private val aliasPrefix: String,
     private val requireAuthentication: Boolean = true,
     private val requireHardware: Boolean = true,
 ) {
+    /** Which store-file key is in use and the rotation in progress; see [FileKeyRotation]. */
+    val fileKeys = FileKeyState(dir)
+
     private val store: KeyStore = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
     val signingAlias = "$aliasPrefix.signing"
     val agreementAlias = "$aliasPrefix.agreement"
@@ -262,12 +265,14 @@ class DeviceKeys(
         }
     }
 
-    /** Deletes every key and sealed blob. */
+    /** Deletes every key and sealed blob, the store-file keys included. */
     fun destroy() {
-        for (alias in allAliases) {
+        for (alias in allAliases + fileKeyAliases()) {
             if (store.containsAlias(alias)) store.deleteEntry(alias)
         }
         allFiles.forEach(File::delete)
+        dir.listFiles { file -> file.name.startsWith(FILE_KEY_PREFIX) || file.name.startsWith("filekey.") }.orEmpty().forEach(File::delete)
+        fileKeys.clear()
     }
 
     /**
@@ -345,8 +350,26 @@ class DeviceKeys(
      * way, with one more authentication to seal the X-Wing seed alone; a
      * failure keeps it for the next try. The identities carry `move`, so
      * the unlock moves the stores too.
+     *
+     * The store-file key opens beside the device's identity once a
+     * rotation separated the two, and so does the new key of a rotation
+     * in progress. The hardware tier opens both within the same window;
+     * the sealed tier seals each under a key bound to one use, so `unseal`
+     * asks the person once more for each. With `rotate`, a rotation that
+     * is due or that the person asked for starts here, while the hardware
+     * tier's window is open: the new key is made, the sealed tier asking
+     * through `rotate` to seal it, and recorded; a failure, as when the
+     * person cancels, leaves the rotation for the next unlock and the
+     * unlock goes on. See [FileKeyRotation] for the rest.
      */
-    fun identities(cipher: Cipher?, move: ((Cipher?) -> Cipher?)? = null): Identities = when (tier) {
+    fun identities(
+        cipher: Cipher?,
+        unseal: (Cipher?) -> Cipher? = { it },
+        rotate: ((Cipher?) -> Cipher?)? = null,
+        move: ((Cipher?) -> Cipher?)? = null,
+    ): Identities = withFileKeys(deviceIdentities(cipher, move), unseal, rotate)
+
+    private fun deviceIdentities(cipher: Cipher?, move: ((Cipher?) -> Cipher?)?): Identities = when (tier) {
         Tier.HARDWARE -> {
             val agreement = KeyStoreAgreement(privateKey(agreementAlias), keyStorePublicKey(agreementAlias))
             if (!postQuantum && move != null) moving { addMlkemSeed(keepPrevious = true) }
@@ -392,6 +415,147 @@ class DeviceKeys(
             }
         }
         null -> throw IllegalStateException("no device keys")
+    }
+
+    /**
+     * The age recipient store files are encrypted to for this phone: the
+     * store-file key's, or the device identity's until a rotation
+     * separated the two.
+     */
+    fun fileRecipient(): String = fileKeys.generation.let { if (it == 0) recipient() else pqRecipient(filePublicFile(it).readBytes()) }
+
+    /** When the keys were made, which starts the interval to the first rotation; `null` without keys. */
+    private fun created(): Long? = tierFile.lastModified().takeIf { it > 0 }
+
+    private fun fileAgreementAlias(generation: Int) = "$aliasPrefix.$FILE_KEY_ALIAS.$generation.agreement"
+    private fun fileSealAlias(generation: Int) = "$aliasPrefix.$FILE_KEY_ALIAS.$generation.seal"
+    private fun filePublicFile(generation: Int) = File(dir, "$FILE_KEY_PREFIX$generation.pub")
+    private fun fileSealedFile(generation: Int) = File(dir, "$FILE_KEY_PREFIX$generation.sealed")
+
+    /** The aliases of every store-file key in the key store. */
+    private fun fileKeyAliases(): List<String> =
+        store.aliases().toList().filter { it.startsWith("$aliasPrefix.$FILE_KEY_ALIAS.") }
+
+    /**
+     * Adds the store-file key and a rotation's new key to the device's
+     * `identities`, and starts a rotation that is due when `rotate` is
+     * given; see [identities].
+     */
+    private fun withFileKeys(identities: Identities, unseal: (Cipher?) -> Cipher?, rotate: ((Cipher?) -> Cipher?)?): Identities {
+        val generation = fileKeys.generation
+        val files = if (generation > 0) openFileKey(generation, unseal) else null
+        val rotation = fileKeys.rotation
+        val rotating = when {
+            rotation == null -> rotate?.takeIf { postQuantum && fileKeys.due(created()) }?.let { seal ->
+                startRotation(generation, files ?: identities.current, seal)
+            }
+            // A rotation that retires its old key made the new one the store-file key already.
+            rotation.generation == generation -> files
+            else -> openFileKey(rotation.generation, unseal)
+        }
+        return Identities(identities.current, identities.previous, identities.move, files, rotating)
+    }
+
+    /** Opens the store-file key of `generation`, asking through `unseal` in the sealed tier. */
+    private fun openFileKey(generation: Int, unseal: (Cipher?) -> Cipher?): DecryptionIdentity = when (tier) {
+        Tier.HARDWARE -> {
+            val alias = fileAgreementAlias(generation)
+            val agreement = KeyStoreAgreement(privateKey(alias), keyStorePublicKey(alias))
+            val seed = authenticated { unsealGcm(secretKey(fileSealAlias(generation)), fileSealedFile(generation).readBytes()) }
+            wiping(seed) { DecryptionIdentity.postQuantum(splitXwing(agreement, it.copyOf())) }
+        }
+        Tier.SEALED -> {
+            val sealed = fileSealedFile(generation).readBytes()
+            val unlocked = requireNotNull(unseal(gcmDecryptCipher(secretKey(fileSealAlias(generation)), sealed))) { "no authenticated cipher" }
+            wiping(unlocked.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)) { DecryptionIdentity.postQuantum(softwareXwing(it.copyOf())) }
+        }
+        null -> throw IllegalStateException("no device keys")
+    }
+
+    /**
+     * Makes the next store-file key and records the rotation to it from
+     * `old`, the identity of generation `generation`. A key that could not
+     * be made is deleted again and nothing is recorded.
+     */
+    private fun startRotation(generation: Int, old: DecryptionIdentity, seal: (Cipher?) -> Cipher?): DecryptionIdentity? {
+        val next = generation + 1
+        return try {
+            retireFileKey(next)
+            val identity = createFileKey(next, seal)
+            fileKeys.started(Rotation(RotationPhase.ADDING, next, identity.recipient(), generation, old.recipient()))
+            identity
+        } catch (error: Exception) {
+            runCatching { retireFileKey(next) }
+            android.util.Log.w("pasejo", "the store-file key could not be rotated", error)
+            null
+        }
+    }
+
+    /**
+     * Creates the store-file key of `generation`, an X-Wing key like the
+     * device's identity: in the hardware tier an X25519 key in KeyMint and
+     * an ML-KEM seed sealed under an AES key that opens for the same
+     * window, within the window of the unlock's authentication; in the
+     * sealed tier a seed sealed under an AES key of its own that needs an
+     * authentication for every use, sealing included, which `seal` asks
+     * for. The public key is written last.
+     */
+    private fun createFileKey(generation: Int, seal: (Cipher?) -> Cipher?): DecryptionIdentity {
+        val agreementAlias = fileAgreementAlias(generation)
+        val sealAlias = fileSealAlias(generation)
+        val sealing = { seconds: Int ->
+            generateSecretKey(
+                KeyGenParameterSpec.Builder(sealAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setKeySize(256)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .authenticated(seconds),
+            )
+        }
+        return when (requireNotNull(tier) { "no device keys" }) {
+            Tier.HARDWARE -> {
+                generatePair(
+                    "XDH",
+                    KeyGenParameterSpec.Builder(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
+                        .setAlgorithmParameterSpec(ECGenParameterSpec("x25519"))
+                        .authenticated(AUTHENTICATION_WINDOW_SECONDS),
+                )
+                val key = sealing(AUTHENTICATION_WINDOW_SECONDS)
+                wiping(generateMlkemSeed()) { seed ->
+                    val xwing = splitXwing(KeyStoreAgreement(privateKey(agreementAlias), keyStorePublicKey(agreementAlias)), seed.copyOf())
+                    fileSealedFile(generation).writeBytes(authenticated { sealGcm(key, seed) })
+                    if (requireHardware) requireSecureHardware(listOf(agreementAlias, sealAlias))
+                    filePublicFile(generation).writeBytes(xwing.publicKey())
+                    DecryptionIdentity.postQuantum(xwing)
+                }
+            }
+            Tier.SEALED -> {
+                val key = sealing(0)
+                wiping(generateSecret()) { seed ->
+                    val xwing = softwareXwing(seed.copyOf())
+                    val sealer = Cipher.getInstance(GCM).apply { init(Cipher.ENCRYPT_MODE, key) }
+                    val unlocked = requireNotNull(seal(sealer)) { "no authenticated cipher" }
+                    fileSealedFile(generation).writeBytes(unlocked.iv + unlocked.doFinal(seed))
+                    if (requireHardware) requireSecureHardware(listOf(sealAlias))
+                    filePublicFile(generation).writeBytes(xwing.publicKey())
+                    DecryptionIdentity.postQuantum(xwing)
+                }
+            }
+        }
+    }
+
+    /**
+     * Deletes the store-file key of `generation`, once no store file is
+     * encrypted to it. Generation 0 is the device's own identity, which
+     * stays.
+     */
+    fun retireFileKey(generation: Int) {
+        if (generation == 0) return
+        for (alias in listOf(fileAgreementAlias(generation), fileSealAlias(generation))) {
+            if (store.containsAlias(alias)) store.deleteEntry(alias)
+        }
+        filePublicFile(generation).delete()
+        fileSealedFile(generation).delete()
     }
 
     /**
@@ -794,6 +958,12 @@ class DeviceKeys(
 
         /** The length of the sealed tier's X-Wing seed and of an X25519 secret. */
         private const val SEED_BYTES = 32
+
+        /** The alias segment of the store-file keys. */
+        private const val FILE_KEY_ALIAS = "files"
+
+        /** The prefix of the store-file keys' files. */
+        private const val FILE_KEY_PREFIX = "files-"
 
         /** Hands `secret` to `use`, which copies it, and wipes it afterwards. */
         private fun <T> wiping(secret: ByteArray, use: (ByteArray) -> T): T = try {

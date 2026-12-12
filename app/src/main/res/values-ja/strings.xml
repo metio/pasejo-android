@@ -492,4 +492,13 @@
     <string name="founding_note_too_long">メモは%1$d文字以内にしてください。</string>
     <string name="founding_note_control">メモは制御文字を使わず、1行で書いてください。</string>
     <string name="founding_no_requests">このサーバーはアーリーアクセスのリクエストを受け付けていません。</string>
+    <string name="keys_files_unseal_description">この端末のストアファイルの鍵を開きます</string>
+    <string name="keys_rotate_seal_description">この端末の新しいストアファイル用の鍵を画面ロックで封印します</string>
+    <string name="key_rotate">鍵を置き換える</string>
+    <string name="key_rotate_title">この端末の鍵を置き換えますか？</string>
+    <string name="key_rotate_message">pasejo は新しい鍵を作り、各ストアファイルに追加し、それぞれを開けることを確認してから、古い鍵をそれらから外して削除します。今変更できないストアは、後のロック解除で完了します。</string>
+    <string name="keys_rotating">この端末の鍵を置き換えています…</string>
+    <string name="keys_rotation_waiting">この端末の鍵を置き換えています。これらのストアは後のロック解除で完了します: %1$s</string>
+    <string name="keys_rotation_done">この端末にストアファイル用の新しい鍵ができました。この端末をストアに追加するコンピューターには新しい鍵が必要です。</string>
+    <string name="action_cancel">キャンセル</string>
 </resources>

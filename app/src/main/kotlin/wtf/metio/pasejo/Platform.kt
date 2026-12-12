@@ -47,6 +47,16 @@ interface Platform {
 fun Platform.unlockStores(done: (Result<Unit>) -> Unit) = prepared({ vault.fetch() }, done) { identities, fetched -> vault.open(identities, fetched) }
 
 /**
+ * Authenticates and runs the store-file key rotation that the
+ * authentication starts or that is in progress: over the open store files,
+ * or, when the stores are closed, as part of opening them all, which
+ * starts the unlock period. See [FileKeyRotation].
+ */
+fun Platform.rotateStoreFiles(done: (Result<Unit>) -> Unit) = prepared({ closedStores() }, done) { identities, fetched ->
+    if (unlocked()) vault.rotate(identities) else vault.open(identities, fetched)
+}
+
+/**
  * Authenticates and opens the server device's stores again, keeping the
  * store files and the unlock period as they are: a store whose keys
  * rotated since the unlock takes writes only under its new keys, which
@@ -68,7 +78,7 @@ fun Platform.addStoreFile(file: StoreFile, done: (Result<Unit>) -> Unit) =
  * document and lists it. The new store is open at once; see [joining].
  */
 fun Platform.createStoreFile(file: StoreFile, deviceName: String, done: (Result<Unit>) -> Unit) =
-    joining({ Fetched.NOTHING }, done) { identities, _ -> vault.files.create(file, deviceName, identities.current) }
+    joining({ Fetched.NOTHING }, done) { identities, _ -> vault.files.create(file, deviceName, identities.fileIdentity) }
 
 /** Authenticates, opens the store of the repository set up in `file` and lists it once it opened; see [joining]. */
 fun Platform.addRepository(file: StoreFile, done: (Result<Unit>) -> Unit) =
