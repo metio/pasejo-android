@@ -92,15 +92,15 @@ abstract class CargoTask : DefaultTask() {
 
 val ndkDir = extensions.getByType(AndroidComponentsExtension::class.java).sdkComponents.ndkDirectory
 
-// The NDK ships one LLVM toolchain per build host. Its macOS binaries are
-// universal (x86_64 and arm64) but still sit under darwin-x86_64.
-val ndkHostTag: String = System.getProperty("os.name").lowercase().let { os ->
-    when {
-        os.startsWith("mac") -> "darwin-x86_64"
-        os.startsWith("linux") -> "linux-x86_64"
-        else -> error("no NDK toolchain for the build host $os")
-    }
-}
+// The build runs on Linux and macOS hosts. The NDK ships one LLVM toolchain
+// per host; its macOS binaries are universal (x86_64 and arm64) but still sit
+// under darwin-x86_64. The host build of the core, which the bindings are
+// generated from and the JVM tests load, is a .dylib on macOS.
+val hostOs: String = System.getProperty("os.name").lowercase()
+val macHost = hostOs.startsWith("mac")
+check(macHost || hostOs.startsWith("linux")) { "no NDK toolchain for the build host $hostOs" }
+val ndkHostTag = if (macHost) "darwin-x86_64" else "linux-x86_64"
+val hostLibrary = if (macHost) "dylib" else "so"
 
 val cargoAndroid by tasks.registering(CargoTask::class) {
     description = "Cross-compiles pasejo-mobile and pasejo-git for every ABI the app ships."
@@ -139,9 +139,9 @@ val cargoHost by tasks.registering {
     inputs.dir(File(pasejoDir, "crates"))
     inputs.file(File(pasejoDir, "Cargo.lock"))
     inputs.file(File(gitManifest.parentFile, "Cargo.lock"))
-    outputs.file(cargoTarget.resolve("debug/libpasejo_mobile.so"))
+    outputs.file(cargoTarget.resolve("debug/libpasejo_mobile.$hostLibrary"))
     outputs.file(cargoTarget.resolve("debug/uniffi-bindgen"))
-    outputs.file(gitTarget.resolve("debug/libpasejo_git.so"))
+    outputs.file(gitTarget.resolve("debug/libpasejo_git.$hostLibrary"))
     outputs.file(gitTarget.resolve("debug/uniffi-bindgen"))
     doLast {
         run(listOf("cargo", "build", "--locked", "--package", "pasejo-mobile", "--features", "bindgen"))
@@ -153,8 +153,8 @@ val bindings by tasks.registering(CargoTask::class) {
     description = "Generates the Kotlin bindings of pasejo-mobile and pasejo-git."
     dependsOn(cargoHost)
     // The libraries carry the exported interface, so new bindings follow every change of it.
-    inputs.file(cargoTarget.resolve("debug/libpasejo_mobile.so"))
-    inputs.file(gitTarget.resolve("debug/libpasejo_git.so"))
+    inputs.file(cargoTarget.resolve("debug/libpasejo_mobile.$hostLibrary"))
+    inputs.file(gitTarget.resolve("debug/libpasejo_git.$hostLibrary"))
     outputDir.set(layout.buildDirectory.dir("generated/uniffi"))
     doLast {
         val out = outputDir.get().asFile
@@ -162,8 +162,8 @@ val bindings by tasks.registering(CargoTask::class) {
         // Each generator finds its crate's uniffi.toml through cargo metadata,
         // so it runs where cargo sees that crate.
         val libraries = mapOf(
-            cargoTarget.resolve("debug/libpasejo_mobile.so") to pasejoDir,
-            gitTarget.resolve("debug/libpasejo_git.so") to gitManifest.parentFile,
+            cargoTarget.resolve("debug/libpasejo_mobile.$hostLibrary") to pasejoDir,
+            gitTarget.resolve("debug/libpasejo_git.$hostLibrary") to gitManifest.parentFile,
         )
         for ((library, directory) in libraries) {
             val generator = library.parentFile.resolve("uniffi-bindgen")
