@@ -70,7 +70,7 @@ fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusa
     WriteRefusal.TooLarge -> R.string.write_too_large to emptyList()
 }
 
-/** Why the account passkey could not be created or used. */
+/** Why a passkey could not be created or used. */
 fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
     PasskeyRefusal.APP_ORIGIN -> R.string.passkey_app_origin
     PasskeyRefusal.RELYING_PARTY -> R.string.passkey_relying_party
@@ -81,6 +81,9 @@ fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
     PasskeyRefusal.UNCONFIRMED -> R.string.passkey_unconfirmed
     PasskeyRefusal.NO_SIGN_UP -> R.string.passkey_no_sign_up
     PasskeyRefusal.NOT_SAVED -> R.string.passkey_not_saved
+    PasskeyRefusal.ORIGIN_MISMATCH -> R.string.passkey_origin_mismatch
+    PasskeyRefusal.EXCLUDED -> R.string.passkey_excluded
+    PasskeyRefusal.NOT_OFFERED -> R.string.passkey_not_offered
 }
 
 /** Why a request for early access was refused. */

@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">La chiave di questo telefono è in sostituzione. Questi archivi terminano a uno sblocco successivo: %1$s</string>
     <string name="keys_rotation_done">Questo telefono ha una nuova chiave per i suoi file di archivio. I computer che aggiungono questo telefono a un archivio hanno bisogno della nuova chiave.</string>
     <string name="action_cancel">Annulla</string>
+    <string name="passkey_origin_mismatch">Questo sito non può usare le passkey della relying party che indica.</string>
+    <string name="passkey_excluded">Un archivio contiene già una passkey di questo account.</string>
+    <string name="passkey_not_offered">pasejo non offre questa passkey qui.</string>
+    <string name="provider_service">Passkey di pasejo</string>
+    <string name="provider_sign_in_subtitle">Accedi con una passkey</string>
+    <string name="provider_create_subtitle">Crea una passkey</string>
+    <string name="provider_create_for">Passkey per %1$s</string>
+    <string name="provider_choose_store">In quale archivio salvare la passkey?</string>
+    <string name="provider_no_store">Nessun archivio aperto accetta passkey. Un archivio letto anche da altre persone oltre a te le accetta solo se la sua impostazione lo consente, e un archivio in un repository non ne accetta.</string>
+    <string name="provider_confirm_title">Usare questa passkey?</string>
+    <string name="provider_confirm_message">%1$s chiede una conferma prima di essere usata. Per %2$s.</string>
+    <string name="provider_app_unverified">L’app non può usare le passkey di %1$s, perché il sito non la indica nei suoi Digital Asset Links.</string>
+    <string name="provider_no_hash">Il browser non ha inviato l’hash dei suoi dati client.</string>
+    <string name="provider_unreadable">pasejo non riesce a leggere questa richiesta di passkey.</string>
+    <string name="provider_unknown_caller">pasejo non riesce a capire quale app chiede questa passkey.</string>
 </resources>

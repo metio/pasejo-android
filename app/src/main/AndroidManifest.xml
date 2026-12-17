@@ -76,6 +76,33 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
             android:exported="false" />
 
+        <!-- Answers a passkey request from Credential Manager; the request
+             and the unlock prompt live only as long as the activity, so a
+             rotation must not recreate it. -->
+        <activity
+            android:name=".PasskeyActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity="" />
+
+        <!-- Credential Manager binds providers from Android 14 on; earlier
+             releases ignore the service. -->
+        <service
+            android:name=".PasejoCredentialService"
+            android:enabled="@bool/credential_provider"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/provider_service"
+            android:permission="android.permission.BIND_CREDENTIAL_PROVIDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.credentials.CredentialProviderService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.credentials.provider"
+                android:resource="@xml/credential_provider" />
+        </service>
+
         <service
             android:name=".PasejoAutofillService"
             android:exported="true"

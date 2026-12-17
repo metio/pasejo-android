@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: The pasejo Authors -->
+<!-- SPDX-License-Identifier: 0BSD -->
+<resources>
+    <!-- Whether the passkey provider runs: Credential Manager providers need Android 14. -->
+    <bool name="credential_provider">true</bool>
+</resources>

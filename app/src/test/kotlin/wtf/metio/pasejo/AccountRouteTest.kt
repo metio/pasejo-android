@@ -141,8 +141,8 @@ class AccountRouteTest {
     @Test
     fun theAccountPasskeyIsTheOneForTheServersHostOrADomainAboveIt() {
         val passkeys = listOf(
-            "work" to listOf(FilePasskey("github", "github.com", "me")),
-            "passkeys" to listOf(FilePasskey("other", "pasejo.example", "me"), FilePasskey("account", "app.pasejo.org", "me")),
+            "work" to listOf(FilePasskey("github", "github.com", "me", "Me", "AQ")),
+            "passkeys" to listOf(FilePasskey("other", "pasejo.example", "me", "Me", "AQ"), FilePasskey("account", "app.pasejo.org", "me", "Me", "AQ")),
         )
         assertEquals(StoredPasskey("passkeys", "account"), accountPasskey("https://app.pasejo.org", passkeys))
         assertEquals(StoredPasskey("passkeys", "other"), accountPasskey("https://app.pasejo.example", passkeys))

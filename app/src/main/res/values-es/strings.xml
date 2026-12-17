@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">Se está sustituyendo la clave de este teléfono. Estos almacenes terminan en un desbloqueo posterior: %1$s</string>
     <string name="keys_rotation_done">Este teléfono tiene una clave nueva para sus archivos de almacén. Los ordenadores que añadan este teléfono a un almacén necesitan la clave nueva.</string>
     <string name="action_cancel">Cancelar</string>
+    <string name="passkey_origin_mismatch">Este sitio no puede usar las llaves de acceso de la parte que confía que indica.</string>
+    <string name="passkey_excluded">Un almacén ya contiene una llave de acceso de esta cuenta.</string>
+    <string name="passkey_not_offered">pasejo no ofrece esta llave de acceso aquí.</string>
+    <string name="provider_service">Llaves de acceso de pasejo</string>
+    <string name="provider_sign_in_subtitle">Iniciar sesión con una llave de acceso</string>
+    <string name="provider_create_subtitle">Crear una llave de acceso</string>
+    <string name="provider_create_for">Llave de acceso para %1$s</string>
+    <string name="provider_choose_store">¿En qué almacén se guarda la llave de acceso?</string>
+    <string name="provider_no_store">Ningún almacén abierto admite llaves de acceso. Un almacén que leen más personas además de ti solo las admite si su ajuste lo permite, y un almacén en un repositorio no admite ninguna.</string>
+    <string name="provider_confirm_title">¿Usar esta llave de acceso?</string>
+    <string name="provider_confirm_message">%1$s pide confirmación antes de usarse. Para %2$s.</string>
+    <string name="provider_app_unverified">La app no puede usar las llaves de acceso de %1$s, porque el sitio no la nombra en sus Digital Asset Links.</string>
+    <string name="provider_no_hash">El navegador no envió el hash de sus datos de cliente.</string>
+    <string name="provider_unreadable">pasejo no puede leer esta solicitud de llave de acceso.</string>
+    <string name="provider_unknown_caller">pasejo no puede saber qué app pide esta llave de acceso.</string>
 </resources>

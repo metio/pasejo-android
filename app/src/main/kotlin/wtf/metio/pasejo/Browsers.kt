@@ -112,6 +112,9 @@ object Browsers {
         "org.mozilla.rocket" to "863A46F0973932B7D0199B549112741C2D2731AC72EA11B7523AA90A11BF5691",
     )
 
+    /** The listed browsers, each with the fingerprints of the certificates it may be signed with. */
+    fun byPackage(): Map<String, List<String>> = signers.groupBy({ it.first }, { it.second })
+
     /** Whether `pkg` signed by one of `certificates` is a listed browser. */
     fun trusted(pkg: String, certificates: List<String>): Boolean =
         certificates.any { (pkg to Fingerprints.normalize(it)) in signers }

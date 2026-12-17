@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">La clé de ce téléphone est en cours de remplacement. Ces coffres terminent lors d’un déverrouillage ultérieur : %1$s</string>
     <string name="keys_rotation_done">Ce téléphone a une nouvelle clé pour ses fichiers de coffre. Les ordinateurs qui ajoutent ce téléphone à un coffre ont besoin de la nouvelle clé.</string>
     <string name="action_cancel">Annuler</string>
+    <string name="passkey_origin_mismatch">Ce site ne peut pas utiliser les clés d’accès de la partie de confiance qu’il indique.</string>
+    <string name="passkey_excluded">Un coffre contient déjà une clé d’accès de ce compte.</string>
+    <string name="passkey_not_offered">pasejo ne propose pas cette clé d’accès ici.</string>
+    <string name="provider_service">Clés d’accès pasejo</string>
+    <string name="provider_sign_in_subtitle">Se connecter avec une clé d’accès</string>
+    <string name="provider_create_subtitle">Créer une clé d’accès</string>
+    <string name="provider_create_for">Clé d’accès pour %1$s</string>
+    <string name="provider_choose_store">Dans quel coffre enregistrer la clé d’accès ?</string>
+    <string name="provider_no_store">Aucun coffre ouvert n’accepte de clés d’accès. Un coffre que d’autres personnes que vous lisent ne les accepte que si son réglage le permet, et un coffre dans un dépôt n’en accepte aucune.</string>
+    <string name="provider_confirm_title">Utiliser cette clé d’accès ?</string>
+    <string name="provider_confirm_message">%1$s demande une confirmation avant d’être utilisée. Pour %2$s.</string>
+    <string name="provider_app_unverified">L’app ne peut pas utiliser les clés d’accès de %1$s, car le site ne la nomme pas dans ses Digital Asset Links.</string>
+    <string name="provider_no_hash">Le navigateur n’a envoyé aucun hachage de ses données client.</string>
+    <string name="provider_unreadable">pasejo ne peut pas lire cette demande de clé d’accès.</string>
+    <string name="provider_unknown_caller">pasejo ne peut pas savoir quelle app demande cette clé d’accès.</string>
 </resources>
