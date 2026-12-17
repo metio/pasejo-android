@@ -4,6 +4,14 @@
 package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.InvalidReason
+import wtf.metio.pasejo.core.ActionOutcome
+import wtf.metio.pasejo.core.ChangeOutcome
+import wtf.metio.pasejo.core.OrgAdminView
+import wtf.metio.pasejo.core.OrgChange
+import wtf.metio.pasejo.core.PendingAction
+import wtf.metio.pasejo.core.ProposalView
+import wtf.metio.pasejo.core.SettingsChange
+import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.CsvExport
 import wtf.metio.pasejo.core.CsvImportOutcome
@@ -41,7 +49,9 @@ import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.PasskeyCaller
 import wtf.metio.pasejo.core.PasskeyClient
+import wtf.metio.pasejo.core.PasskeyOffer
 import wtf.metio.pasejo.core.PasskeySignUp
 import wtf.metio.pasejo.core.PasskeySignUpStart
 import wtf.metio.pasejo.core.PendingMove
@@ -266,6 +276,15 @@ class FakeDevice : DeviceInterface {
     override fun finishMove(files: FileStores, pending: PendingMove): TransferOutcome = unused()
     override fun transferReaders(files: FileStores, from: StoreRef, to: StoreRef): TransferReaders = unused()
     override fun signedIn() = signedIn.also { call("signedIn") }
+
+    // Organization administration has screens of its own that no test here drives.
+    override fun adminView(): OrgAdminView = unused()
+    override fun administerOrg(change: OrgChange): ChangeOutcome = unused()
+    override fun cosign(proposal: String) = unused()
+    override fun pendingActions(): List<PendingAction> = unused()
+    override fun proposals(): List<ProposalView> = unused()
+    override fun runOrgActions(): List<ActionOutcome> = unused()
+    override fun settingsNotices(change: SettingsChange): List<SettingsNotice> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), writable = writable && !offline)).also { call("stores") }
@@ -524,6 +543,11 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     // The screens these fakes stand behind make none of these calls.
     override fun passkeys(id: String): List<FilePasskey> = emptyList()
     override fun removePasskey(id: String, name: String) = unused()
+    override fun passkeyStores(): List<StoreView> = unused()
+    override fun queryPasskeys(rpId: String, origin: String, allowCredentials: List<String>): List<PasskeyOffer> = unused()
+    override fun assertPasskey(store: String, name: String, request: String, caller: PasskeyCaller, userVerified: Boolean): String = unused()
+    override fun createPasskey(store: String, name: String, options: String, caller: PasskeyCaller, userVerified: Boolean, current: ByteArray, identity: DecryptionIdentity?): SaveOutcome = unused()
+    override fun passkeyRegistration(store: String, name: String): String = unused()
     override fun transfer(request: TransferRequest): TransferOutcome = unused()
     override fun finishMove(pending: PendingMove): TransferOutcome = unused()
     override fun transferReaders(from: StoreRef, to: StoreRef): TransferReaders = unused()

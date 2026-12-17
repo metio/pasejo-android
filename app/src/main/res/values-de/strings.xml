@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">Der Schlüssel dieses Telefons wird ersetzt. Diese Speicher folgen bei einem späteren Entsperren: %1$s</string>
     <string name="keys_rotation_done">Dieses Telefon hat einen neuen Schlüssel für seine Speicherdateien. Computer, die dieses Telefon zu einem Speicher hinzufügen, brauchen den neuen Schlüssel.</string>
     <string name="action_cancel">Abbrechen</string>
+    <string name="passkey_origin_mismatch">Diese Website darf die Passkeys der genannten vertrauenden Partei nicht verwenden.</string>
+    <string name="passkey_excluded">Ein Speicher enthält bereits einen Passkey dieses Kontos.</string>
+    <string name="passkey_not_offered">pasejo bietet diesen Passkey hier nicht an.</string>
+    <string name="provider_service">pasejo-Passkeys</string>
+    <string name="provider_sign_in_subtitle">Mit einem Passkey anmelden</string>
+    <string name="provider_create_subtitle">Einen Passkey erstellen</string>
+    <string name="provider_create_for">Passkey für %1$s</string>
+    <string name="provider_choose_store">In welchem Speicher soll der Passkey liegen?</string>
+    <string name="provider_no_store">Kein geöffneter Speicher nimmt Passkeys auf. Ein Speicher, den außer dir weitere Personen lesen, nimmt sie nur auf, wenn seine Einstellung es erlaubt, und ein Speicher in einem Repository nimmt keine auf.</string>
+    <string name="provider_confirm_title">Diesen Passkey verwenden?</string>
+    <string name="provider_confirm_message">%1$s soll vor der Verwendung bestätigt werden. Für %2$s.</string>
+    <string name="provider_app_unverified">Die App darf die Passkeys von %1$s nicht verwenden, weil die Website sie in ihren Digital Asset Links nicht nennt.</string>
+    <string name="provider_no_hash">Der Browser hat keinen Hash seiner Client-Daten gesendet.</string>
+    <string name="provider_unreadable">pasejo kann diese Passkey-Anfrage nicht lesen.</string>
+    <string name="provider_unknown_caller">pasejo kann nicht erkennen, welche App nach diesem Passkey fragt.</string>
 </resources>

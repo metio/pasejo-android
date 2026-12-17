@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">この端末の鍵を置き換えています。これらのストアは後のロック解除で完了します: %1$s</string>
     <string name="keys_rotation_done">この端末にストアファイル用の新しい鍵ができました。この端末をストアに追加するコンピューターには新しい鍵が必要です。</string>
     <string name="action_cancel">キャンセル</string>
+    <string name="passkey_origin_mismatch">このサイトは、指定した依拠当事者のパスキーを使用できません。</string>
+    <string name="passkey_excluded">このアカウントのパスキーはすでにストアにあります。</string>
+    <string name="passkey_not_offered">pasejo はここではこのパスキーを提供しません。</string>
+    <string name="provider_service">pasejo パスキー</string>
+    <string name="provider_sign_in_subtitle">パスキーでログイン</string>
+    <string name="provider_create_subtitle">パスキーを作成</string>
+    <string name="provider_create_for">%1$s のパスキー</string>
+    <string name="provider_choose_store">パスキーをどのストアに保存しますか？</string>
+    <string name="provider_no_store">パスキーを保存できる開いているストアがありません。あなた以外の人も読むストアは設定で許可されている場合のみ保存でき、リポジトリ内のストアには保存できません。</string>
+    <string name="provider_confirm_title">このパスキーを使用しますか？</string>
+    <string name="provider_confirm_message">%1$s は使用前に確認が必要です。%2$s 用。</string>
+    <string name="provider_app_unverified">サイトの Digital Asset Links にこのアプリが記載されていないため、アプリは %1$s のパスキーを使用できません。</string>
+    <string name="provider_no_hash">ブラウザーがクライアントデータのハッシュを送信しませんでした。</string>
+    <string name="provider_unreadable">pasejo はこのパスキーリクエストを読み取れません。</string>
+    <string name="provider_unknown_caller">pasejo はこのパスキーを求めているアプリを特定できません。</string>
 </resources>

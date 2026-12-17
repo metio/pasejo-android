@@ -501,4 +501,19 @@
     <string name="keys_rotation_waiting">正在更换此手机的密钥。这些存储库会在之后的解锁中完成：%1$s</string>
     <string name="keys_rotation_done">此手机已有用于存储文件的新密钥。把此手机添加到存储库的电脑需要新密钥。</string>
     <string name="action_cancel">取消</string>
+    <string name="passkey_origin_mismatch">此网站不能使用其所指定依赖方的通行密钥。</string>
+    <string name="passkey_excluded">存储库中已有此账号的通行密钥。</string>
+    <string name="passkey_not_offered">pasejo 不在此处提供此通行密钥。</string>
+    <string name="provider_service">pasejo 通行密钥</string>
+    <string name="provider_sign_in_subtitle">使用通行密钥登录</string>
+    <string name="provider_create_subtitle">创建通行密钥</string>
+    <string name="provider_create_for">%1$s 的通行密钥</string>
+    <string name="provider_choose_store">将通行密钥保存到哪个存储库？</string>
+    <string name="provider_no_store">没有已打开的存储库接受通行密钥。除你之外还有其他人读取的存储库只有在其设置允许时才接受，仓库中的存储库不接受。</string>
+    <string name="provider_confirm_title">使用此通行密钥？</string>
+    <string name="provider_confirm_message">%1$s 要求在使用前确认。用于 %2$s。</string>
+    <string name="provider_app_unverified">此应用不能使用 %1$s 的通行密钥，因为该网站的 Digital Asset Links 未列出它。</string>
+    <string name="provider_no_hash">浏览器未发送其客户端数据的哈希。</string>
+    <string name="provider_unreadable">pasejo 无法读取此通行密钥请求。</string>
+    <string name="provider_unknown_caller">pasejo 无法判断是哪个应用在请求此通行密钥。</string>
 </resources>

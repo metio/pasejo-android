@@ -20,6 +20,8 @@ import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyCaller
+import wtf.metio.pasejo.core.PasskeyOffer
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreView
@@ -425,6 +427,56 @@ class FileSource(
         core.committed(store, bytes)
         return SaveResult.Saved
     }
+
+    /**
+     * The open store files a passkey created for another app or site may
+     * go to: those the core lets take passkeys, except stores in
+     * repositories, whose write waits for a push the caller cannot wait
+     * for. Empty while the stores are closed.
+     */
+    fun passkeyTargets(): List<StoreView> {
+        if (!core.unlocked()) return emptyList()
+        val repositories = list.all().filter { it.git != null }.map { it.id }.toSet()
+        return core.passkeyStores().filter { it.id !in repositories }
+    }
+
+    /** The names of the passkeys `store` holds. */
+    fun passkeyNames(store: String): Set<String> = core.passkeys(store).map { it.name }.toSet()
+
+    /**
+     * The passkeys of `rpId` the caller at `origin` may be offered over
+     * the open store files; see [FileStoresInterface.queryPasskeys]. The
+     * core answers `Locked` while no store is open.
+     */
+    fun queryPasskeys(rpId: String, origin: String, allow: List<String>): List<PasskeyOffer> =
+        core.queryPasskeys(rpId, origin, allow)
+
+    /** The assertion of passkey `name` of `store` for `request`, as `PublicKeyCredential.toJSON()` writes it. */
+    fun assertPasskey(store: String, name: String, request: String, caller: PasskeyCaller, verified: Boolean): String =
+        core.assertPasskey(store, name, request, caller, verified)
+
+    /**
+     * Creates a passkey for the creation options `options` as `name` in the
+     * store file `store` and writes the store, merging a document that
+     * changed with the identity of `identities`. Anything but
+     * [SaveResult.Saved] wrote nothing, and the core took the passkey back
+     * out; once saved, [passkeyRegistration] answers the caller. A store in
+     * a repository is refused, as in [savePasskey].
+     */
+    fun createPasskey(store: String, name: String, options: String, caller: PasskeyCaller, verified: Boolean, identities: Identities?): SaveResult {
+        val file = file(store)
+        if (file.git != null) throw MobileException.NotFound()
+        val current = documents.read(file.uri)
+        val outcome = core.createPasskey(store, name, options, caller, verified, current, identities?.let { identityOf(store, it) })
+        outcome.unwritten()?.let { return it }
+        val bytes = (outcome as SaveOutcome.Write).bytes
+        documents.write(file.uri, bytes)
+        core.committed(store, bytes)
+        return SaveResult.Saved
+    }
+
+    /** The registration of the passkey [createPasskey] wrote as `name` in `store`; answered once. */
+    fun passkeyRegistration(store: String, name: String): String = core.passkeyRegistration(store, name)
 
     /**
      * Gives up a document created for a store that was never listed: it is

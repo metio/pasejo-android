@@ -503,4 +503,19 @@
     <string name="keys_rotation_waiting">This phone\'s key is being replaced. These stores finish at a later unlock: %1$s</string>
     <string name="keys_rotation_done">This phone has a new key for its store files. Computers that add this phone to a store need the new key.</string>
     <string name="action_cancel">Cancel</string>
+    <string name="passkey_origin_mismatch">This site may not use the passkeys of the relying party it names.</string>
+    <string name="passkey_excluded">A store already holds a passkey of this account.</string>
+    <string name="passkey_not_offered">pasejo does not offer this passkey here.</string>
+    <string name="provider_service">pasejo passkeys</string>
+    <string name="provider_sign_in_subtitle">Sign in with a passkey</string>
+    <string name="provider_create_subtitle">Create a passkey</string>
+    <string name="provider_create_for">Passkey for %1$s</string>
+    <string name="provider_choose_store">Save the passkey in which store?</string>
+    <string name="provider_no_store">No open store takes passkeys. A store that more people than you read takes them only when its setting allows them, and a store in a repository takes none.</string>
+    <string name="provider_confirm_title">Use this passkey?</string>
+    <string name="provider_confirm_message">%1$s asks to be confirmed before it is used. For %2$s.</string>
+    <string name="provider_app_unverified">The app may not use the passkeys of %1$s, because the site does not name it in its Digital Asset Links.</string>
+    <string name="provider_no_hash">The browser sent no hash of its client data.</string>
+    <string name="provider_unreadable">pasejo cannot read this passkey request.</string>
+    <string name="provider_unknown_caller">pasejo cannot tell which app asks for this passkey.</string>
 </resources>

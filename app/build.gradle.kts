@@ -227,6 +227,10 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.browser:browser:1.10.0")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.credentials:credentials:1.6.0")
+    // Credential Manager reaches androidx.fragment 1.2.5 through biometric
+    // and appcompat, which ActivityResult registration does not support.
+    implementation("androidx.fragment:fragment:1.8.9")
     implementation("androidx.compose.material:material-icons-core")
     // Background sync of the stores in git repositories.
     implementation("androidx.work:work-runtime:2.10.1")
