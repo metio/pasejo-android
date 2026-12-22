@@ -27,6 +27,8 @@ module routes {
     connecting: bool,
     syncStore: bool,
     phoneOpen: bool,
+    // the organization screen, which needs the server's stores open
+    orgOpen: bool,
     store: str,
     entry: bool,
     recipientsOpen: bool,
@@ -60,7 +62,7 @@ module routes {
 
   pure val NAVIGABLE = Set(
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
-    "AddRecipient", "ThisPhone", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+    "AddRecipient", "ThisPhone", "Organization", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
   )
 
   /** Whether the screen shows a back arrow, as MainUi.navigable says. */
@@ -102,9 +104,12 @@ module routes {
   pure def openRoute(s0: S): Rendered =
     if (s0.syncStore and s0.files.contains("repo")) { s: s0, route: "Sync" }
     else {
-      // syncRoute forgets a Sync section whose store is no longer listed
-      val s = s0.with("syncStore", false)
+      // syncRoute forgets a Sync section whose store is no longer listed, and
+      // orgRoute closes the organization screen once the server cannot answer for it
+      val s1 = s0.with("syncStore", false)
+      val s = if (s1.phoneOpen or (s1.device == "joined" and opened(s1).contains("server"))) s1 else s1.with("orgOpen", false)
       if (s.phoneOpen) { s: s, route: "ThisPhone" }
+      else if (s.orgOpen and s.device == "joined" and opened(s).contains("server")) { s: s, route: "Organization" }
       else if (s.store == "") { s: s, route: "Stores" }
       else if (not(opened(s).contains(s.store))) {
         s: forgetEdits(s.with("store", "").with("entry", false).with("recipientsOpen", false)),
@@ -163,6 +168,7 @@ module routes {
     else if (s.connecting) s.with("connecting", false)
     else if (s.syncStore) s.with("syncStore", false)
     else if (s.phoneOpen) s.with("phoneOpen", false)
+    else if (s.orgOpen) s.with("orgOpen", false)
     else if (s.conflicts) s.with("conflicts", false)
     else if (s.recipientDraft) s.with("recipientDraft", false)
     else if (s.draft != "") s.with("draft", "")
@@ -231,7 +237,7 @@ module routes {
       // reset() keeps the draft, the recipient draft and the conflicts;
       // the locked screen it is offered on forgot them already
       s.with("adding", false).with("creating", false).with("migrating", false).with("repositoryOpen", false).with("repositoryEditing", false)
-        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("store", "")
+        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
         .with("pending", false)
@@ -240,6 +246,9 @@ module routes {
     else if (a == "openFile") openStore(s, "file")
     else if (a == "openRepo") openStore(s, "repo")
     else if (a == "openPhone") s.with("phoneOpen", true)
+    else if (a == "openOrg") s.with("orgOpen", true)
+    // reads the organization again, which changes no route
+    else if (a == "refreshOrg") s
     else if (a == "openSync") s.with("syncStore", true)
     else if (a == "removeFile") removed(s, "file")
     else if (a == "removeRepo") removed(s, "repo")
@@ -290,6 +299,7 @@ module routes {
       val open = opened(s)
       Set("lock", "addFile", "newFile", "openPhone", "addRepository", "importCsv", "exportCsv")
         .union(when(open.contains("server"), Set("openServer")))
+        .union(when(s.device == "joined" and open.contains("server"), Set("openOrg")))
         .union(when(open.contains("file"), Set("openFile")))
         .union(when(open.contains("repo"), Set("openRepo")))
         .union(when(s.files.contains("repo") and not(open.contains("repo")), Set("openSync")))
@@ -299,6 +309,7 @@ module routes {
         .union(when(s.device == "signedOut", Set("signIn")))
     }
     else if (route == "ThisPhone") when(s.files.contains("repo"), Set("openSync"))
+    else if (route == "Organization") Set("refreshOrg")
     else if (route == "Entries")
       when(count(s) > 0, Set("openEntry"))
         .union(when(writable(s, s.store) and count(s) < MAX_SECRETS, Set("addSecret")))
@@ -354,7 +365,7 @@ module routes {
     nondet serverReadOnly = Set(true, false).oneOf()
     begin({
       adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-      connecting: false, syncStore: false, phoneOpen: false,
+      connecting: false, syncStore: false, phoneOpen: false, orgOpen: false,
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
       device: device, files: files, period: period,
@@ -390,7 +401,7 @@ module routes {
   /** The stores screen is the top: nothing hidden comes back on the next open. */
   val storesIsTheTop = route == "Stores" implies all {
     s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft),
-    not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.connecting),
+    not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
   }
 
   /** The server's store holds no draft while its view says it takes no writes. */
@@ -401,13 +412,16 @@ module routes {
 
   /** The actions that open a screen on top of the one in front. */
   pure val OPENERS = Set(
-    "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone",
+    "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
   val backReturns = (OPENERS.contains(lastAction) and route != previous) implies
     (navigable(route) and render(back(s)).route == previous)
+
+  /** The organization screen shows only while the server device is joined and its stores are open. */
+  val organizationNeedsServer = route == "Organization" implies (s.device == "joined" and opened(s).contains("server"))
 
   /** The import opens after the store file is created only while the move from Google is under way. */
   val migratingOnlyWhileCreating = s.migrating implies s.creating
@@ -422,6 +436,7 @@ module routes {
     storesIsTheTop,
     storeScreensShowOpenStores,
     noServerDraftWithoutGrant,
+    organizationNeedsServer,
   }
 
   // ---------------------------------------------------------------- witnesses
@@ -443,4 +458,6 @@ module routes {
   val serverReadOnlyShown = route == "Entry" and s.store == "server" and s.serverReadOnly
   val serverDraftClosedByGrant = lastAction == "grantRevoked" and previous == "EditSecret" and route == "Entry"
   val serverSecretAdded = lastAction == "saveSecret" and route == "Entry" and s.store == "server" and count(s) == 3
+  val organizationShown = route == "Organization"
+  val organizationAfterUnlock = lastAction == "unlock" and route == "Organization"
 }

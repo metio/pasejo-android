@@ -7,7 +7,7 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false,
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false,
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
@@ -131,6 +131,23 @@ module routes_test {
       .then(all { assert(route == "Entry"), assert(s.draft == ""), does("lock") })
       .then(does("unlock"))
       .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("editSecret"))), unchanged_all })
+
+  /** The organization screen opens from the stores, goes back to them and comes back after a lock. */
+  run organizationGoesBackTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(all { assert(route == "Stores"), does("openOrg") })
+      .then(all { assert(route == "Organization"), does("refreshOrg") })
+      .then(all { assert(route == "Organization"), does("lock") })
+      .then(all { assert(route == "Locked"), does("unlock") })
+      .then(all { assert(route == "Organization"), does("back") })
+      .then(all { assert(route == "Stores"), assert(not(s.orgOpen)), unchanged_all })
+
+  /** An ended session closes the organization screen and leads to the store files. */
+  run organizationClosesWithTheSessionTest =
+    start(fresh.with("device", "joined").with("files", Set("file")).with("period", true).with("deviceOpen", true).with("filesOpen", true))
+      .then(does("openOrg"))
+      .then(all { assert(route == "Organization"), does("sessionEnds") })
+      .then(all { assert(route == "Stores"), assert(not(s.orgOpen)), assert(not(offered(route, s).contains("openOrg"))), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 }

@@ -1,0 +1,107 @@
+// SPDX-FileCopyrightText: The pasejo Authors
+// SPDX-License-Identifier: 0BSD
+
+package wtf.metio.pasejo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import wtf.metio.pasejo.core.GrantHolder
+import wtf.metio.pasejo.core.GrantView
+import wtf.metio.pasejo.core.MemberView
+import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.PendingDevice
+import wtf.metio.pasejo.core.StoreGrants
+import wtf.metio.pasejo.core.StoreRoleKind
+import wtf.metio.pasejo.core.TeamView
+
+/** How the organization screen names and marks what the core's view carries. */
+class OrganizationTest {
+    private val labels = mapOf("s1" to "Team")
+
+    private fun shaped(view: wtf.metio.pasejo.core.OrgAdminView = orgView(), self: String = "device-1", now: Long = 600) =
+        organizationOf(view, labels, self, now)
+
+    @Test
+    fun namesFallBackFromNameToEmailToShortId() {
+        val view = orgView().copy(
+            members = orgView().members + MemberView("user-machine-123456", OrgRole.MEMBER, "", "", machine = true, devices = emptyList(), teams = emptyList()),
+            teams = listOf(TeamView("team-ops", "Ops", listOf("user-alice", "user-bob", "user-gone-123456")), TeamView("team-unnamed-1", "", emptyList())),
+            pending = listOf(PendingDevice("device-3", "user-new-1234567", "", "", "", "EEEE", member = false, requested = 700u, attestation = null)),
+        )
+        val org = shaped(view)
+        assertEquals(listOf("Alice", "bob@example.com", "user-mac"), org.members.map { it.name })
+        assertTrue(org.members.last().machine)
+        assertEquals(listOf("Alice", "bob@example.com", "user-gon"), org.teams.first().members)
+        assertEquals("team-unn", org.teams.last().name)
+        assertEquals(OrgPending("device-3", "device-3", "user-new", "EEEE", 700, thisPhone = false), org.pending.single())
+        assertEquals(listOf("Pixel", "device-2"), org.devices.map { it.label })
+        assertEquals(listOf("Alice", "bob@example.com"), org.devices.map { it.owner })
+        assertEquals("bob@example.com", org.stores.first().grants.last().holder)
+    }
+
+    @Test
+    fun thisPhoneAndItsUserAreMarked() {
+        val org = shaped()
+        assertEquals(listOf(true, false), org.devices.map { it.thisPhone })
+        assertEquals(listOf(true, false), org.members.map { it.you })
+        assertEquals(listOf(true), org.teams.map { it.you })
+        // Ops holds the team grant and Alice belongs to it; Bob's grant is his own.
+        assertEquals(listOf(true, false), org.stores.first().grants.map { it.you })
+        assertFalse(org.pending.single().thisPhone)
+    }
+
+    @Test
+    fun aPhoneThatOnlyWaitsStillFindsItsUser() {
+        val org = shaped(self = "device-3")
+        assertTrue(org.pending.single().thisPhone)
+        assertEquals(listOf(false, true), org.members.map { it.you })
+        assertEquals(listOf(false, true), org.stores.first().grants.map { it.you })
+        assertTrue(org.devices.none { it.thisPhone })
+    }
+
+    @Test
+    fun storeLabelsComeFromTheOpenStores() {
+        val org = shaped()
+        assertEquals(OrgStore("s1", "Team", true, org.stores.first().grants), org.stores.first())
+        assertEquals(OrgStore("s2", "s2", false, emptyList()), org.stores.last())
+    }
+
+    @Test
+    fun grantsPastTheirEndAreMarkedExpired() {
+        val view = orgView().copy(
+            stores = listOf(
+                StoreGrants(
+                    "s1",
+                    1u,
+                    listOf(
+                        GrantView(GrantHolder.User("user-alice"), StoreRoleKind.ADMIN, null),
+                        GrantView(GrantHolder.User("user-alice"), StoreRoleKind.READER, 600u),
+                        GrantView(GrantHolder.User("user-alice"), StoreRoleKind.WRITER, 1_767_225_600_000u),
+                        GrantView(GrantHolder.Team("team-gone-12345"), StoreRoleKind.READER, null),
+                    ),
+                ),
+            ),
+        )
+        val grants = shaped(view, now = 600).stores.single().grants
+        assertEquals(listOf(null, 600L, 1_767_225_600_000L), grants.take(3).map { it.expires })
+        assertEquals(listOf(false, true, false, false), grants.map { it.expired })
+        assertEquals(OrgGrant("team-gone-12345", "team-gon", true, StoreRoleKind.READER, null, false, false), grants.last())
+    }
+
+    @Test
+    fun memberDevicesResolveThroughTheActiveDevices() {
+        val view = orgView().copy(
+            members = listOf(MemberView("user-alice", OrgRole.ADMIN, "", "Alice", false, listOf("device-1", "device-revoked-1"), listOf("Ops"))),
+        )
+        val member = shaped(view).members.single()
+        assertEquals(listOf("Pixel", "device-r"), member.devices)
+        assertEquals(listOf("Ops"), member.teams)
+    }
+
+    @Test
+    fun noWaitingDevicesGiveAnEmptyList() {
+        assertTrue(shaped(orgView().copy(pending = emptyList())).pending.isEmpty())
+    }
+}
