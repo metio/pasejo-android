@@ -284,6 +284,7 @@
     <string name="key_hide_full">Hide full key</string>
     <string name="key_type_ssh">SSH key, %1$s</string>
     <string name="key_type_age">age recipient, X25519</string>
+    <string name="key_type_age_post_quantum">age recipient, post-quantum X-Wing (ML-KEM-768 with X25519)</string>
     <string name="key_type_other">Public key</string>
     <string name="action_share">Share</string>
     <string name="action_show_qr">Show QR</string>

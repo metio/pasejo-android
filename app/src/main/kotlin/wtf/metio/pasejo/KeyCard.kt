@@ -74,7 +74,7 @@ fun KeyCard(
                 Text(stringResource(if (expanded) R.string.key_hide_full else R.string.key_show_full))
             }
             if (expanded) {
-                Text(keyTypeName(publicKey), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(keyTypeName(publicKey), Modifier.testTag("key-type"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SelectionContainer {
                     Text(publicKey, Modifier.testTag("key-full"), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                 }
@@ -128,12 +128,17 @@ fun KeyCard(
     }
 }
 
-/** The technical name of the key's type, shown only with the full key. */
+/**
+ * The technical name of the key's type, shown only with the full key. A
+ * post-quantum age recipient starts with `age1pq1`, which no classic X25519
+ * recipient can, since Bech32 data holds no `1`.
+ */
 @Composable
 private fun keyTypeName(publicKey: String): String {
     val ssh = KeyFingerprints.sshType(publicKey)
     return when {
         ssh != null -> stringResource(R.string.key_type_ssh, ssh)
+        publicKey.startsWith("age1pq1") -> stringResource(R.string.key_type_age_post_quantum)
         publicKey.startsWith("age1") -> stringResource(R.string.key_type_age)
         else -> stringResource(R.string.key_type_other)
     }
