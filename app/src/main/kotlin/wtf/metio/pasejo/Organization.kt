@@ -81,6 +81,9 @@ data class OrgGrant(
 /** The first characters of an ID, for a thing that has no name. */
 fun shortId(id: String): String = id.take(8)
 
+/** A core timestamp as the platform takes it; one beyond [Long] stays the latest time instead of turning negative. */
+private fun ULong.millis(): Long = coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
+
 /**
  * Shapes `view` for the screen. `labels` maps the IDs of the stores this
  * phone opened to their labels, `self` is this phone's device ID and `now`
@@ -116,7 +119,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 label = it.label.ifEmpty { shortId(it.device) },
                 owner = it.name.ifEmpty { it.email }.ifEmpty { shortId(it.user) },
                 fingerprint = it.fingerprint,
-                requested = it.requested.toLong(),
+                requested = it.requested.millis(),
                 thisPhone = it.device == self,
             )
         },
@@ -128,7 +131,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 label = label ?: shortId(store.store),
                 open = label != null,
                 grants = store.grants.map { grant ->
-                    val expires = grant.expires?.toLong()
+                    val expires = grant.expires?.millis()
                     when (val holder = grant.holder) {
                         is GrantHolder.User -> OrgGrant(holder.user, userName(holder.user), false, grant.role, expires, expires != null && expires <= now, holder.user == me)
                         is GrantHolder.Team -> OrgGrant(

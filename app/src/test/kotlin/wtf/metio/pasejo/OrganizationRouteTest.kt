@@ -6,7 +6,6 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.MobileException
@@ -115,9 +114,10 @@ class OrganizationRouteTest {
         env.lock()
         env.finishAll()
         assertTrue(model.ui.route is Route.Locked)
+        assertEquals(1, device!!.adminViews)
         model.unlock()
         env.finishAll()
-        assertEquals(2, device!!.adminViews)
+        assertEquals(2, device.adminViews)
         assertNotNull(model.org().org)
 
         env.lock()
@@ -130,6 +130,22 @@ class OrganizationRouteTest {
         assertEquals(Route.Organization(null, loading = true, problem = null), model.ui.route)
         env.finishAll()
         assertEquals(3, device.adminViews)
+    }
+
+    @Test
+    fun aResultFromBeforeALockNeverShowsAfterTheStoresOpenedAgain() {
+        val (model, env, device) = model()
+        model.openOrganization()
+        env.lock()
+        // Another screen, such as autofill, opens the stores while the load still runs.
+        device!!.unlocked = true
+        env.opened()
+        env.finish()
+        assertEquals(Route.Organization(null, loading = true, problem = null), model.ui.route)
+        device.adminView = orgView().copy(name = "Acme Corp")
+        env.finishAll()
+        assertEquals("Acme Corp", model.org().org?.name)
+        assertEquals(2, device.adminViews)
     }
 
     @Test
@@ -156,6 +172,11 @@ class OrganizationRouteTest {
         env.finishAll()
         model.reset()
         env.finishAll()
-        assertNull(model.ui.route as? Route.Organization)
+        assertEquals(Route.Welcome, model.ui.route)
+        // A device set up afterwards starts on the stores screen.
+        env.device = FakeDevice()
+        model.render()
+        env.finishAll()
+        assertTrue(model.ui.route is Route.Stores)
     }
 }

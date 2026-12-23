@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -1063,7 +1064,16 @@ class ScreensUiTest {
         compose.onNodeWithText(text(R.string.organization_reading)).assertDoesNotExist()
         compose.onNodeWithText("offline").assertIsDisplayed()
         compose.onNodeWithTag("org-member-user-alice").assertExists()
+        val problemBottom = compose.onNodeWithText("offline").getUnclippedBoundsInRoot().bottom
+        val contentTop = compose.onNodeWithTag("org-member-user-alice").getUnclippedBoundsInRoot().top
+        assertTrue("the problem ends at $problemBottom, the content starts at $contentTop", problemBottom <= contentTop)
+        compose.onNodeWithTag("organization-refresh").assertIsEnabled()
         compose.onNodeWithTag("organization-retry").performClick()
+        assertEquals(1, refreshed)
+        loading = true
+        compose.onNodeWithTag("org-member-user-alice").assertExists()
+        compose.onNodeWithTag("organization-refresh").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("organization-retry").assertIsNotEnabled()
         assertEquals(1, refreshed)
     }
 

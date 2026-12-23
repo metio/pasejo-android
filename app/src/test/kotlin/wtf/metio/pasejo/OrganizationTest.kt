@@ -42,6 +42,38 @@ class OrganizationTest {
     }
 
     @Test
+    fun pendingOwnersFallBackFromNameToEmailToShortId() {
+        fun pending(name: String, email: String) =
+            PendingDevice("device-3", "user-new-1234567", email, name, "Laptop", "EEEE", member = false, requested = 700u, attestation = null)
+        val view = orgView().copy(pending = listOf(pending("Carol", "carol@example.com"), pending("", "carol@example.com"), pending("", "")))
+        assertEquals(listOf("Carol", "carol@example.com", "user-new"), shaped(view).pending.map { it.owner })
+    }
+
+    @Test
+    fun ownersAndHoldersWithoutANameShowTheirShortId() {
+        val nameless = MemberView("user-nameless-1", OrgRole.MEMBER, "", "", machine = false, devices = emptyList(), teams = emptyList())
+        val device = orgView().devices.first()
+        val users = listOf("user-alice", "user-bob", "user-nameless-1", "user-gone-123456")
+        val view = orgView().copy(
+            members = orgView().members + nameless,
+            devices = users.map { device.copy(user = it) },
+            stores = listOf(StoreGrants("s1", 1u, users.map { GrantView(GrantHolder.User(it), StoreRoleKind.READER, null) })),
+        )
+        val names = listOf("Alice", "bob@example.com", "user-nam", "user-gon")
+        val org = shaped(view)
+        assertEquals(names, org.devices.map { it.owner })
+        assertEquals(names, org.stores.single().grants.map { it.holder })
+    }
+
+    @Test
+    fun aTimeBeyondLongStaysInTheFuture() {
+        val view = orgView().copy(stores = listOf(StoreGrants("s1", 1u, listOf(GrantView(GrantHolder.User("user-bob"), StoreRoleKind.READER, ULong.MAX_VALUE)))))
+        val grant = shaped(view).stores.single().grants.single()
+        assertEquals(Long.MAX_VALUE, grant.expires)
+        assertFalse(grant.expired)
+    }
+
+    @Test
     fun thisPhoneAndItsUserAreMarked() {
         val org = shaped()
         assertEquals(listOf(true, false), org.devices.map { it.thisPhone })

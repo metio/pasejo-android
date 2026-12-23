@@ -92,10 +92,6 @@ fun match(name: String, confirm: Boolean = false) =
     FillMatch(store = "s1", storeLabel = "Team", name = name, username = "me", url = null, exact = true, confirm = confirm, score = 1.0)
 
 /**
- * A device whose answers the tests set, and which records a call made
- * outside a request while a request holds the core's lock.
- */
-/**
  * An organization of two members: Alice, an admin with this phone
  * (`device-1`) in the team Ops, and Bob, a member whose second device
  * waits for approval. Ops reads the store `s1`, Bob's grant on it expired
@@ -129,6 +125,10 @@ fun orgView() = OrgAdminView(
     ),
 )
 
+/**
+ * A device whose answers the tests set, and which records a call made
+ * outside a request while a request holds the core's lock.
+ */
 class FakeDevice : DeviceInterface {
     var signedIn = true
     var organization: String? = "acme"
