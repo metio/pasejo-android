@@ -1069,12 +1069,12 @@ class ScreensUiTest {
         assertTrue("the problem ends at $problemBottom, the content starts at $contentTop", problemBottom <= contentTop)
         compose.onNodeWithTag("organization-refresh").assertIsEnabled()
         compose.onNodeWithTag("organization-retry").performClick()
-        assertEquals(1, refreshed)
+        compose.waitUntil(5_000) { refreshed == 1 }
         loading = true
         compose.onNodeWithTag("org-member-user-alice").assertExists()
         compose.onNodeWithTag("organization-refresh").assertIsNotEnabled().performClick()
         compose.onNodeWithTag("organization-retry").assertIsNotEnabled()
-        assertEquals(1, refreshed)
+        compose.runOnIdle { assertEquals(1, refreshed) }
     }
 
     @Test
@@ -1094,6 +1094,6 @@ class ScreensUiTest {
         compose.onNodeWithTag("organization").assertDoesNotExist()
         offered = true
         compose.onNodeWithTag("organization").performClick()
-        assertEquals(1, opened)
+        compose.waitUntil(5_000) { opened == 1 }
     }
 }
