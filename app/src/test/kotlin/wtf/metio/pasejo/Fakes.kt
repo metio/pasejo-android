@@ -3,12 +3,20 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.DeviceApproval
+import wtf.metio.pasejo.core.DeviceView
+import wtf.metio.pasejo.core.GrantHolder
+import wtf.metio.pasejo.core.GrantView
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.ActionOutcome
 import wtf.metio.pasejo.core.ChangeOutcome
+import wtf.metio.pasejo.core.MemberView
 import wtf.metio.pasejo.core.OrgAdminView
 import wtf.metio.pasejo.core.OrgChange
+import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.OrgSettings
 import wtf.metio.pasejo.core.PendingAction
+import wtf.metio.pasejo.core.PendingDevice
 import wtf.metio.pasejo.core.ProposalView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
@@ -45,7 +53,10 @@ import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
+import wtf.metio.pasejo.core.StoreGrants
+import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.StoreView
+import wtf.metio.pasejo.core.TeamView
 import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.FileStores
@@ -79,6 +90,40 @@ val teamStore = StoreView("s1", "Team", listOf("mail", "bank"), listOf("mail"), 
 
 fun match(name: String, confirm: Boolean = false) =
     FillMatch(store = "s1", storeLabel = "Team", name = name, username = "me", url = null, exact = true, confirm = confirm, score = 1.0)
+
+/**
+ * An organization of two members: Alice, an admin with this phone
+ * (`device-1`) in the team Ops, and Bob, a member whose second device
+ * waits for approval. Ops reads the store `s1`, Bob's grant on it expired
+ * at 500 ms.
+ */
+fun orgView() = OrgAdminView(
+    org = "org-1",
+    name = "Acme",
+    settings = OrgSettings(DeviceApproval.MANUAL, twoAdmin = false, autoJoin = false, offlineReads = true, pqWrappings = true),
+    recovery = null,
+    members = listOf(
+        MemberView("user-alice", OrgRole.ADMIN, "alice@example.com", "Alice", machine = false, devices = listOf("device-1"), teams = listOf("Ops")),
+        MemberView("user-bob", OrgRole.MEMBER, "bob@example.com", "", machine = false, devices = listOf("device-2"), teams = emptyList()),
+    ),
+    teams = listOf(TeamView("team-ops", "Ops", listOf("user-alice"))),
+    devices = listOf(
+        DeviceView("device-1", "user-alice", "Pixel", "AAAA BBBB", postQuantum = true, paper = false, attestation = null),
+        DeviceView("device-2", "user-bob", "", "CCCC DDDD", postQuantum = false, paper = true, attestation = null),
+    ),
+    pending = listOf(PendingDevice("device-3", "user-bob", "bob@example.com", "", "Laptop", "EEEE FFFF", member = true, requested = 700u, attestation = null)),
+    stores = listOf(
+        StoreGrants(
+            "s1",
+            1u,
+            listOf(
+                GrantView(GrantHolder.Team("team-ops"), StoreRoleKind.READER, null),
+                GrantView(GrantHolder.User("user-bob"), StoreRoleKind.WRITER, 500u),
+            ),
+        ),
+        StoreGrants("s2", null, emptyList()),
+    ),
+)
 
 /**
  * A device whose answers the tests set, and which records a call made
@@ -277,8 +322,20 @@ class FakeDevice : DeviceInterface {
     override fun transferReaders(files: FileStores, from: StoreRef, to: StoreRef): TransferReaders = unused()
     override fun signedIn() = signedIn.also { call("signedIn") }
 
-    // Organization administration has screens of its own that no test here drives.
-    override fun adminView(): OrgAdminView = unused()
+    /** What [adminView] answers: the organization as the server and the log show it to this device. */
+    var adminView = orgView()
+
+    /** What [adminView] throws while it is set, as for a server that cannot be reached. */
+    var adminViewError: Throwable? = null
+    var adminViews = 0
+    override fun adminView(): OrgAdminView {
+        call("adminView")
+        adminViews++
+        adminViewError?.let { throw it }
+        return adminView
+    }
+
+    // Changing the organization has screens of its own that no test here drives.
     override fun administerOrg(change: OrgChange): ChangeOutcome = unused()
     override fun cosign(proposal: String) = unused()
     override fun pendingActions(): List<PendingAction> = unused()

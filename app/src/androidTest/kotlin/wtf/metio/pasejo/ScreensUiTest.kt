@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,12 +22,15 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,7 +53,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.OrgRole
 import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.StoreView
 
 @RunWith(AndroidJUnit4::class)
@@ -985,5 +991,109 @@ class ScreensUiTest {
         compose.onNodeWithText(text(R.string.fill_for_app, "com.example.mail")).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.save_certificate)).assertIsDisplayed()
         compose.onNodeWithTag("save-certificate", useUnmergedTree = true).assertTextEquals(certificate)
+    }
+    private val organization = Organization(
+        name = "Acme",
+        members = listOf(
+            OrgMember("user-alice", "Alice", "alice@example.com", OrgRole.ADMIN, machine = false, you = true, devices = listOf("Pixel"), teams = listOf("Ops")),
+            OrgMember("user-bob", "bob@example.com", "bob@example.com", OrgRole.MEMBER, machine = false, you = false, devices = emptyList(), teams = emptyList()),
+        ),
+        devices = listOf(
+            OrgDevice("device-1", "Pixel", "Alice", "AAAA BBBB", postQuantum = true, paper = false, thisPhone = true),
+            OrgDevice("device-2", "device-2", "bob@example.com", "CCCC DDDD", postQuantum = false, paper = true, thisPhone = false),
+        ),
+        pending = listOf(OrgPending("device-3", "Laptop", "bob@example.com", "EEEE FFFF", 700, thisPhone = false)),
+        teams = listOf(OrgTeam("team-ops", "Ops", listOf("Alice"), you = true)),
+        stores = listOf(
+            OrgStore(
+                "s1",
+                "Team",
+                open = true,
+                grants = listOf(
+                    OrgGrant("team-ops", "Ops", team = true, role = StoreRoleKind.READER, expires = null, expired = false, you = true),
+                    OrgGrant("user-bob", "bob@example.com", team = false, role = StoreRoleKind.WRITER, expires = 500, expired = true, you = false),
+                ),
+            ),
+            OrgStore("s2", "s2", open = false, grants = emptyList()),
+        ),
+    )
+
+    @Test
+    fun theOrganizationShowsEverySectionAndMarksThisPhoneItsUserAndExpiredGrants() {
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onBack = {}) }
+        }
+        compose.onNodeWithText("Acme").assertIsDisplayed()
+        listOf(
+            "org-member-user-alice", "org-member-user-bob", "org-device-device-1", "org-device-device-2", "org-pending-device-3",
+            "org-team-team-ops", "org-store-s1", "org-store-s2", "org-grant-s1-team-ops", "org-grant-s1-user-bob",
+        ).forEach { compose.onNodeWithTag(it).assertExists() }
+        // Alice's member row, the Ops team and the Ops grant
+        compose.onAllNodesWithTag("org-you", useUnmergedTree = true).assertCountEquals(3)
+        compose.onAllNodesWithTag("org-this-phone", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNode(hasTestTag("org-this-phone") and hasAnyAncestor(hasTestTag("org-device-device-1")), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("org-expired", useUnmergedTree = true).assertTextContains(text(R.string.organization_grant_expired, dateTime(500)))
+        compose.onNodeWithText(text(R.string.organization_pending_note)).assertExists()
+        compose.onNodeWithText(text(R.string.organization_store_unopened), useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("organization-refresh").assertIsEnabled()
+    }
+
+    @Test
+    fun withoutWaitingDevicesTheOrganizationOmitsTheirSection() {
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(organization.copy(pending = emptyList()), loading = false, problem = null, onRefresh = {}, onBack = {}) }
+        }
+        compose.onNodeWithText(text(R.string.organization_pending_note)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.organization_count, text(R.string.organization_pending), 0)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theOrganizationLoadsAndShowsAProblemAboveTheOldContent() {
+        var org: Organization? by mutableStateOf(null)
+        var problem: String? by mutableStateOf(null)
+        var loading by mutableStateOf(true)
+        var refreshed = 0
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(org, loading, problem, onRefresh = { refreshed++ }, onBack = {}) }
+        }
+        compose.onNodeWithText(text(R.string.organization_reading)).assertIsDisplayed()
+        compose.onNodeWithTag("organization-refresh").assertIsNotEnabled()
+        org = organization
+        problem = "offline"
+        loading = false
+        compose.onNodeWithText(text(R.string.organization_reading)).assertDoesNotExist()
+        compose.onNodeWithText("offline").assertIsDisplayed()
+        compose.onNodeWithTag("org-member-user-alice").assertExists()
+        val problemBottom = compose.onNodeWithText("offline").getUnclippedBoundsInRoot().bottom
+        val contentTop = compose.onNodeWithTag("org-member-user-alice").getUnclippedBoundsInRoot().top
+        assertTrue("the problem ends at $problemBottom, the content starts at $contentTop", problemBottom <= contentTop)
+        compose.onNodeWithTag("organization-refresh").assertIsEnabled()
+        compose.onNodeWithTag("organization-retry").performClick()
+        compose.waitUntil(5_000) { refreshed == 1 }
+        loading = true
+        compose.onNodeWithTag("org-member-user-alice").assertExists()
+        compose.onNodeWithTag("organization-refresh").assertIsNotEnabled().performClick()
+        compose.onNodeWithTag("organization-retry").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(1, refreshed) }
+    }
+
+    @Test
+    fun theStoresScreenOffersTheOrganizationOnlyWithItsCallback() {
+        var opened = 0
+        var offered by mutableStateOf(false)
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    emptyList(), offline = false, autofill = null,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    onOrganization = if (offered) ({ opened++ }) else null,
+                )
+            }
+        }
+        compose.onNodeWithTag("organization").assertDoesNotExist()
+        offered = true
+        compose.onNodeWithTag("organization").performClick()
+        compose.waitUntil(5_000) { opened == 1 }
     }
 }

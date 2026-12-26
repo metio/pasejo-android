@@ -172,6 +172,8 @@ sealed interface Route {
         val outdated: String? = null,
         /** What still keeps this phone's previous, classic key in use after its move to post-quantum keys. */
         val keyMove: List<String> = emptyList(),
+        /** Whether the organization screen can open: the server device is signed in, joined and its stores are open. */
+        val organization: Boolean = false,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -234,6 +236,13 @@ sealed interface Route {
         val autofill: AutofillStatus,
         val rotation: String? = null,
     ) : Route
+
+    /**
+     * The organization of the server device, read-only: [org] as the last
+     * load left it, `null` before the first one; [loading] while a load
+     * runs, and [problem] says why the last one failed.
+     */
+    data class Organization(val org: wtf.metio.pasejo.Organization?, val loading: Boolean, val problem: String?) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
     data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
@@ -335,7 +344,7 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.ThisPhone || route is Route.AddRepository || route is Route.Sync ||
+            route is Route.ThisPhone || route is Route.Organization || route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
 }
 
@@ -467,6 +476,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var recipientsOpen = false
     private var phoneOpen = false
 
+    /** Whether the organization screen is open; like [phoneOpen] it survives a lock. */
+    private var orgOpen = false
+
+    /**
+     * The organization as the load after the [locks]th lock left it. Only
+     * memory holds it, and only while the stores are open.
+     */
+    private data class LoadedOrganization(val locks: Int, val org: Organization?, val problem: String?)
+
+    private var organization: LoadedOrganization? = null
+
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
 
@@ -526,6 +546,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             env.requests.redrawLater()
             return
         }
+        // The organization leaves memory with the lock.
+        if (!env.unlocked()) organization = null
         val device = env.device
         val error = env.restoreError
         // A store whose host changed its key opens only after the person
@@ -642,6 +664,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun openRoute(device: DeviceInterface?): Route {
         syncStore?.let { id -> syncRoute(id)?.let { return it } }
         if (phoneOpen) return phoneRoute()
+        if (orgOpen) orgRoute(device)?.let { return it }
         val chosen = store ?: return storesRoute(device)
         // The store as it is now, since edits change its names; a store that
         // closed meanwhile, such as a removed file, leads back to the list.
@@ -687,6 +710,35 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         // a store file, which has an editor, follows the managed configuration alone.
         val allowCopy = env.managed.allowCopy && (editor != null || env.policy?.clipboardAllowed != false)
         return Route.Entry(open, name, allowCopy, edits, hotp, saveProblem, waiting)
+    }
+
+    /**
+     * The organization screen while the server device can answer for it:
+     * signed in, joined and with its stores open; otherwise it closes and
+     * `null` leads to the stores screen. Without a load since the last lock
+     * it starts one, a request of its own, and shows what the previous load
+     * left meanwhile. A failed load is not retried until asked.
+     */
+    private fun orgRoute(device: DeviceInterface?): Route? {
+        if (device == null || !device.signedIn() || !joined(device) || !device.unlocked()) {
+            orgOpen = false
+            organization = null
+            return null
+        }
+        val known = organization
+        if (known != null && known.locks == env.locks) return Route.Organization(known.org, loading = false, problem = known.problem)
+        val before = env.locks
+        // administer saves the log it fetched into the device state.
+        work({ env.persisting { Triple(device.adminView(), device.stores().associate { it.id to it.label }, device.deviceId()) } }) { result ->
+            if (!orgOpen || env.locks != before) return@work render()
+            val previous = organization?.org
+            organization = result.fold(
+                { (view, labels, self) -> LoadedOrganization(before, organizationOf(view, labels, self, env.now()), null) },
+                { LoadedOrganization(before, previous, env.describe(it)) },
+            )
+            render()
+        }
+        return Route.Organization(known?.org, loading = true, problem = null)
     }
 
     /** The Sync section of store `id`, or `null` once the store is no longer listed. */
@@ -808,6 +860,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             join = joinProblem != null,
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
             keyMove = keyMoveNotices(vault.keyMove) + listOfNotNull(rotationNotice(vault.keyRotation)),
+            organization = device != null && device.signedIn() && joined(device) && device.unlocked(),
         )
     }
 
@@ -913,6 +966,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 syncProblem = null
             }
             phoneOpen -> phoneOpen = false
+            orgOpen -> {
+                orgOpen = false
+                organization = null
+            }
             conflicts != null -> conflicts = null
             recipientDraft != null -> recipientDraft = null
             draft != null -> draft = null
@@ -933,6 +990,20 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Opens the screen that shows this phone as a recipient. */
     fun openPhone() {
         phoneOpen = true
+        render()
+    }
+
+    /** Opens the organization screen, which reads the organization afresh. */
+    fun openOrganization() {
+        orgOpen = true
+        organization = null
+        render()
+    }
+
+    /** Reads the organization again, keeping what the screen shows until the answer arrives. */
+    fun refreshOrganization() {
+        if (working || !orgOpen) return
+        organization = organization?.copy(locks = -1)
         render()
     }
 
@@ -1757,6 +1828,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         recipientsOpen = false
         phoneOpen = false
         recipient = null
+        orgOpen = false
+        organization = null
         connecting = false
         repositoryOpen = false
         repositoryEditing = false

@@ -759,12 +759,18 @@ fun StoresScreen(
     onSync: (String) -> Unit = {},
     onImport: () -> Unit = {},
     onExport: () -> Unit = {},
+    onOrganization: (() -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     Page(
         title = stringResource(R.string.stores_title),
         actions = {
+            if (onOrganization != null) {
+                IconButton(onClick = onOrganization, modifier = Modifier.testTag("organization")) {
+                    Icon(painterResource(R.drawable.ic_groups), contentDescription = stringResource(R.string.action_organization))
+                }
+            }
             IconButton(onClick = onThisPhone, modifier = Modifier.testTag("this-phone")) { SmartphoneIcon() }
             IconButton(onClick = onLock) { Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.action_lock)) }
             Box {

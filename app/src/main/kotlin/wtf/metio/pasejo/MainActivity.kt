@@ -218,6 +218,7 @@ class MainActivity : ComponentActivity() {
                 onSync = model::openSync,
                 onImport = model::importCsv,
                 onExport = model::exportCsv,
+                onOrganization = if (current.organization) model::openOrganization else null,
             )
             is Route.ThisPhone -> ThisPhoneScreen(
                 current.recipient,
@@ -232,6 +233,13 @@ class MainActivity : ComponentActivity() {
                 onChromeSettings = { AutofillSettings.openChrome(this, it) },
                 onRotate = model::rotateKey,
                 rotation = current.rotation,
+            )
+            is Route.Organization -> OrganizationScreen(
+                current.org,
+                current.loading,
+                current.problem,
+                onRefresh = model::refreshOrganization,
+                onBack = model::back,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,
