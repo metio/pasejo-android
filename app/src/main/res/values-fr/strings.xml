@@ -282,6 +282,7 @@
     <string name="key_hide_full">Masquer la clé complète</string>
     <string name="key_type_ssh">Clé SSH, %1$s</string>
     <string name="key_type_age">Destinataire age, X25519</string>
+    <string name="key_type_age_post_quantum">Destinataire age, X-Wing post-quantique (ML-KEM-768 avec X25519)</string>
     <string name="key_type_other">Clé publique</string>
     <string name="action_share">Partager</string>
     <string name="action_show_qr">Afficher le QR</string>

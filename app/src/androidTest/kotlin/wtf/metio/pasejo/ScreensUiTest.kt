@@ -696,6 +696,27 @@ class ScreensUiTest {
     }
 
     @Test
+    fun thisPhoneNamesAPostQuantumRecipientPostQuantum() {
+        compose.setContent {
+            PasejoTheme { ThisPhoneScreen("age1pq1phone", "Pixel 9a", null, onCopy = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("key-type").assertDoesNotExist()
+        compose.onNodeWithTag("key-expand").performScrollTo().performClick()
+        compose.onNodeWithTag("key-type").assertTextEquals(text(R.string.key_type_age_post_quantum))
+        compose.onNodeWithText(text(R.string.key_type_age)).assertDoesNotExist()
+    }
+
+    @Test
+    fun thisPhoneNamesAClassicRecipientX25519() {
+        compose.setContent {
+            PasejoTheme { ThisPhoneScreen("age1phone", "Pixel 9a", null, onCopy = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("key-type").assertDoesNotExist()
+        compose.onNodeWithTag("key-expand").performScrollTo().performClick()
+        compose.onNodeWithTag("key-type").assertTextEquals(text(R.string.key_type_age))
+    }
+
+    @Test
     fun theKeyCardReplacesTheKeyOnlyOnceThePersonConfirmed() {
         var rotations = 0
         compose.setContent {

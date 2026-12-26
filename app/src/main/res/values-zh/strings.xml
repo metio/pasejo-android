@@ -282,6 +282,7 @@
     <string name="key_hide_full">隐藏完整密钥</string>
     <string name="key_type_ssh">SSH 密钥，%1$s</string>
     <string name="key_type_age">age 接收者，X25519</string>
+    <string name="key_type_age_post_quantum">age 接收者，后量子 X-Wing（ML-KEM-768 与 X25519）</string>
     <string name="key_type_other">公钥</string>
     <string name="action_share">分享</string>
     <string name="action_show_qr">显示二维码</string>

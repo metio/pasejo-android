@@ -282,6 +282,7 @@
     <string name="key_hide_full">Ganzen Schlüssel ausblenden</string>
     <string name="key_type_ssh">SSH-Schlüssel, %1$s</string>
     <string name="key_type_age">age-Empfänger, X25519</string>
+    <string name="key_type_age_post_quantum">age-Empfänger, Post-Quanten-X-Wing (ML-KEM-768 mit X25519)</string>
     <string name="key_type_other">Öffentlicher Schlüssel</string>
     <string name="action_share">Teilen</string>
     <string name="action_show_qr">QR-Code zeigen</string>
