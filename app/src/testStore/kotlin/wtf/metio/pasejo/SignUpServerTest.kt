@@ -184,7 +184,7 @@ class SignUpServerTest {
         // After the session ends, the stored passkey signs the device in again.
         device.signOut()
         phone.vault.files.open(Identities(phone.identity), phone.vault.files.fetch())
-        val passkey = requireNotNull(accountPasskey(device.serverUrl(), phone.vault.files.passkeys()))
+        val passkey = accountPasskeys(device.serverUrl(), phone.vault.files.passkeys()).single()
         device.signInWithPasskey(phone.passkeyClient(verified = true), phone.vault.files.passkeyStores, passkey.store, passkey.name)
         assertTrue(device.signedIn())
     }

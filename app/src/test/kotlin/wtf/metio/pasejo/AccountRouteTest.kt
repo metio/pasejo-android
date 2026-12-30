@@ -10,6 +10,7 @@ import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PendingPasskeySignUp
 
 /**
@@ -139,15 +140,82 @@ class AccountRouteTest {
     }
 
     @Test
-    fun theAccountPasskeyIsTheOneForTheServersHostOrADomainAboveIt() {
+    fun theAccountPasskeysAreThoseOfTheServersHostThenOfDomainsAboveIt() {
         val passkeys = listOf(
             "work" to listOf(FilePasskey("github", "github.com", "me", "Me", "AQ")),
             "passkeys" to listOf(FilePasskey("other", "pasejo.example", "me", "Me", "AQ"), FilePasskey("account", "app.pasejo.org", "me", "Me", "AQ")),
+            "more" to listOf(FilePasskey("parent", "pasejo.org", "me", "Me", "AQ"), FilePasskey("second", "App.Pasejo.org", "you", "You", "AQ")),
         )
-        assertEquals(StoredPasskey("passkeys", "account"), accountPasskey("https://app.pasejo.org", passkeys))
-        assertEquals(StoredPasskey("passkeys", "other"), accountPasskey("https://app.pasejo.example", passkeys))
-        assertEquals(null, accountPasskey("https://evilpasejo.example", passkeys))
-        assertEquals(null, accountPasskey("not a url", passkeys))
+        fun names(server: String) = accountPasskeys(server, passkeys).map { it.store to it.name }
+        assertEquals(listOf("passkeys" to "account", "more" to "second", "more" to "parent"), names("https://app.pasejo.org"))
+        assertEquals(listOf(StoredPasskey("passkeys", "other", "pasejo.example", "me")), accountPasskeys("https://app.pasejo.example", passkeys))
+        assertEquals(listOf("more" to "parent"), names("https://pasejo.org"))
+        assertEquals(emptyList<Pair<String, String>>(), names("https://evilpasejo.example"))
+        assertEquals(emptyList<Pair<String, String>>(), names("not a url"))
+    }
+
+    private val candidates = listOf(
+        StoredPasskey("passkeys", "alice-1", "app.pasejo.org", "alice"),
+        StoredPasskey("passkeys", "bob", "app.pasejo.org", "bob"),
+        StoredPasskey("passkeys", "alice-2", "app.pasejo.org", "alice"),
+        StoredPasskey("passkeys", "alice-3", "pasejo.org", "alice"),
+    )
+
+    /** Signs in with [candidates], refusing those of `refusals`; the outcome and the names tried. */
+    private fun signIn(vararg refusals: Pair<String, PasskeyRefusal>): Pair<Boolean, List<String>> {
+        val tried = mutableListOf<String>()
+        val signedIn = signInWithStored(candidates) { passkey ->
+            tried += passkey.name
+            refusals.toMap()[passkey.name]?.let { throw MobileException.Passkey(it) }
+        }
+        return signedIn to tried
+    }
+
+    @Test
+    fun theFirstPasskeyTheServerTakesSignsIn() {
+        assertEquals(true to listOf("alice-1"), signIn())
+    }
+
+    @Test
+    fun aRefusedPasskeyHandsOverToTheSameAccountsOnly() {
+        assertEquals(true to listOf("alice-1", "alice-2"), signIn("alice-1" to PasskeyRefusal.NOT_ACCEPTED))
+        assertEquals(
+            false to listOf("alice-1", "alice-2", "alice-3"),
+            signIn(
+                "alice-1" to PasskeyRefusal.NOT_ACCEPTED,
+                "alice-2" to PasskeyRefusal.NOT_ACCEPTED,
+                "alice-3" to PasskeyRefusal.OTHER_RELYING_PARTY,
+            ),
+        )
+    }
+
+    @Test
+    fun aPasskeyOfAnotherRelyingPartyRulesOutThatPartysOthers() {
+        assertEquals(true to listOf("alice-1", "alice-3"), signIn("alice-1" to PasskeyRefusal.OTHER_RELYING_PARTY))
+        assertEquals(
+            false to listOf("alice-1", "alice-3"),
+            signIn("alice-1" to PasskeyRefusal.OTHER_RELYING_PARTY, "alice-3" to PasskeyRefusal.OTHER_RELYING_PARTY),
+        )
+    }
+
+    @Test
+    fun anyOtherFailureEndsTheTries() {
+        val refused = runCatching { signIn("alice-1" to PasskeyRefusal.APP_ORIGIN) }.exceptionOrNull()
+        assertEquals(PasskeyRefusal.APP_ORIGIN, (refused as MobileException.Passkey).refusal)
+        var tried = 0
+        val offline = runCatching {
+            signInWithStored(candidates) {
+                tried++
+                throw MobileException.Network("offline")
+            }
+        }.exceptionOrNull()
+        assertTrue("$offline", offline is MobileException.Network)
+        assertEquals(1, tried)
+    }
+
+    @Test
+    fun withoutCandidatesNothingSignsIn() {
+        assertEquals(false, signInWithStored(emptyList()) { throw AssertionError("nothing to try") })
     }
 
     @Test

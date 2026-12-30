@@ -14,7 +14,7 @@ import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
-import wtf.metio.pasejo.core.PasskeyClient
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.SettingsChange
@@ -468,8 +468,11 @@ interface MainEnvironment : Platform {
      */
     fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit)
 
-    /** The client of a passkey ceremony as this app; `verified` says the person authenticated for it. */
-    fun passkeyClient(verified: Boolean): PasskeyClient
+    /**
+     * Signs `device` in with `passkey` of an open store file, as this app
+     * and for a person who just authenticated. Reaches the server.
+     */
+    fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey)
 
     /** Opens the export of a store file in Google Password Manager's format. */
     fun startExport()
@@ -2436,7 +2439,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun signIn() {
         if (working) return
         val device = env.device ?: return
-        accountPasskey(device.serverUrl(), env.vault.files.passkeys())?.let { return signInWithPasskey(device, it) }
+        val candidates = accountPasskeys(device.serverUrl(), env.vault.files.passkeys())
+        if (candidates.isNotEmpty()) return signInWithPasskey(device, candidates)
         work({
             env.persisting {
                 if (!device.connect(null).signsIn) throw NoSignInException(device.serverUrl())
@@ -2448,16 +2452,18 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * Signs in with `passkey`, which an open store file keeps for the
-     * device's server, without a browser. The core signs the assertion as
-     * this app; the authentication before it verifies the person, which the
-     * server requires.
+     * Signs in with one of `candidates`, which open store files keep for
+     * the device's server, without a browser. The core signs the assertion
+     * as this app; the authentication before it verifies the person, which
+     * the server requires.
      */
-    private fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) {
+    private fun signInWithPasskey(device: DeviceInterface, candidates: List<StoredPasskey>) {
         busy(R.string.sign_in_finishing)
-        val files = env.vault.files
-        val client = env.passkeyClient(verified = true)
-        env.withIdentities({ env.persisting { device.signInWithPasskey(client, files.passkeyStores, passkey.store, passkey.name) } }) { result ->
+        env.withIdentities({
+            env.persisting {
+                if (!signInWithStored(candidates) { env.signInWithPasskey(device, it) }) throw MobileException.Passkey(PasskeyRefusal.NOT_ACCEPTED)
+            }
+        }) { result ->
             result.onFailure(::failed)
             result.onSuccess {
                 deviceArrived()

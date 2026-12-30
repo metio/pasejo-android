@@ -400,7 +400,12 @@ class MainActivity : ComponentActivity() {
         override fun startSignUp(request: Boolean) {
             startActivity(signUpIntent().putExtra(SIGN_UP_REQUEST, request))
         }
-        override fun passkeyClient(verified: Boolean) = passkeyClient(appOrigin(this@MainActivity), verified)
+        override fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) = device.signInWithPasskey(
+            passkeyClient(appOrigin(this@MainActivity), verified = true),
+            app.vault.files.passkeyStores,
+            passkey.store,
+            passkey.name,
+        )
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
