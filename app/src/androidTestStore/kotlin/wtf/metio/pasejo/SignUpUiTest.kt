@@ -80,18 +80,37 @@ class SignUpUiTest {
     fun theRecoveryCodesLeaveOnlyOnceKept() {
         var kept = 0
         val codes = (1..10).map { "code-$it" }
-        compose.setContent { PasejoTheme { RecoveryCodesScreen(SignUpUi.RecoveryCodes(codes, lost = false), {}) { kept++ } } }
+        compose.setContent { PasejoTheme { RecoveryCodesScreen(SignUpUi.RecoveryCodes(codes, lost = false), {}, {}, true) { kept++ } } }
         compose.onNodeWithText("code-10").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription(text(R.string.action_back)).assertDoesNotExist()
+        compose.onNodeWithTag("account-page").assertDoesNotExist()
         compose.onNodeWithTag("sign-up-codes-kept").performScrollTo().performClick()
         assertEquals(1, kept)
     }
 
     @Test
-    fun lostRecoveryCodesSaySoAndShowNone() {
-        compose.setContent { PasejoTheme { RecoveryCodesScreen(SignUpUi.RecoveryCodes(emptyList(), lost = true), {}) {} } }
+    fun lostRecoveryCodesSaySoAndLeadToTheAccountPage() {
+        var opened = 0
+        val ui = SignUpUi.RecoveryCodes(emptyList(), lost = true, problem = "no browser")
+        compose.setContent { PasejoTheme { RecoveryCodesScreen(ui, {}, { opened++ }, phonePasskeySignsIn = true) {} } }
         compose.onNodeWithText(text(R.string.sign_up_codes_lost)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.account_page_phone_passkey)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("no browser").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("sign-up-codes").assertDoesNotExist()
+        compose.onNodeWithTag("account-page").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, opened) }
+    }
+
+    @Test
+    fun lostRecoveryCodesNameTheDevicesThatReplaceThemWhereNoBrowserUsesThePasskey() {
+        var kept = 0
+        val ui = SignUpUi.RecoveryCodes(emptyList(), lost = true)
+        compose.setContent { PasejoTheme { RecoveryCodesScreen(ui, {}, {}, phonePasskeySignsIn = false) { kept++ } } }
+        compose.onNodeWithText(text(R.string.sign_up_codes_lost_elsewhere)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.sign_up_codes_lost)).assertDoesNotExist()
+        compose.onNodeWithTag("account-page").assertDoesNotExist()
+        compose.onNodeWithTag("sign-up-codes-kept").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, kept) }
     }
 
     @Test
