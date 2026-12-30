@@ -260,4 +260,6 @@ fun gitErrorText(error: GitException): Pair<Int, List<Any>> = when (error) {
     is GitException.Locked -> R.string.error_locked to emptyList()
     is GitException.NotFound -> R.string.error_not_found to emptyList()
     is GitException.Merge -> R.string.git_merge_failed to emptyList()
+    // Only a device that insists on a post-quantum key exchange refuses a host for it, and the app leaves that off.
+    is GitException.KeyExchangeRefused -> R.string.error_unexpected to emptyList()
 }

@@ -78,8 +78,8 @@ class GoogleCsvCoreTest {
 
         val reader = FileStores()
         reader.open(file.id, file.label, documents.bytes.getValue(file.uri), identity)
-        assertEquals("old", reader.reveal(file.id, "bank.example"))
-        val mail = reader.reveal(file.id, "Mail")
+        assertEquals("old", String(reader.reveal(file.id, "bank.example")))
+        val mail = String(reader.reveal(file.id, "Mail"))
         assertTrue(mail, mail.startsWith("m1\nusername: me\nurl: androidapp://com.example.mail\nandroid-cert: 00:01:02:03:"))
     }
 
@@ -99,7 +99,7 @@ class GoogleCsvCoreTest {
         val (source, _) = source()
         source.setSecret(file.id, "shop", "s1\nusername: me\nurl: https://shop.example")
         val export = source.exportGoogleCsv(file.id)
-        assertEquals("name,url,username,password,note\nbank.example,,,old,\nshop,https://shop.example,me,s1,\n", export.csv)
+        assertEquals("name,url,username,password,note\nbank.example,,,old,\nshop,https://shop.example,me,s1,\n", String(export.csv))
         assertEquals(listOf("bank.example"), export.withoutUrl)
     }
 }

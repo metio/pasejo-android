@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">Este sitio no puede usar las llaves de acceso de la parte que confía que indica.</string>
     <string name="passkey_excluded">Un almacén ya contiene una llave de acceso de esta cuenta.</string>
     <string name="passkey_not_offered">pasejo no ofrece esta llave de acceso aquí.</string>
+    <string name="passkey_verification_required">La llave de acceso necesita tu confirmación en este teléfono y pasejo no la ha recibido.</string>
     <string name="provider_service">Llaves de acceso de pasejo</string>
     <string name="provider_sign_in_subtitle">Iniciar sesión con una llave de acceso</string>
     <string name="provider_create_subtitle">Crear una llave de acceso</string>

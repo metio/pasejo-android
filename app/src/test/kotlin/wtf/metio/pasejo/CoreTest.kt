@@ -75,10 +75,10 @@ class CoreTest {
         val defaults = passwordDefaults()
         assertEquals(25u, defaults.length)
         assertTrue(defaults.strict)
-        val password = generatePassword(defaults)
+        val password = String(generatePassword(defaults))
         assertEquals(25, password.length)
         assertFalse(password.any { it in "iI1loO0\"'`|" })
-        assertTrue(generatePassword(defaults.copy(length = 9u, symbols = true)).length == 9)
+        assertEquals(9, String(generatePassword(defaults.copy(length = 9u, symbols = true))).length)
     }
 
     @Test

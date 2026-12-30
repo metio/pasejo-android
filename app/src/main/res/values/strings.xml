@@ -517,6 +517,7 @@
     <string name="passkey_origin_mismatch">This site may not use the passkeys of the relying party it names.</string>
     <string name="passkey_excluded">A store already holds a passkey of this account.</string>
     <string name="passkey_not_offered">pasejo does not offer this passkey here.</string>
+    <string name="passkey_verification_required">The passkey needs your confirmation on this phone, and pasejo did not get it.</string>
     <string name="provider_service">pasejo passkeys</string>
     <string name="provider_sign_in_subtitle">Sign in with a passkey</string>
     <string name="provider_create_subtitle">Create a passkey</string>

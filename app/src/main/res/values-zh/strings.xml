@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">此网站不能使用其所指定依赖方的通行密钥。</string>
     <string name="passkey_excluded">存储库中已有此账号的通行密钥。</string>
     <string name="passkey_not_offered">pasejo 不在此处提供此通行密钥。</string>
+    <string name="passkey_verification_required">此通行密钥需要你在此手机上确认身份，但 pasejo 没有收到确认。</string>
     <string name="provider_service">pasejo 通行密钥</string>
     <string name="provider_sign_in_subtitle">使用通行密钥登录</string>
     <string name="provider_create_subtitle">创建通行密钥</string>
