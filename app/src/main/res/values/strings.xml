@@ -283,6 +283,12 @@
     <string name="this_phone_key_purpose">Lets computers add this phone to a store</string>
     <string name="this_phone_repositories">Repositories</string>
     <string name="this_phone_no_repositories">No store syncs with a git repository yet.</string>
+    <string name="account_section">Account</string>
+    <string name="account_page_explanation">Manage your account’s passkeys and recovery codes on its page at %1$s.</string>
+    <string name="account_page_phone_passkey">The passkey on this phone signs you in there once pasejo is turned on as a passkey provider in the system’s settings and the browser is one pasejo trusts.</string>
+    <string name="account_page_other_passkey">On this Android version, browsers cannot use the passkey on this phone. Signing in there takes a passkey kept elsewhere or a recovery code.</string>
+    <string name="account_page_removed">If you remove a passkey there, it stays in this phone’s store file.</string>
+    <string name="action_account_page">Open account page</string>
     <string name="key_show_full">Show full key</string>
     <string name="key_hide_full">Hide full key</string>
     <string name="key_type_ssh">SSH key, %1$s</string>

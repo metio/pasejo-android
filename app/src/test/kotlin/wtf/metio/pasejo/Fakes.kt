@@ -1382,6 +1382,13 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         confirmation?.let(done) ?: prompts.addLast(done)
     }
 
+    /** The questions to the server that wait for their answer, oldest first; they are no requests. */
+    val serverQuestions = ArrayDeque<(Result<ServerInfo>) -> Unit>()
+    override fun askServer(done: (Result<ServerInfo>) -> Unit) {
+        fake.state()
+        serverQuestions += done
+    }
+
     /** Why the server refuses each passkey, by the passkey's name; one without a refusal signs in. */
     val passkeyRefusals = mutableMapOf<String, Throwable>()
 

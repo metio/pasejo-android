@@ -260,7 +260,9 @@ sealed interface Route {
      * on a computer, and the [repositories] it syncs with their deploy
      * keys, and whether pasejo fills logins through [autofill]. Without
      * keys there is no recipient and no command.
-     * [rotation] says how far a replacement of the key got.
+     * [rotation] says how far a replacement of the key got. [accountPage]
+     * is the page of the person's account on the server, `null` while the
+     * server has not said that it has one.
      */
     data class ThisPhone(
         val recipient: String?,
@@ -269,6 +271,7 @@ sealed interface Route {
         val repositories: List<RepositoryRow>,
         val autofill: AutofillStatus,
         val rotation: String? = null,
+        val accountPage: String? = null,
     ) : Route
 
     /**
@@ -471,6 +474,13 @@ interface MainEnvironment : Platform {
     fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit)
 
     /**
+     * Asks the server of [device] about itself without counting among
+     * [requests], so no screen waits for the answer; `done` gets it on the
+     * main thread. Reads the device, so it is called while no request runs.
+     */
+    fun askServer(done: (Result<ServerInfo>) -> Unit)
+
+    /**
      * Signs `device` in with `passkey` of an open store file, as this app
      * and for a person who just authenticated. Reaches the server.
      */
@@ -589,6 +599,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * asked for during the authentication follows the answer at once.
      */
     private var passkeyRefused = false
+
+    private enum class Asking { RUNNING, FAILED, ANSWERED }
+
+    /**
+     * Whether the server of [device] has an account page, as asked after the
+     * [locks]th lock: its [url] once the server answered that it has one.
+     */
+    private data class AccountPage(val device: DeviceInterface, val locks: Int, val asking: Asking, val url: String? = null)
+
+    private var accountPage: AccountPage? = null
 
     /** What the repository form holds while no deploy key exists, or while the person edits it. */
     private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
@@ -994,16 +1014,52 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         )
     }
 
+    /**
+     * The account page of the server, once the server said that it has one.
+     * It is asked once per unlock beside the requests, so the screen neither
+     * waits for the answer nor holds back what the person does meanwhile.
+     */
+    private fun accountPage(): String? {
+        val device = env.device ?: return null
+        val known = accountPage?.takeIf { it.device === device }
+        if (known?.asking == Asking.RUNNING) return null
+        if (known?.locks == env.locks) return known.url
+        val url = accountPageUrl(device.serverUrl())
+        val asked = AccountPage(device, env.locks, Asking.RUNNING)
+        accountPage = asked
+        env.askServer { result ->
+            // The device this answers for may be gone.
+            if (accountPage !== asked) return@askServer
+            accountPage = result.fold(
+                { asked.copy(asking = Asking.ANSWERED, url = url.takeIf { _ -> it.passkeys }) },
+                { asked.copy(asking = Asking.FAILED) },
+            )
+            // Any other screen may show a value that a redraw hides.
+            if (ui.route is Route.ThisPhone) render()
+        }
+        return null
+    }
+
+    /** Opens the page of the person's account in the browser. */
+    fun openAccountPage() {
+        val url = (ui.route as? Route.ThisPhone)?.accountPage ?: return
+        runCatching { env.browse(url) }.onFailure(::failed)
+    }
+
     /** This phone's screen; reading the recipient from the key store is a request of its own. */
     private fun phoneRoute(): Route {
+        // Asked first, since it reads the device, which the recipient's request holds.
+        val page = accountPage()
         val name = env.deviceName
         val repositories = env.vault.files.listed().mapNotNull { file ->
             file.git?.let { RepositoryRow(file.id, file.label, KeyFingerprints.short(it.publicKey)) }
         }
         val autofill = autofillStatus(env.autofill())
-        if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories, autofill)
+        if (env.keyTier == null) return Route.ThisPhone(null, name, null, repositories, autofill, accountPage = page)
         val known = recipient
-        if (known != null) return Route.ThisPhone(known, name, recipientCommand(known, name), repositories, autofill, rotationNotice(env.vault.keyRotation))
+        if (known != null) {
+            return Route.ThisPhone(known, name, recipientCommand(known, name), repositories, autofill, rotationNotice(env.vault.keyRotation), page)
+        }
         work({ env.recipient() }) { result ->
             result.fold(
                 {
@@ -1186,8 +1242,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    /** Opens the screen that shows this phone as a recipient. */
+    /** Opens the screen that shows this phone as a recipient, and asks a server that did not answer again. */
     fun openPhone() {
+        if (accountPage?.asking == Asking.FAILED) accountPage = null
         phoneOpen = true
         render()
     }
@@ -2350,6 +2407,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun reset() = work({ env.reset() }) {
         passkeyRefused = false
+        accountPage = null
         joinProblem = null
         unenrolled = false
         adding = false
@@ -2385,6 +2443,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun forgetServer() = work({ env.forgetServer() }) { result ->
         result.onFailure(::failed)
         passkeyRefused = false
+        accountPage = null
         joinProblem = null
         unenrolled = false
         connecting = false

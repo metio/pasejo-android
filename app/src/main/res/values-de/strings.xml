@@ -281,6 +281,12 @@
     <string name="this_phone_key_purpose">Damit können Computer dieses Telefon zu einem Speicher hinzufügen</string>
     <string name="this_phone_repositories">Repositorys</string>
     <string name="this_phone_no_repositories">Noch kein Speicher wird mit einem Git-Repository synchronisiert.</string>
+    <string name="account_section">Konto</string>
+    <string name="account_page_explanation">Verwalte die Passkeys und Wiederherstellungscodes deines Kontos auf seiner Seite unter %1$s.</string>
+    <string name="account_page_phone_passkey">Der Passkey auf diesem Telefon meldet dich dort an, sobald pasejo in den Systemeinstellungen als Passkey-Anbieter eingeschaltet ist und pasejo dem Browser vertraut.</string>
+    <string name="account_page_other_passkey">Mit dieser Android-Version können Browser den Passkey auf diesem Telefon nicht verwenden. Für die Anmeldung dort brauchst du einen Passkey, der anderswo liegt, oder einen Wiederherstellungscode.</string>
+    <string name="account_page_removed">Wenn du dort einen Passkey entfernst, bleibt er in der Speicherdatei dieses Telefons.</string>
+    <string name="action_account_page">Kontoseite öffnen</string>
     <string name="key_show_full">Ganzen Schlüssel zeigen</string>
     <string name="key_hide_full">Ganzen Schlüssel ausblenden</string>
     <string name="key_type_ssh">SSH-Schlüssel, %1$s</string>

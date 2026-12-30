@@ -281,6 +281,12 @@
     <string name="this_phone_key_purpose">让电脑把这部手机添加到存储库</string>
     <string name="this_phone_repositories">仓库</string>
     <string name="this_phone_no_repositories">还没有与 Git 仓库同步的存储库。</string>
+    <string name="account_section">账号</string>
+    <string name="account_page_explanation">在账号页面 %1$s 上管理你账号的通行密钥和恢复码。</string>
+    <string name="account_page_phone_passkey">在系统设置中将 pasejo 启用为通行密钥提供方，并使用 pasejo 信任的浏览器后，即可用这部手机上的通行密钥在那里登录。</string>
+    <string name="account_page_other_passkey">在此 Android 版本上，浏览器无法使用这部手机上的通行密钥。在那里登录需要保存在别处的通行密钥或恢复码。</string>
+    <string name="account_page_removed">如果你在那里移除通行密钥，它仍会留在这部手机的存储库文件中。</string>
+    <string name="action_account_page">打开账号页面</string>
     <string name="key_show_full">显示完整密钥</string>
     <string name="key_hide_full">隐藏完整密钥</string>
     <string name="key_type_ssh">SSH 密钥，%1$s</string>

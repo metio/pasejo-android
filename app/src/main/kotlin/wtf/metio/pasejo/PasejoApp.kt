@@ -22,6 +22,7 @@ import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.verifyAppDomain
 import wtf.metio.pasejo.git.GitStores
 
@@ -52,6 +53,10 @@ class PasejoApp : Application() {
     // its network timeouts, so it waits on a thread of its own instead of
     // the main thread or behind queued requests.
     private val locker = Executors.newSingleThreadExecutor()
+
+    // A question to the server that no screen waits for, so it holds up neither
+    // the worker's requests nor a lock.
+    private val asker = Executors.newSingleThreadExecutor()
 
     /** How often the stores were locked; an unlock that saw a lock while it ran closes them again. */
     private val lockCount = java.util.concurrent.atomic.AtomicInteger()
@@ -380,6 +385,19 @@ class PasejoApp : Application() {
                 shortenTo(unlockSeconds())
                 requests.finished({ done(result) }) { onChange?.invoke() }
             }
+        }
+    }
+
+    /**
+     * Asks the device's server about itself beside the app's requests and
+     * hands the answer to `done` on the main thread; see [serverInfo]. Reads
+     * the device's state, so it is called while no request runs.
+     */
+    fun askServer(done: (Result<ServerInfo>) -> Unit) {
+        val state = checkNotNull(device).state()
+        asker.execute {
+            val result = runCatching { serverInfo(state, keys.signer(), TrustAnchors.system()) }
+            main.post { done(result) }
         }
     }
 

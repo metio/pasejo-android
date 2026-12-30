@@ -499,7 +499,10 @@ fun AddRecipientScreen(
  * store on a computer, then the stores it syncs with git repositories,
  * each with its deploy key's fingerprint. Without keys it says so and
  * offers nothing to copy. With `onRotate` the key card offers to replace
- * the key, and `rotation` says how far a replacement got.
+ * the key, and `rotation` says how far a replacement got. With
+ * `accountPage` the screen leads to the account's page on the server;
+ * `phonePasskeySignsIn` says whether browsers on this phone can use the
+ * passkeys pasejo stores.
  */
 @Composable
 fun ThisPhoneScreen(
@@ -515,6 +518,9 @@ fun ThisPhoneScreen(
     onChromeSettings: (String) -> Unit = {},
     onRotate: (() -> Unit)? = null,
     rotation: String? = null,
+    accountPage: String? = null,
+    onAccountPage: () -> Unit = {},
+    phonePasskeySignsIn: Boolean = false,
 ) = Page(title = stringResource(R.string.this_phone_title), onBack = onBack) {
     Text(stringResource(R.string.this_phone_explanation), style = MaterialTheme.typography.bodyMedium)
     if (recipient == null) {
@@ -534,6 +540,7 @@ fun ThisPhoneScreen(
         Text(deviceName, Modifier.testTag("device-name"), style = MaterialTheme.typography.bodyLarge)
     }
     if (autofill != null) AutofillSection(autofill, onChooseService, onChromeSettings)
+    if (accountPage != null) AccountSection(accountPage, phonePasskeySignsIn, onAccountPage)
     if (command != null) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(stringResource(R.string.add_file_command))
@@ -566,6 +573,25 @@ fun ThisPhoneScreen(
         }
     }
 }
+
+/**
+ * The way to the account's page `url` on the server: what it is for, who can sign in
+ * there from this phone, and what stays here when a passkey is removed there.
+ */
+@Composable
+private fun AccountSection(url: String, phonePasskeySignsIn: Boolean, onOpen: () -> Unit) =
+    Column(Modifier.testTag("account"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle(stringResource(R.string.account_section))
+        Text(stringResource(R.string.account_page_explanation, url), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(if (phonePasskeySignsIn) R.string.account_page_phone_passkey else R.string.account_page_other_passkey),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(stringResource(R.string.account_page_removed), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onOpen, modifier = Modifier.testTag("account-page")) {
+            Text(stringResource(R.string.action_account_page))
+        }
+    }
 
 /** The smartphone glyph of the "This phone" action. */
 @Composable

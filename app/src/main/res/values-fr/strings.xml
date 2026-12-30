@@ -281,6 +281,12 @@
     <string name="this_phone_key_purpose">Permet aux ordinateurs d’ajouter ce téléphone à un coffre</string>
     <string name="this_phone_repositories">Dépôts</string>
     <string name="this_phone_no_repositories">Aucun coffre n’est encore synchronisé avec un dépôt git.</string>
+    <string name="account_section">Compte</string>
+    <string name="account_page_explanation">Gérez les clés d’accès et les codes de récupération de votre compte sur sa page : %1$s.</string>
+    <string name="account_page_phone_passkey">La clé d’accès de ce téléphone vous y connecte dès que pasejo est activé comme fournisseur de clés d’accès dans les réglages du système et que pasejo fait confiance au navigateur.</string>
+    <string name="account_page_other_passkey">Sur cette version d’Android, les navigateurs ne peuvent pas utiliser la clé d’accès de ce téléphone. Pour s’y connecter, il faut une clé d’accès conservée ailleurs ou un code de récupération.</string>
+    <string name="account_page_removed">Si vous y supprimez une clé d’accès, elle reste dans le fichier de coffre de ce téléphone.</string>
+    <string name="action_account_page">Ouvrir la page du compte</string>
     <string name="key_show_full">Afficher la clé complète</string>
     <string name="key_hide_full">Masquer la clé complète</string>
     <string name="key_type_ssh">Clé SSH, %1$s</string>

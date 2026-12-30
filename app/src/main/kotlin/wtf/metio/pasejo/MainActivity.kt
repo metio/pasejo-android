@@ -17,11 +17,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import javax.crypto.Cipher
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.TransferMode
 
 /**
@@ -235,6 +237,9 @@ class MainActivity : ComponentActivity() {
                 onChromeSettings = { AutofillSettings.openChrome(this, it) },
                 onRotate = model::rotateKey,
                 rotation = current.rotation,
+                accountPage = current.accountPage,
+                onAccountPage = model::openAccountPage,
+                phonePasskeySignsIn = booleanResource(R.bool.credential_provider),
             )
             is Route.Organization -> OrganizationScreen(
                 current.org,
@@ -407,6 +412,7 @@ class MainActivity : ComponentActivity() {
             passkey.store,
             passkey.name,
         )
+        override fun askServer(done: (Result<ServerInfo>) -> Unit) = app.askServer(done)
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))

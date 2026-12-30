@@ -140,6 +140,12 @@ class AccountRouteTest {
     }
 
     @Test
+    fun theAccountPageLiesBelowTheServersUrl() {
+        assertEquals("https://pasejo.example/auth/account", accountPageUrl("https://pasejo.example"))
+        assertEquals("https://example.org/pasejo/auth/account", accountPageUrl("https://example.org/pasejo/"))
+    }
+
+    @Test
     fun theAccountPasskeysAreThoseOfTheServersHostThenOfDomainsAboveIt() {
         val passkeys = listOf(
             "work" to listOf(FilePasskey("github", "github.com", "me", "Me", "AQ")),
