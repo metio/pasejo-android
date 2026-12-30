@@ -30,10 +30,11 @@ import wtf.metio.pasejo.core.OrgRole
 import wtf.metio.pasejo.core.StoreRoleKind
 
 /**
- * The organization of the server device, read-only: its members, active
- * devices, the waiting devices the server lists to this phone, teams and
- * stores with their grants. [org] is what the last load left, shown
- * beside a [problem] of a later one; Refresh reads it again.
+ * The organization of the server device: its members, active devices, the
+ * waiting devices the server lists to this phone, teams and stores with
+ * their grants, all read-only, and the way to its settings. [org] is what
+ * the last load left, shown beside a [problem] of a later one; Refresh
+ * reads it again.
  */
 @Composable
 fun OrganizationScreen(
@@ -41,17 +42,35 @@ fun OrganizationScreen(
     loading: Boolean,
     problem: String?,
     onRefresh: () -> Unit,
+    onSettings: () -> Unit,
     onBack: () -> Unit,
 ) = Page(
     title = org?.name?.ifEmpty { null } ?: stringResource(R.string.organization_title),
     onBack = onBack,
-    actions = {
-        IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("organization-refresh")) {
-            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.organization_refresh))
-        }
-    },
+    actions = { RefreshAction(loading, onRefresh) },
 ) {
-    if (loading && org == null) {
+    LoadState(org != null, loading, problem, onRefresh)
+    if (org != null) {
+        Card(onClick = onSettings, enabled = !loading, modifier = Modifier.fillMaxWidth().testTag("organization-settings")) {
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_title)) },
+                supportingContent = { Text(stringResource(R.string.settings_entry_note)) },
+            )
+        }
+        Sections(org)
+    }
+}
+
+/** The top bar's button that reads the organization again. */
+@Composable
+fun RefreshAction(loading: Boolean, onRefresh: () -> Unit) = IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("organization-refresh")) {
+    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.organization_refresh))
+}
+
+/** What a load of the organization is doing: a spinner before the first content, and why the last load failed with a way to try again. */
+@Composable
+fun LoadState(content: Boolean, loading: Boolean, problem: String?, onRetry: () -> Unit) {
+    if (loading && !content) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
             Text(stringResource(R.string.organization_reading), style = MaterialTheme.typography.bodyLarge)
@@ -59,11 +78,10 @@ fun OrganizationScreen(
     }
     if (problem != null) {
         Notice(problem, Tone.ERROR, Icons.Filled.Warning)
-        OutlinedButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("organization-retry")) {
+        OutlinedButton(onClick = onRetry, enabled = !loading, modifier = Modifier.testTag("organization-retry")) {
             Text(stringResource(R.string.action_retry))
         }
     }
-    if (org != null) Sections(org)
 }
 
 @Composable

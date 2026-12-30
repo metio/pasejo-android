@@ -28,6 +28,10 @@ open class AppPlatform(private val activity: Activity, private val moveKeys: Boo
     override fun describe(error: Throwable) = activity.describe(error)
     override fun authenticate(done: (Result<() -> Identities>) -> Unit) = Unlocker.identities(activity, moveKeys, done)
 
+    /** Asks the person to authenticate, with `subtitle` saying for what, without opening the identities. */
+    fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) =
+        Unlocker.authenticate(activity, cipher = null, subtitle = subtitle) { done(it.map { }) }
+
     // Results reach the screen even after its activity is gone, so an
     // unlock that finishes after a rotation still starts its period.
     override fun <T> background(work: () -> T, done: (Result<T>) -> Unit) = app.background(work, done)

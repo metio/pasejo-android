@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import wtf.metio.pasejo.core.GrantHolder
 import wtf.metio.pasejo.core.OrgAdminView
 import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.OrgSettings
 import wtf.metio.pasejo.core.StoreRoleKind
 
 /**
@@ -21,6 +22,17 @@ data class Organization(
     val pending: List<OrgPending>,
     val teams: List<OrgTeam>,
     val stores: List<OrgStore>,
+    /** The organization's own settings, whatever a stricter policy makes of them on this phone. */
+    val settings: OrgSettings,
+    /** Whether this phone's user is an admin, who alone may change the settings. */
+    val admin: Boolean,
+    /**
+     * How many admins can sign a change: those with an active device that is
+     * no paper device. A change that needs a second admin needs two of them.
+     */
+    val signingAdmins: Int,
+    /** Whether the recovery recipient is a classic key, with which the log refuses post-quantum wrappings. */
+    val classicRecovery: Boolean,
 )
 
 /** A member with its display [name], its devices' labels and its teams' names; [you] marks this phone's user. */
@@ -82,7 +94,7 @@ data class OrgGrant(
 fun shortId(id: String): String = id.take(8)
 
 /** A core timestamp as the platform takes it; one beyond [Long] stays the latest time instead of turning negative. */
-private fun ULong.millis(): Long = coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
+fun ULong.millis(): Long = coerceAtMost(Long.MAX_VALUE.toULong()).toLong()
 
 /**
  * Shapes `view` for the screen. `labels` maps the IDs of the stores this
@@ -96,6 +108,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
     val me = view.devices.firstOrNull { it.device == self }?.user ?: view.pending.firstOrNull { it.device == self }?.user
     val myTeams = view.teams.filter { me != null && me in it.members }.map { it.team }.toSet()
     val teamNames = view.teams.associate { it.team to it.name.ifEmpty { shortId(it.team) } }
+    val admins = view.members.filter { it.role == OrgRole.ADMIN }.map { it.user }.toSet()
     return Organization(
         name = view.name,
         members = view.members.map {
@@ -147,6 +160,10 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 },
             )
         },
+        settings = view.settings,
+        admin = me != null && me in admins,
+        signingAdmins = view.devices.filter { !it.paper && it.user in admins }.distinctBy { it.user }.size,
+        classicRecovery = view.recovery?.let { !postQuantumRecipient(it) } == true,
     )
 }
 

@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
+import wtf.metio.pasejo.core.AdminRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PlanRefusal
@@ -40,6 +41,21 @@ class ErrorsTest {
         val texts = PlanRefusal.entries.map { errorText(MobileException.Plan(it)).first }
         assertEquals(PlanRefusal.entries.size, texts.distinct().size)
         assertEquals(false, R.string.error_unexpected in texts)
+    }
+
+    @Test
+    fun everyAdminRefusalHasAText() {
+        fun text(refusal: AdminRefusal) = errorText(MobileException.Admin(refusal))
+        assertEquals(R.string.admin_unchanged to emptyList<Any>(), text(AdminRefusal.Unchanged))
+        assertEquals(R.string.admin_not_admin to emptyList<Any>(), text(AdminRefusal.NotAdmin))
+        val others = listOf(
+            AdminRefusal.UnknownDevice("d"), AdminRefusal.UnknownTeam("t"), AdminRefusal.UnknownStore("s"), AdminRefusal.NotMember("u"),
+            AdminRefusal.Attestation("r"), AdminRefusal.NotPaper, AdminRefusal.TeamExists("t"), AdminRefusal.InvalidPolicyKey("k"),
+            AdminRefusal.UnknownPolicyKey("k"), AdminRefusal.InvalidPolicyValue("k"), AdminRefusal.RepeatedPolicyKey("k"),
+            AdminRefusal.NotJson("k"), AdminRefusal.BadSignature, AdminRefusal.FingerprintMismatch, AdminRefusal.NotPending("d"),
+            AdminRefusal.UnknownProposal("p"),
+        )
+        for (refusal in others) assertEquals(refusal.toString(), R.string.admin_refused to emptyList<Any>(), text(refusal))
     }
 
     @Test

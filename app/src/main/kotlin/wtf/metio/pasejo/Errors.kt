@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.AdminRefusal
 import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.InvalidReason
@@ -47,6 +48,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Import -> importRefusalText(error.refusal)
     is MobileException.Passkey -> passkeyRefusalText(error.refusal) to emptyList()
     is MobileException.Founding -> foundingRefusalText(error.refusal)
+    is MobileException.Admin -> adminRefusalText(error.refusal) to emptyList()
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -91,6 +93,17 @@ fun foundingRefusalText(refusal: FoundingRefusal): Pair<Int, List<Any>> = when (
     FoundingRefusal.NO_REQUESTS -> R.string.founding_no_requests to emptyList()
     FoundingRefusal.NOTE_TOO_LONG -> R.string.founding_note_too_long to listOf(maxFoundingNote().toInt())
     FoundingRefusal.NOTE_CONTROL_CHARACTER -> R.string.founding_note_control to emptyList()
+}
+
+/**
+ * Why the core refused a change of the organization before signing it. A
+ * change by somebody who is no admin mostly fails in the log's rules
+ * instead, as [MobileException.Refused].
+ */
+fun adminRefusalText(refusal: AdminRefusal): Int = when (refusal) {
+    AdminRefusal.Unchanged -> R.string.admin_unchanged
+    AdminRefusal.NotAdmin -> R.string.admin_not_admin
+    else -> R.string.admin_refused
 }
 
 /** The text of a request the organization's plan refused. */

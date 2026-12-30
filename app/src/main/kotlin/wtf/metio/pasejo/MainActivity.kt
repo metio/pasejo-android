@@ -240,6 +240,20 @@ class MainActivity : ComponentActivity() {
                 current.problem,
                 onRefresh = model::refreshOrganization,
                 onBack = model::back,
+                onSettings = model::openSettings,
+            )
+            is Route.OrganizationSettings -> OrganizationSettingsScreen(
+                current,
+                onEdit = model::editSettings,
+                onReview = model::reviewSettings,
+                onRefresh = model::refreshOrganization,
+                onBack = model::back,
+            )
+            is Route.SettingsReview -> SettingsReviewScreen(
+                current.review,
+                current.sending,
+                onConfirm = model::confirmSettings,
+                onBack = model::back,
             )
             is Route.Entries -> EntriesScreen(
                 current.store,

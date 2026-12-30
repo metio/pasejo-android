@@ -335,13 +335,49 @@ class FakeDevice : DeviceInterface {
         return adminView
     }
 
-    // Changing the organization has screens of its own that no test here drives.
-    override fun administerOrg(change: OrgChange): ChangeOutcome = unused()
+    /** The settings changes sent, in order; a recorded one shows in [adminView]. */
+    val settingsChanges = mutableListOf<SettingsChange>()
+
+    /** What [administerOrg] answers, or throws while [administerError] is set. */
+    var changeOutcome: ChangeOutcome = ChangeOutcome.Recorded
+    var administerError: Throwable? = null
+
+    /** Runs before [administerOrg] answers, standing for what another admin changed meanwhile. */
+    var onAdminister: () -> Unit = {}
+    override fun administerOrg(change: OrgChange): ChangeOutcome {
+        call("administerOrg")
+        val settings = (change as? OrgChange.ChangeSettings)?.change ?: unused()
+        settingsChanges += settings
+        onAdminister()
+        administerError?.let { throw it }
+        if (changeOutcome == ChangeOutcome.Recorded) adminView = adminView.copy(settings = adminView.settings.with(settings))
+        return changeOutcome
+    }
+
+    /** The changes waiting for a second admin; asking for them fails with [proposalsError] while it is set. */
+    var waiting = emptyList<ProposalView>()
+    var proposalsError: Throwable? = null
+    var proposalsAsked = 0
+    override fun proposals(): List<ProposalView> {
+        call("proposals")
+        proposalsAsked++
+        proposalsError?.let { throw it }
+        return waiting
+    }
+
+    /** What [settingsNotices] answers, and the changes it was asked about, in order. */
+    var notices = emptyList<SettingsNotice>()
+    val noticesAsked = mutableListOf<SettingsChange>()
+    override fun settingsNotices(change: SettingsChange): List<SettingsNotice> {
+        call("settingsNotices")
+        noticesAsked += change
+        return notices
+    }
+
+    // No screen co-signs a proposal or runs the pending actions.
     override fun cosign(proposal: String) = unused()
     override fun pendingActions(): List<PendingAction> = unused()
-    override fun proposals(): List<ProposalView> = unused()
     override fun runOrgActions(): List<ActionOutcome> = unused()
-    override fun settingsNotices(change: SettingsChange): List<SettingsNotice> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), writable = writable && !offline)).also { call("stores") }
@@ -1213,6 +1249,14 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override fun startSignUp(request: Boolean) {
         signUpsStarted++
         if (request) requestsStarted++
+    }
+    /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
+    var confirmation: Result<Unit>? = Result.success(Unit)
+    val prompts = ArrayDeque<(Result<Unit>) -> Unit>()
+    var confirmations = 0
+    override fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) {
+        confirmations++
+        confirmation?.let(done) ?: prompts.addLast(done)
     }
     override fun passkeyClient(verified: Boolean) = PasskeyClient("android:apk-key-hash:test", MainActivity.REDIRECT, verified)
 
