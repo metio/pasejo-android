@@ -51,10 +51,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import wtf.metio.pasejo.core.DeviceApproval
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.OrgSettings
 import wtf.metio.pasejo.core.PasswordOptions
+import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.SettingsChange
+import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.StoreView
 
@@ -1037,12 +1042,16 @@ class ScreensUiTest {
             ),
             OrgStore("s2", "s2", open = false, grants = emptyList()),
         ),
+        settings = OrgSettings(DeviceApproval.MANUAL, twoAdmin = false, autoJoin = false, offlineReads = true, pqWrappings = false),
+        admin = true,
+        signingAdmins = 1,
+        classicRecovery = false,
     )
 
     @Test
     fun theOrganizationShowsEverySectionAndMarksThisPhoneItsUserAndExpiredGrants() {
         compose.setContent {
-            PasejoTheme { OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onBack = {}) }
+            PasejoTheme { OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}) }
         }
         compose.onNodeWithText("Acme").assertIsDisplayed()
         listOf(
@@ -1060,9 +1069,146 @@ class ScreensUiTest {
     }
 
     @Test
+    fun theOrganizationLeadsToItsSettingsOnceItIsRead() {
+        var opened = 0
+        var loading by mutableStateOf(true)
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(organization, loading, problem = null, onRefresh = {}, onSettings = { opened++ }, onBack = {}) }
+        }
+        compose.onNodeWithTag("organization-settings").assertIsNotEnabled()
+        loading = false
+        compose.onNodeWithTag("organization-settings").performClick()
+        compose.waitUntil(5_000) { opened == 1 }
+    }
+
+    private val policy = PolicyView(300u, true, 20u, false, true, false, "any", null, false, listOf("new_key"))
+
+    private fun settingsRoute(org: Organization, waiting: WaitingChanges? = null, outcome: SettingsOutcome? = null) = Route.OrganizationSettings(
+        org = org,
+        waiting = waiting,
+        draft = SettingsDraft(),
+        policies = policiesOf(policy, ManagedConfig(offlineReads = false), org.settings.offlineReads),
+        loading = false,
+        problem = null,
+        outcome = outcome,
+    )
+
+    @Test
+    fun anAdminChangesTheSettingsAndReviewsOnlyAChange() {
+        var route by mutableStateOf(settingsRoute(organization))
+        var reviews = 0
+        compose.setContent {
+            PasejoTheme {
+                OrganizationSettingsScreen(route, onEdit = { route = route.copy(draft = it) }, onReview = { reviews++ }, onRefresh = {}, onBack = {})
+            }
+        }
+        compose.onNodeWithTag("settings-review").assertIsNotEnabled()
+        compose.onNodeWithTag("setting-approval-manual").assertIsSelected()
+        compose.onNodeWithTag("setting-offline-reads").assertIsOn()
+        compose.onNodeWithTag("setting-auto-join").assertIsOff().performScrollTo().performClick()
+        compose.waitUntil(5_000) { route.draft == SettingsDraft(autoJoin = true) }
+        compose.onNodeWithTag("setting-auto-join").assertIsOn()
+        compose.onNodeWithTag("settings-review").assertIsEnabled().performScrollTo().performClick()
+        compose.waitUntil(5_000) { reviews == 1 }
+        compose.onNodeWithTag("setting-auto-join").performScrollTo().performClick()
+        compose.waitUntil(5_000) { route.draft == SettingsDraft(autoJoin = false) }
+        compose.onNodeWithTag("settings-review").assertIsNotEnabled()
+        compose.onNodeWithTag("setting-approval-automatic").performScrollTo().performClick()
+        compose.waitUntil(5_000) { route.draft.deviceApproval == DeviceApproval.AUTOMATIC }
+        compose.onNodeWithTag("setting-approval-automatic").assertIsSelected()
+        compose.onNodeWithText(text(R.string.settings_admins_only)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aMemberReadsTheSettingsWithoutControls() {
+        compose.setContent {
+            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(admin = false)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
+        }
+        compose.onNodeWithText(text(R.string.settings_admins_only)).assertIsDisplayed()
+        listOf("device-approval", "two-admin", "auto-join", "offline-reads", "pq-wrappings").forEach { compose.onNodeWithTag("setting-value-$it").assertExists() }
+        listOf("settings-review", "setting-approval-manual", "setting-approval-automatic", "setting-two-admin", "setting-auto-join", "setting-offline-reads", "setting-pq-wrappings")
+            .forEach { compose.onNodeWithTag(it).assertDoesNotExist() }
+    }
+
+    @Test
+    fun offlineReadsShowAsTheOrganizationSetsThemAndAsTheyApplyHere() {
+        compose.setContent {
+            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(admin = false)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("setting-value-offline-reads").performScrollTo().assertTextContains(text(R.string.settings_on))
+        compose.onNodeWithTag("policy-offline_reads").performScrollTo()
+            .assertTextContains(text(R.string.policy_not_allowed))
+            .assertTextContains(text(R.string.policy_stricter))
+            .assertTextContains(text(R.string.policy_managed, text(R.string.policy_not_allowed)))
+        compose.onNodeWithTag("policy-unlock_max_seconds").assertTextContains(text(R.string.policy_at_most, 300))
+        compose.onNodeWithText(text(R.string.policy_unsupported, "new_key")).assertExists()
+    }
+
+    @Test
+    fun theSettingsNameTheWaitingChangeAndTheOutcome() {
+        var waiting by mutableStateOf(WaitingChanges(WaitingChange("Alice", 500), total = 1))
+        compose.setContent {
+            PasejoTheme {
+                val route = settingsRoute(organization, waiting, SettingsOutcome("recorded", Tone.INFO))
+                OrganizationSettingsScreen(route, onEdit = {}, onReview = {}, onRefresh = {}, onBack = {})
+            }
+        }
+        compose.onNodeWithText("recorded").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.settings_waiting, "Alice", dateTime(500))).assertExists()
+        waiting = WaitingChanges(unknown = true)
+        compose.onNodeWithText(text(R.string.settings_waiting_unknown)).assertExists()
+    }
+
+    @Test
+    fun aReviewNamesTheValuesAndTheWarningsAndConfirms() {
+        val change = SettingsChange(autoJoin = true, deviceApproval = DeviceApproval.AUTOMATIC)
+        var sending by mutableStateOf(false)
+        var confirmed = 0
+        val review = SettingsReview(
+            organization.settings,
+            change,
+            listOf(SettingsNotice.AutomaticApproval, SettingsNotice.OfflineReads, SettingsNotice.ClassicDevices(2u)),
+            WaitingChanges(WaitingChange("Alice", 500), total = 1),
+            signingAdmins = 1,
+            classicRecovery = false,
+        )
+        compose.setContent { PasejoTheme { SettingsReviewScreen(review, sending, onConfirm = { confirmed++ }, onBack = {}) } }
+        listOf(
+            text(R.string.settings_from_to, text(R.string.settings_off), text(R.string.settings_on)),
+            text(R.string.settings_from_to, text(R.string.approval_manual), text(R.string.approval_automatic)),
+            text(R.string.settings_warn_automatic),
+            text(R.string.settings_warn_offline),
+            text(R.string.settings_warn_classic, 2),
+            text(R.string.settings_one_takes_effect),
+            text(R.string.settings_lapses_waiting),
+        ).forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertExists() }
+        compose.onNodeWithText(text(R.string.settings_needs_second_admin)).assertDoesNotExist()
+        compose.onNodeWithTag("settings-confirm").performScrollTo().performClick()
+        compose.waitUntil(5_000) { confirmed == 1 }
+        sending = true
+        compose.onNodeWithTag("settings-confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun postQuantumKeysOnlyCannotBeConfirmedBesideAClassicRecoveryRecipient() {
+        val review = SettingsReview(
+            organization.settings,
+            SettingsChange(pqWrappings = true, twoAdmin = true),
+            emptyList(),
+            WaitingChanges(),
+            signingAdmins = 1,
+            classicRecovery = true,
+        )
+        compose.setContent { PasejoTheme { SettingsReviewScreen(review, sending = false, onConfirm = {}, onBack = {}) } }
+        compose.onNodeWithTag("settings-confirm").assertIsNotEnabled()
+        listOf(R.string.settings_classic_recovery, R.string.settings_needs_second_admin, R.string.settings_nobody_to_cosign)
+            .forEach { compose.onNodeWithText(text(it)).assertExists() }
+    }
+
+    @Test
     fun withoutWaitingDevicesTheOrganizationOmitsTheirSection() {
         compose.setContent {
-            PasejoTheme { OrganizationScreen(organization.copy(pending = emptyList()), loading = false, problem = null, onRefresh = {}, onBack = {}) }
+            PasejoTheme { OrganizationScreen(organization.copy(pending = emptyList()), loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}) }
         }
         compose.onNodeWithText(text(R.string.organization_pending_note)).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.organization_count, text(R.string.organization_pending), 0)).assertDoesNotExist()
@@ -1075,7 +1221,7 @@ class ScreensUiTest {
         var loading by mutableStateOf(true)
         var refreshed = 0
         compose.setContent {
-            PasejoTheme { OrganizationScreen(org, loading, problem, onRefresh = { refreshed++ }, onBack = {}) }
+            PasejoTheme { OrganizationScreen(org, loading, problem, onRefresh = { refreshed++ }, onSettings = {}, onBack = {}) }
         }
         compose.onNodeWithText(text(R.string.organization_reading)).assertIsDisplayed()
         compose.onNodeWithTag("organization-refresh").assertIsNotEnabled()
