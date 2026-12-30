@@ -139,6 +139,19 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "openPhone" -> model.openPhone()
             "openOrg" -> model.openOrganization()
             "refreshOrg" -> model.refreshOrganization()
+            "openSettings" -> model.openSettings()
+            "editSettings" -> {
+                val shown = model.ui.route as Route.OrganizationSettings
+                model.editSettings(SettingsDraft(autoJoin = !requireNotNull(shown.org).settings.autoJoin))
+            }
+            "reviewSettings" -> model.reviewSettings()
+            "settingsRecorded" -> model.confirmSettings()
+            "settingsRefused" -> {
+                fake.administerError = MobileException.Refused("refused")
+                model.confirmSettings()
+                env.finishAll()
+                fake.administerError = null
+            }
             "openSync" -> if (model.ui.route is Route.Entries) model.openSync() else model.openSync(REPOSITORY)
             "removeFile" -> model.removeFile(row(fileId))
             "removeRepo" -> model.removeFile(row(REPOSITORY))
@@ -208,6 +221,10 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         assertEquals("$step: imports", counter(s, "imports"), env.importsStarted)
         assertEquals("$step: exports", counter(s, "exports"), env.exportsStarted)
         val store = s.getString("store")
+        if (route == "OrganizationSettings") {
+            val draft = (model.ui.route as Route.OrganizationSettings).draft
+            assertEquals("$step: settings changed", s.optString("settingsStep") == "draft", draft != SettingsDraft())
+        }
         if (route in STORE_ROUTES) {
             val shown = shownStore
             assertEquals("$step: store", store, kind(shown.id))
@@ -238,7 +255,8 @@ private class Replay(private val trace: String, private val states: JSONArray) {
     companion object {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
-            "AddRecipient", "ThisPhone", "Organization", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+            "AddRecipient", "ThisPhone", "Organization", "OrganizationSettings", "SettingsReview",
+            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient")
 

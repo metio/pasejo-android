@@ -4,6 +4,8 @@
 package wtf.metio.pasejo
 
 import java.util.UUID
+import wtf.metio.pasejo.core.AdminRefusal
+import wtf.metio.pasejo.core.ChangeOutcome
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
@@ -11,9 +13,12 @@ import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.SettingsChange
+import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
@@ -238,11 +243,31 @@ sealed interface Route {
     ) : Route
 
     /**
-     * The organization of the server device, read-only: [org] as the last
-     * load left it, `null` before the first one; [loading] while a load
-     * runs, and [problem] says why the last one failed.
+     * The organization of the server device, which this screen only shows:
+     * [org] as the last load left it, `null` before the first one;
+     * [loading] while a load runs, and [problem] says why the last one
+     * failed. Its settings change on [OrganizationSettings].
      */
     data class Organization(val org: wtf.metio.pasejo.Organization?, val loading: Boolean, val problem: String?) : Route
+
+    /**
+     * The settings of [org] with what an admin changed in [draft], the
+     * changes [waiting] for a second admin (`null` for anybody but an
+     * admin, whom the server lists none) and the [policies] in force on
+     * this phone. [outcome] says what became of the last change.
+     */
+    data class OrganizationSettings(
+        val org: wtf.metio.pasejo.Organization?,
+        val waiting: WaitingChanges?,
+        val draft: SettingsDraft,
+        val policies: PoliciesInForce?,
+        val loading: Boolean,
+        val problem: String?,
+        val outcome: SettingsOutcome?,
+    ) : Route
+
+    /** A settings change to confirm; [sending] while the organization takes it. */
+    data class SettingsReview(val review: wtf.metio.pasejo.SettingsReview, val sending: Boolean) : Route
 
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
     data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
@@ -344,7 +369,8 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.ThisPhone || route is Route.Organization || route is Route.AddRepository || route is Route.Sync ||
+            route is Route.ThisPhone || route is Route.Organization || route is Route.OrganizationSettings || route is Route.SettingsReview ||
+            route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
 }
 
@@ -407,6 +433,12 @@ interface MainEnvironment : Platform {
      * store file; with `request`, at the request for early access.
      */
     fun startSignUp(request: Boolean = false)
+
+    /**
+     * Asks the person to authenticate, with `subtitle` saying for what,
+     * without opening anything; a cancelled prompt fails.
+     */
+    fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit)
 
     /** The client of a passkey ceremony as this app; `verified` says the person authenticated for it. */
     fun passkeyClient(verified: Boolean): PasskeyClient
@@ -480,12 +512,32 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private var orgOpen = false
 
     /**
-     * The organization as the load after the [locks]th lock left it. Only
+     * The organization as the load after the [locks]th lock left it, with
+     * the [waiting] changes when the settings screen asked for them. Only
      * memory holds it, and only while the stores are open.
      */
-    private data class LoadedOrganization(val locks: Int, val org: Organization?, val problem: String?)
+    private data class LoadedOrganization(val locks: Int, val org: Organization?, val problem: String?, val waiting: WaitingChanges? = null)
 
     private var organization: LoadedOrganization? = null
+
+    /** Whether the organization's settings are open on top of its screen; survives a lock as [orgOpen] does. */
+    private var settingsOpen = false
+
+    /**
+     * What an admin does with the settings: the values they chose, the
+     * change under [review], whether it is being sent, and what became of
+     * the last one. It belongs to the unlock after the [locks]th lock and
+     * goes with the next one.
+     */
+    private data class SettingsEditing(
+        val locks: Int,
+        val draft: SettingsDraft = SettingsDraft(),
+        val review: SettingsReview? = null,
+        val sending: Boolean = false,
+        val outcome: SettingsOutcome? = null,
+    )
+
+    private var settingsEditing: SettingsEditing? = null
 
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
@@ -547,7 +599,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             return
         }
         // The organization leaves memory with the lock.
-        if (!env.unlocked()) organization = null
+        if (!env.unlocked()) {
+            organization = null
+            settingsEditing = null
+        }
         val device = env.device
         val error = env.restoreError
         // A store whose host changed its key opens only after the person
@@ -713,32 +768,86 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * The organization screen while the server device can answer for it:
-     * signed in, joined and with its stores open; otherwise it closes and
-     * `null` leads to the stores screen. Without a load since the last lock
-     * it starts one, a request of its own, and shows what the previous load
-     * left meanwhile. A failed load is not retried until asked.
+     * The organization screen, or its settings on top of it, while the
+     * server device can answer for them: signed in, joined and with its
+     * stores open; otherwise they close and `null` leads to the stores
+     * screen. Without a load since the last lock it starts one, a request of
+     * its own, and shows what the previous load left meanwhile. A failed
+     * load is not retried until asked.
      */
     private fun orgRoute(device: DeviceInterface?): Route? {
         if (device == null || !device.signedIn() || !joined(device) || !device.unlocked()) {
-            orgOpen = false
-            organization = null
+            closeOrganization()
             return null
         }
+        if (settingsEditing?.locks != env.locks) settingsEditing = null
         val known = organization
-        if (known != null && known.locks == env.locks) return Route.Organization(known.org, loading = false, problem = known.problem)
+        if (known != null && known.locks == env.locks) return shownOrganization(known, loading = false)
         val before = env.locks
+        val settings = settingsOpen
         // administer saves the log it fetched into the device state.
-        work({ env.persisting { Triple(device.adminView(), device.stores().associate { it.id to it.label }, device.deviceId()) } }) { result ->
+        work({ env.persisting { readOrganization(device, settings) } }) { result ->
             if (!orgOpen || env.locks != before) return@work render()
-            val previous = organization?.org
+            val previous = organization
             organization = result.fold(
-                { (view, labels, self) -> LoadedOrganization(before, organizationOf(view, labels, self, env.now()), null) },
-                { LoadedOrganization(before, previous, env.describe(it)) },
+                { (org, waiting) -> LoadedOrganization(before, org, null, waiting) },
+                { LoadedOrganization(before, previous?.org, env.describe(it), previous?.waiting) },
             )
+            result.onSuccess { (org, _) -> settingsEditing = settingsEditing?.let { read(it, org) } }
             render()
         }
-        return Route.Organization(known?.org, loading = true, problem = null)
+        return shownOrganization(known, loading = true)
+    }
+
+    /**
+     * Reads the organization, and with `settings` the changes waiting for a
+     * second admin, which the server lists to admins only. The settings
+     * show without that list, so its failure is part of the answer.
+     */
+    private fun readOrganization(device: DeviceInterface, settings: Boolean): Pair<Organization, WaitingChanges?> {
+        val org = organizationOf(device.adminView(), device.stores().associate { it.id to it.label }, device.deviceId(), env.now())
+        if (!settings || !org.admin) return org to null
+        return org to runCatching { waitingChanges(device.proposals(), org) }.getOrElse { WaitingChanges(unknown = true) }
+    }
+
+    /**
+     * The editing once `org` was read: a value the organization has by now
+     * is no change any more, and somebody who is no admin any more has
+     * nothing to change.
+     */
+    private fun read(editing: SettingsEditing, org: Organization): SettingsEditing =
+        if (!org.admin && editing.draft != SettingsDraft()) {
+            noLongerAdmin()
+        } else {
+            editing.copy(draft = editing.draft.over(org.settings))
+        }
+
+    private fun noLongerAdmin() =
+        SettingsEditing(env.locks, outcome = SettingsOutcome(env.text(R.string.settings_no_longer_admin), Tone.WARNING))
+
+    /** The screen in front of the organization's two, over what the last load left. */
+    private fun shownOrganization(known: LoadedOrganization?, loading: Boolean): Route {
+        val problem = known?.problem.takeUnless { loading }
+        if (!settingsOpen) return Route.Organization(known?.org, loading, problem)
+        val editing = settingsEditing
+        editing?.review?.let { return Route.SettingsReview(it, editing.sending) }
+        return Route.OrganizationSettings(
+            org = known?.org,
+            waiting = known?.waiting,
+            draft = editing?.draft ?: SettingsDraft(),
+            policies = env.policy?.let { policiesOf(it, env.managed, known?.org?.settings?.offlineReads) },
+            loading = loading,
+            problem = problem,
+            // The values an outcome speaks of arrive with the load.
+            outcome = editing?.outcome.takeUnless { loading },
+        )
+    }
+
+    private fun closeOrganization() {
+        orgOpen = false
+        settingsOpen = false
+        settingsEditing = null
+        organization = null
     }
 
     /** The Sync section of store `id`, or `null` once the store is no longer listed. */
@@ -966,10 +1075,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 syncProblem = null
             }
             phoneOpen -> phoneOpen = false
-            orgOpen -> {
-                orgOpen = false
-                organization = null
+            // A change on its way is answered on the review.
+            settingsEditing?.sending == true -> return
+            settingsEditing?.review != null -> settingsEditing = settingsEditing?.copy(review = null)
+            settingsOpen -> {
+                settingsOpen = false
+                settingsEditing = null
             }
+            orgOpen -> closeOrganization()
             conflicts != null -> conflicts = null
             recipientDraft != null -> recipientDraft = null
             draft != null -> draft = null
@@ -995,16 +1108,134 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** Opens the organization screen, which reads the organization afresh. */
     fun openOrganization() {
+        closeOrganization()
         orgOpen = true
-        organization = null
         render()
     }
 
     /** Reads the organization again, keeping what the screen shows until the answer arrives. */
     fun refreshOrganization() {
+        if (working || !orgOpen || settingsEditing?.review != null) return
+        organization = organization?.copy(locks = -1)
+        settingsEditing = settingsEditing?.copy(outcome = null)
+        render()
+    }
+
+    /**
+     * Opens the organization's settings, which reads the organization again
+     * together with the changes waiting for a second admin.
+     */
+    fun openSettings() {
         if (working || !orgOpen) return
+        settingsOpen = true
+        settingsEditing = null
         organization = organization?.copy(locks = -1)
         render()
+    }
+
+    /** The organization as the settings screen shows it to an admin who may change something now, or `null`. */
+    private fun editableOrganization(): Organization? =
+        organization?.takeIf { settingsOpen && !working && it.locks == env.locks && settingsEditing?.review == null }?.org?.takeIf { it.admin }
+
+    /** Takes the values the admin chose; nothing leaves the phone before [confirmSettings]. */
+    fun editSettings(draft: SettingsDraft) {
+        val org = editableOrganization() ?: return
+        settingsEditing = SettingsEditing(env.locks, draft.over(org.settings))
+        render()
+    }
+
+    /** What one request read for a review. */
+    private data class ReadReview(val org: Organization, val waiting: WaitingChanges?, val change: SettingsChange, val notices: List<SettingsNotice>)
+
+    /**
+     * Opens the review of the chosen values. The old values, the waiting
+     * changes and the warnings are read for it, so the admin confirms
+     * against the organization as it is now.
+     */
+    fun reviewSettings() {
+        val shown = editableOrganization() ?: return
+        val device = env.device ?: return
+        val editing = settingsEditing ?: return
+        if (editing.draft.changeFrom(shown.settings).empty) return
+        val before = env.locks
+        ui = MainUi(route = shownOrganization(organization, loading = true))
+        work({
+            env.persisting {
+                val (org, waiting) = readOrganization(device, settings = true)
+                val change = editing.draft.changeFrom(org.settings)
+                ReadReview(org, waiting, change, if (org.admin && !change.empty) device.settingsNotices(change) else emptyList())
+            }
+        }) { result ->
+            // Going back or a lock meanwhile gave the review up.
+            if (settingsEditing !== editing || env.locks != before) return@work render()
+            settingsEditing = result.fold(
+                { (org, waiting, change, notices) ->
+                    organization = LoadedOrganization(before, org, null, waiting)
+                    when {
+                        !org.admin -> noLongerAdmin()
+                        change.empty -> SettingsEditing(before, outcome = unchanged())
+                        else -> editing.copy(
+                            review = SettingsReview(org.settings, change, notices, waiting ?: WaitingChanges(unknown = true), org.signingAdmins, org.classicRecovery),
+                            outcome = null,
+                        )
+                    }
+                },
+                { editing.copy(outcome = SettingsOutcome(env.describe(it), Tone.ERROR)) },
+            )
+            render()
+        }
+    }
+
+    private fun unchanged() = SettingsOutcome(env.text(R.string.admin_unchanged), Tone.INFO)
+
+    /**
+     * Sends the reviewed change once the person authenticated for it, since
+     * the device key signs without asking while the stores are open. An
+     * answer for a review that a lock ended meanwhile sends nothing.
+     */
+    fun confirmSettings() {
+        if (working) return
+        val editing = settingsEditing ?: return
+        val review = editing.review?.takeUnless { it.blocked } ?: return
+        env.confirm(R.string.settings_confirm_subtitle) { authenticated ->
+            if (authenticated.isSuccess && settingsEditing === editing && editing.locks == env.locks) sendSettings(editing, review)
+        }
+    }
+
+    /**
+     * Makes the change, then drops the organization that was read before
+     * it, so the next screen reads what the change left. A request that
+     * failed may still have reached the server.
+     */
+    private fun sendSettings(editing: SettingsEditing, review: SettingsReview) {
+        val device = env.device ?: return
+        val sending = editing.copy(sending = true)
+        settingsEditing = sending
+        ui = MainUi(route = Route.SettingsReview(review, sending = true))
+        work({ env.persisting { device.administerOrg(OrgChange.ChangeSettings(review.change)) } }) { result ->
+            organization = null
+            // A lock meanwhile dropped the change with the screen, whose next load shows what became of it.
+            if (settingsEditing === sending && sending.locks == env.locks) settingsEditing = result.fold(::answered) { changeFailed(editing, it) }
+            render()
+        }
+    }
+
+    private fun answered(outcome: ChangeOutcome) = SettingsEditing(
+        env.locks,
+        outcome = when (outcome) {
+            ChangeOutcome.Recorded -> SettingsOutcome(env.text(R.string.settings_recorded), Tone.INFO)
+            is ChangeOutcome.Proposed -> SettingsOutcome(env.text(R.string.settings_proposed), Tone.WARNING)
+        },
+    )
+
+    /** Keeps what the admin chose, except when the organization already has it. */
+    private fun changeFailed(editing: SettingsEditing, error: Throwable): SettingsEditing {
+        if ((error as? MobileException.Admin)?.refusal == AdminRefusal.Unchanged) return SettingsEditing(env.locks, outcome = unchanged())
+        val text = env.describe(error)
+        return editing.copy(
+            review = null,
+            outcome = SettingsOutcome(if (error is MobileException.Network) env.text(R.string.settings_maybe_recorded, text) else text, Tone.ERROR),
+        )
     }
 
     /** Opens the screen that adds a store file. */
@@ -1828,8 +2059,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         recipientsOpen = false
         phoneOpen = false
         recipient = null
-        orgOpen = false
-        organization = null
+        closeOrganization()
         connecting = false
         repositoryOpen = false
         repositoryEditing = false

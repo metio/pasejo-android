@@ -7,7 +7,7 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false,
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "",
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
@@ -148,6 +148,32 @@ module routes_test {
       .then(does("openOrg"))
       .then(all { assert(route == "Organization"), does("sessionEnds") })
       .then(all { assert(route == "Stores"), assert(not(s.orgOpen)), assert(not(offered(route, s).contains("openOrg"))), unchanged_all })
+
+  /** A settings change goes through its review, a refusal keeps it, and once recorded nothing is left to change. */
+  run settingsGoThroughTheirReviewTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openOrg"))
+      .then(does("openSettings"))
+      .then(all { assert(route == "OrganizationSettings"), assert(not(offered(route, s).contains("reviewSettings"))), does("editSettings") })
+      .then(does("reviewSettings"))
+      .then(all { assert(route == "SettingsReview"), does("back") })
+      .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == "draft"), does("reviewSettings") })
+      .then(does("settingsRefused"))
+      .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == "draft"), does("reviewSettings") })
+      .then(does("settingsRecorded"))
+      .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == ""), does("back") })
+      .then(all { assert(route == "Organization"), unchanged_all })
+
+  /** A lock drops the review and the change, and the next unlock comes back to the settings. */
+  run aLockDropsTheSettingsChangeTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openOrg"))
+      .then(does("openSettings"))
+      .then(does("editSettings"))
+      .then(does("reviewSettings"))
+      .then(does("lock"))
+      .then(all { assert(route == "Locked"), assert(s.settingsStep == ""), does("unlock") })
+      .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == ""), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 }
