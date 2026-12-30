@@ -68,8 +68,11 @@ import wtf.metio.pasejo.core.PasskeySignUpStart
 import wtf.metio.pasejo.core.PendingMove
 import wtf.metio.pasejo.core.PendingPasskeySignUp
 import wtf.metio.pasejo.core.StoreRef
+import wtf.metio.pasejo.core.TransferEntry
+import wtf.metio.pasejo.core.TransferMode
 import wtf.metio.pasejo.core.TransferOutcome
 import wtf.metio.pasejo.core.TransferReaders
+import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.TransferRequest
 import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.core.generateSecret
@@ -178,6 +181,9 @@ class FakeDevice : DeviceInterface {
 
     /** The names [stores] lists, which writes change; a write keeps [secrets] in step. */
     val names = teamStore.secrets.toMutableList()
+
+    /** The names of the one-time passwords [stores] lists. */
+    val otp = teamStore.otp.toMutableList()
 
     /** Whether the stores are open from the offline copy. */
     var offline = false
@@ -380,7 +386,7 @@ class FakeDevice : DeviceInterface {
     override fun runOrgActions(): List<ActionOutcome> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
-    override fun stores() = listOf(teamStore.copy(secrets = names.toList(), writable = writable && !offline)).also { call("stores") }
+    override fun stores() = listOf(teamStore.copy(secrets = names.toList(), otp = otp.toList(), writable = writable && !offline)).also { call("stores") }
     override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
     override fun unlock(identity: DecryptionIdentity): List<StoreView> {
         call("unlock")
@@ -450,6 +456,20 @@ class FakeDevice : DeviceInterface {
         secrets.remove(from)?.let { secrets[to] = it }
         writes += "rename:$from>$to"
     }
+
+    /** The one-time password a transfer copies into the store, as one commit. */
+    fun addOtp(name: String) {
+        writing("transfer")
+        if (name !in otp) otp += name
+        writes += "otp:$name"
+    }
+
+    /** The removal of a one-time password a transfer moved away, as one commit. */
+    fun removeOtp(name: String) {
+        writing("transfer")
+        otp -= name
+        writes += "remove-otp:$name"
+    }
 }
 
 /** The recipient the fake core gives this phone. */
@@ -476,7 +496,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         var base: String,
         val secrets: MutableMap<String, String>,
         val hotp: MutableMap<String, Int>,
-        val totp: Map<String, String>,
+        val totp: MutableMap<String, String>,
         val recipients: MutableList<Pair<String, String>>,
     ) {
         var edited = false
@@ -516,7 +536,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     private class Parsed(
         val secrets: MutableMap<String, String>,
         val hotp: MutableMap<String, Int>,
-        val totp: Map<String, String>,
+        val totp: MutableMap<String, String>,
         val recipients: MutableList<Pair<String, String>>,
     )
 
@@ -526,7 +546,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         return Parsed(
             secrets = pairs.filterNot { it.first.first() in "#@!" }.toMap().toMutableMap(),
             hotp = marked('#').associate { it.first to it.second.toInt() }.toMutableMap(),
-            totp = marked('@').toMap(),
+            totp = marked('@').toMap().toMutableMap(),
             recipients = marked('!').toMutableList(),
         )
     }
@@ -536,9 +556,10 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         secrets: Map<String, String> = store.secrets,
         hotp: Map<String, Int> = store.hotp,
         recipients: List<Pair<String, String>> = store.recipients,
+        totp: Map<String, String> = store.totp,
     ) =
         (recipients.map { "!${it.first}=${it.second};" } + secrets.map { "${it.key}=${it.value};" } +
-            hotp.map { "#${it.key}=${it.value};" } + store.totp.map { "@${it.key}=${it.value};" }).joinToString("")
+            hotp.map { "#${it.key}=${it.value};" } + totp.map { "@${it.key}=${it.value};" }).joinToString("")
 
     private fun keep(id: String, label: String, text: String) {
         val parsed = parse(text)
@@ -657,6 +678,8 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         store.secrets.putAll(parsed.secrets)
         store.hotp.clear()
         store.hotp.putAll(parsed.hotp)
+        store.totp.clear()
+        store.totp.putAll(parsed.totp)
         store.base = written
         store.pending = null
         store.edited = false
@@ -723,7 +746,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
                 theirs.recipients.associate { it.second to it.first },
                 store.recipients.associate { it.second to it.first },
             ).map { (key, name) -> name to key }
-            text(store, merged(base.secrets, theirs.secrets, store.secrets), counters, recipients)
+            text(store, merged(base.secrets, theirs.secrets, store.secrets), counters, recipients, merged(base.totp, theirs.totp, store.totp))
         }
         unwritable[id]?.let { return SaveOutcome.Unwritable(it) }
         store.pending = target
@@ -731,6 +754,27 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun setSecret(id: String, name: String, value: String) {
         editEntries(id).secrets[name] = value
+    }
+
+    /** What a transfer reads of `kind` under `name`: the secret, or `#counter` or `@secret` of a one-time password. */
+    fun entry(id: String, name: String, kind: TransferEntry): String? = file(id).let { entry(name, kind, it.secrets, it.hotp, it.totp) }
+
+    /** [entry] in the store's document as last read or written. */
+    fun saved(id: String, name: String, kind: TransferEntry): String? = parse(file(id).base).let { entry(name, kind, it.secrets, it.hotp, it.totp) }
+
+    private fun entry(name: String, kind: TransferEntry, secrets: Map<String, String>, hotp: Map<String, Int>, totp: Map<String, String>): String? =
+        if (kind == TransferEntry.SECRET) secrets[name] else hotp[name]?.let { "#$it" } ?: totp[name]?.let { "@$it" }
+
+    /** Sets what [entry] returns; `null` removes the entry. */
+    fun setEntry(id: String, name: String, kind: TransferEntry, value: String?) {
+        val store = editEntries(id)
+        if (kind == TransferEntry.SECRET) {
+            if (value == null) store.secrets.remove(name) else store.secrets[name] = value
+            return
+        }
+        store.hotp.remove(name)
+        store.totp.remove(name)
+        if (value?.startsWith('#') == true) store.hotp[name] = value.drop(1).toInt() else if (value != null) store.totp[name] = value.drop(1)
     }
 
     /**
@@ -789,6 +833,79 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         }
         return result
     }
+}
+
+/**
+ * The core's cross-store calls over a [FakeDevice] and [FakeFileStores], in
+ * the order and with the refusals of the core: a transfer writes the target
+ * first, a move into a server's store then removes the entry from the
+ * source, and one into a store file waits for [finishMove], which compares
+ * with the target's document as last read or written.
+ */
+class FakeTransfers(private val device: () -> DeviceInterface?, private val files: FakeFileStores) : EntryTransfers {
+    /** What each next call throws, `null` for one that goes through. */
+    val errors = ArrayDeque<Throwable?>()
+
+    /** The transfers and finished moves in order, as `COPY SECRET`, `MOVE SECRET over` and `FINISH SECRET`. */
+    val calls = mutableListOf<String>()
+
+    /** What [readers] answers. */
+    var readers: Result<TransferReaders> = Result.success(TransferReaders(emptyList(), differ = false))
+
+    private fun server() = device() as? FakeDevice ?: throw MobileException.Transfer(TransferRefusal.NeedsDevice)
+
+    private fun value(ref: StoreRef, name: String, kind: TransferEntry): String? = when (ref) {
+        is StoreRef.File -> files.entry(ref.id, name, kind)
+        is StoreRef.Server -> server().let { device ->
+            if (kind == TransferEntry.SECRET) device.secrets[name] ?: "pw-$name".takeIf { name in device.names } else "@$name".takeIf { name in device.otp }
+        }
+    }
+
+    private fun put(ref: StoreRef, name: String, kind: TransferEntry, value: String) = when (ref) {
+        is StoreRef.File -> files.setEntry(ref.id, name, kind, value)
+        is StoreRef.Server -> if (kind == TransferEntry.SECRET) server().setSecret(ref.id, name, value) else server().addOtp(name)
+    }
+
+    private fun remove(ref: StoreRef, name: String, kind: TransferEntry) = when (ref) {
+        is StoreRef.File -> files.setEntry(ref.id, name, kind, null)
+        is StoreRef.Server -> if (kind == TransferEntry.SECRET) server().removeSecret(ref.id, name) else server().removeOtp(name)
+    }
+
+    private fun edited(ref: StoreRef) = if (ref is StoreRef.File) listOf(ref.id) else emptyList()
+
+    override fun transfer(request: TransferRequest): TransferOutcome {
+        calls += "${request.mode} ${request.entry}" + if (request.overwrite) " over" else ""
+        errors.removeFirstOrNull()?.let { throw it }
+        if (request.from == request.to) throw MobileException.Transfer(TransferRefusal.SameStore)
+        if (request.newName.isBlank()) throw MobileException.Transfer(TransferRefusal.NameMissing)
+        if (request.from is StoreRef.Server && request.to is StoreRef.File && !server().policy.exportAllowed) {
+            throw MobileException.Policy(PolicyDenial("export_allowed", PolicyReason.Forbidden, null))
+        }
+        val value = value(request.from, request.name, request.entry) ?: throw MobileException.NotFound()
+        if (!request.overwrite && value(request.to, request.newName, request.entry) != null) throw MobileException.Transfer(TransferRefusal.TargetTaken)
+        put(request.to, request.newName, request.entry, value)
+        if (request.mode == TransferMode.COPY) return TransferOutcome.Done(edited(request.to))
+        val to = request.to
+        if (to is StoreRef.File) return TransferOutcome.SaveTarget(to.id, PendingMove(request.from, request.name, to.id, request.newName, request.entry))
+        try {
+            remove(request.from, request.name, request.entry)
+        } catch (error: MobileException) {
+            throw MobileException.Transfer(TransferRefusal.SourceKept(error.toString()))
+        }
+        return TransferOutcome.Done(edited(request.from))
+    }
+
+    override fun finishMove(pending: PendingMove): TransferOutcome {
+        calls += "FINISH ${pending.entry}"
+        errors.removeFirstOrNull()?.let { throw it }
+        if (files.pending(pending.to) != null) throw MobileException.File(FileRefusal.SAVE_NOT_WRITTEN)
+        val value = value(pending.from, pending.name, pending.entry) ?: throw MobileException.NotFound()
+        if (files.saved(pending.to, pending.newName, pending.entry) != value) throw MobileException.Transfer(TransferRefusal.TargetNotSaved)
+        remove(pending.from, pending.name, pending.entry)
+        return TransferOutcome.Done(edited(pending.from))
+    }
+
+    override fun readers(from: StoreRef, to: StoreRef): TransferReaders = readers.getOrThrow()
 }
 
 /**
@@ -1058,7 +1175,8 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
 
     /** The documents' text by URI; a missing one fails to read, as a deleted document does. */
     val documents get() = docs.texts
-    override val vault = Vault({ device }, FileSource(core, fileList, docs, git, seeds, { time }, { waits++ }))
+    val transfers = FakeTransfers({ device }, core)
+    override val vault = Vault({ device }, FileSource(core, fileList, docs, git, seeds, { time }, { waits++ }), transfers = transfers)
     override val requests = InFlight()
     override var restoreError: Throwable? = null
     val queue = ArrayDeque<() -> Unit>()
@@ -1219,6 +1337,8 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
             it.names += previous.names
             it.secrets.clear()
             it.secrets += previous.secrets
+            it.otp.clear()
+            it.otp += previous.otp
         }
         it.connectError = createError
         it.info = createInfo

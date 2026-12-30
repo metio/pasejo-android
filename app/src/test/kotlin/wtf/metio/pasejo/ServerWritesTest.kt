@@ -10,8 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
-import wtf.metio.pasejo.core.DecryptionIdentity
-import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
@@ -31,27 +29,7 @@ class ServerWritesTest {
         private lateinit var phone: Phone
         private lateinit var bobsPhone: Phone
 
-        /** A phone's device and the identity that opens its store keys. */
-        class Phone(val device: Device, val identity: DecryptionIdentity)
-
         private fun binary(property: String) = File(requireNotNull(System.getProperty(property)) { "$property is not set" })
-
-        /** A phone signed in as `subject` and enrolled in `org`, waiting for approval. */
-        private fun enrolled(subject: String, org: String, genesis: String): Phone {
-            val identity = pqIdentity()
-            val device = Device.create(server.url, "$subject's phone", softwareSigner(), identity, emptyList())
-            assertTrue("the server signs in at its identity provider", device.connect(null).signsIn)
-            provider.subject = subject
-            val redirect = requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location)
-            device.finishSignIn(redirect)
-            device.join(org, genesis)
-            return Phone(device, identity)
-        }
-
-        private fun approve(phone: Phone) {
-            alice.ok("org", "approve", phone.device.deviceId(), "--fingerprint", phone.device.fingerprint())
-            alice.ok("org", "actions", "--run")
-        }
 
         @BeforeClass
         @JvmStatic
@@ -63,11 +41,11 @@ class ServerWritesTest {
             val (org, genesis) = alice.createOrg("acme")
             alice.ok("store", "create-remote", "team", "--default")
             alice.ok("secret", "add", "mail", input = "hunter2\nuser: alice\n")
-            phone = enrolled("alice", org, genesis)
-            approve(phone)
-            bobsPhone = enrolled("bob", org, genesis)
+            phone = server.enrolled(provider, "alice", org, genesis)
+            alice.approve(phone)
+            bobsPhone = server.enrolled(provider, "bob", org, genesis)
             alice.ok("org", "role", "bob@example.com", "member")
-            approve(bobsPhone)
+            alice.approve(bobsPhone)
             alice.ok("store", "grant", "bob@example.com", "reader")
             phone.device.unlock(phone.identity)
             bobsPhone.device.unlock(bobsPhone.identity)

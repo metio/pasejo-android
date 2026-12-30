@@ -22,6 +22,7 @@ import javax.crypto.Cipher
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.TransferMode
 
 /**
  * The app's one activity: the way in (a server device or a store file),
@@ -267,6 +268,7 @@ class MainActivity : ComponentActivity() {
                 repository = current.repository,
                 waiting = current.waiting,
                 onSync = model::openSync,
+                transferred = current.transferred,
             )
             is Route.Recipients -> RecipientsScreen(
                 current.store.label,
@@ -298,6 +300,13 @@ class MainActivity : ComponentActivity() {
                 allowCopy = current.allowCopy,
                 generateProblem = current.generateProblem,
                 onGenerate = model::generatePassword,
+            )
+            is Route.Transfer -> TransferScreen(
+                current,
+                onChoose = model::chooseTarget,
+                onCheck = model::checkTransfer,
+                onRun = model::runTransfer,
+                onBack = model::back,
             )
             is Route.Conflicts -> ConflictsScreen(
                 current.store.label,
@@ -334,6 +343,9 @@ class MainActivity : ComponentActivity() {
                     onRemove = { model.removeSecret(current.store, current.name) },
                     onRetry = { model.retrySave(current.store) },
                     waiting = current.waiting,
+                    transferred = current.transferred,
+                    onCopyTo = { model.openTransfer(TransferMode.COPY) }.takeIf { current.copyTo },
+                    onMoveTo = { model.openTransfer(TransferMode.MOVE) }.takeIf { current.moveTo },
                 )
             }
         }

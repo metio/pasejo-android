@@ -22,10 +22,15 @@ import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyCaller
 import wtf.metio.pasejo.core.PasskeyOffer
+import wtf.metio.pasejo.core.PendingMove
 import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
+import wtf.metio.pasejo.core.StoreRef
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.TransferOutcome
+import wtf.metio.pasejo.core.TransferReaders
+import wtf.metio.pasejo.core.TransferRequest
 import wtf.metio.pasejo.git.GitException
 import wtf.metio.pasejo.git.GitHead
 import wtf.metio.pasejo.git.GitStoresInterface
@@ -393,8 +398,9 @@ class FileSource(
     }
 
     /**
-     * The core's open store files, as the device's passkey ceremonies take
-     * them; only the app's own store files are the core's.
+     * The core's open store files, as the device's passkey ceremonies and
+     * its transfers to and from a server's store take them; only the app's
+     * own store files are the core's.
      */
     val passkeyStores: FileStores
         get() = core as? FileStores ?: throw IllegalStateException("the store files are not the core's")
@@ -863,6 +869,38 @@ class FileSource(
         return list.all().all { it.id in open && deviceRecipient(it.id) != previous }
     }
 
+    /** [EntryTransfers.transfer] between two store files. */
+    fun transfer(request: TransferRequest): TransferOutcome = core.transfer(request)
+
+    /** [EntryTransfers.finishMove] between two store files. */
+    fun finishMove(pending: PendingMove): TransferOutcome = core.finishMove(pending)
+
+    /** [EntryTransfers.readers] of two store files. */
+    fun transferReaders(from: StoreRef, to: StoreRef): TransferReaders = core.transferReaders(from, to)
+
+    /**
+     * Takes `read`, the file of `store` as [reread] read it before the
+     * authentication, as what the store holds; a store with edits keeps
+     * them. A store in a repository syncs with it.
+     */
+    fun refresh(store: String, identities: Identities, read: Reread): SaveResult {
+        if (file(store).git != null) return sync(store, identities, read.bytes)
+        core.refresh(store, read.bytes, identityOf(store, identities))
+        return SaveResult.Saved
+    }
+
+    /**
+     * Whether the store files `a` and `b` may be one file listed twice, as
+     * one document reached through two providers: both are documents or
+     * both are in repositories, and their files hold the same bytes now, or
+     * one of them cannot be read. age encrypts every save anew, so two
+     * files of which one was just written never hold the same bytes.
+     */
+    fun oneFile(a: String, b: String): Boolean {
+        if ((file(a).git == null) != (file(b).git == null)) return false
+        return runCatching { written(a).contentEquals(written(b)) }.getOrDefault(true)
+    }
+
     override fun unwritable(store: String) = core.unwritable(store)
     override fun edited(store: String) = core.edited(store)
 
@@ -1051,8 +1089,12 @@ class Vault(
     private val device: () -> DeviceInterface?,
     val files: FileSource,
     private val rotation: FileKeyRotation? = null,
+    transfers: EntryTransfers? = null,
 ) :
     StoreSource by Stores({ listOfNotNull(device()?.let(::DeviceSource), files) }) {
+
+    /** Copies and moves entries between the open stores; [EntryTransfer] says in which steps. */
+    val transfers: EntryTransfers = transfers ?: CoreTransfers(device, files)
 
     /** Why the server device's stores did not open while files did, until the next lock. */
     @Volatile
@@ -1099,6 +1141,9 @@ class Vault(
         val outdated = if (view.writable) null else device()?.policy()?.takeIf { it.outdated }?.minClientVersion
         return serverEdits(offline(), view.writable, outdated)
     }
+
+    /** Whether the policy in force lets values leave the server's stores for a store file. */
+    fun exportAllowed(): Boolean = device()?.policy()?.exportAllowed != false
 
     /** Whether the server device is signed in and joined an organization, so an unlock opens its stores. */
     fun deviceJoined(): Boolean = device()?.let { it.signedIn() && it.organization() != null } == true

@@ -13,6 +13,7 @@ import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
+import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.git.GitException
@@ -49,6 +50,8 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Passkey -> passkeyRefusalText(error.refusal) to emptyList()
     is MobileException.Founding -> foundingRefusalText(error.refusal)
     is MobileException.Admin -> adminRefusalText(error.refusal) to emptyList()
+    is MobileException.Transfer -> transferRefusalText(error.refusal) to emptyList()
+    is TargetRefusedException -> targetRefusalText(error.refusal) to emptyList()
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
     is DocumentNotDeletedException -> R.string.error_delete_refused to emptyList()
@@ -70,6 +73,27 @@ fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusa
     WriteRefusal.Busy -> R.string.write_busy to emptyList()
     WriteRefusal.Rekeyed -> R.string.write_rekeyed to emptyList()
     WriteRefusal.TooLarge -> R.string.write_too_large to emptyList()
+}
+
+/**
+ * The text of a copy or move the core refused. The reason inside
+ * [TransferRefusal.SourceKept] is English and stays out.
+ */
+fun transferRefusalText(refusal: TransferRefusal): Int = when (refusal) {
+    TransferRefusal.SameStore -> R.string.transfer_same_store
+    TransferRefusal.TargetTaken -> R.string.transfer_target_taken
+    TransferRefusal.NameMissing -> R.string.refusal_name_missing
+    TransferRefusal.NeedsDevice -> R.string.transfer_needs_device
+    TransferRefusal.TargetNotSaved -> R.string.transfer_target_not_saved
+    is TransferRefusal.SourceKept -> R.string.transfer_source_kept
+}
+
+/** Why an open store cannot take an entry; `null` stands for a store that is no target any more. */
+fun targetRefusalText(refusal: TargetRefusal?): Int = when (refusal) {
+    TargetRefusal.EXPORT_FORBIDDEN -> R.string.transfer_export_forbidden
+    TargetRefusal.HOTP_ON_SERVER -> R.string.transfer_hotp_on_server
+    TargetRefusal.UNSAVED -> R.string.transfer_unsaved
+    null -> R.string.transfer_target_gone
 }
 
 /** Why a passkey could not be created or used. */

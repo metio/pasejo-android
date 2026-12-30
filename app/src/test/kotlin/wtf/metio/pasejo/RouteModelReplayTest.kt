@@ -12,6 +12,7 @@ import org.junit.Test
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
+import wtf.metio.pasejo.core.TransferMode
 import wtf.metio.pasejo.core.WriteRefusal
 
 /**
@@ -99,6 +100,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             is Route.Conflicts -> route.store
             is Route.Recipients -> route.store
             is Route.AddRecipient -> route.store
+            is Route.Transfer -> route.store
             else -> error("$trace: ${route::class.simpleName} shows no store")
         }
 
@@ -194,6 +196,11 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "editSecret" -> model.editSecret(shownStore, (model.ui.route as Route.Entry).name)
             "renameSecret" -> model.renameSecret(shownStore, (model.ui.route as Route.Entry).name, "n$index")
             "removeSecret" -> model.removeSecret(shownStore, (model.ui.route as Route.Entry).name)
+            "openCopy" -> model.openTransfer(TransferMode.COPY)
+            "openMove" -> model.openTransfer(TransferMode.MOVE)
+            "transferToServer" -> transferTo(SERVER, index)
+            "transferToFile" -> transferTo(fileId, index)
+            "transferToRepo" -> transferTo(REPOSITORY, index)
             "sessionEnds" -> {
                 fake.signedIn = false
                 model.render()
@@ -209,6 +216,14 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             }
             else -> error("$trace: unknown action $action")
         }
+    }
+
+    /** Takes the store `id` as the target, checks and confirms; the name is new there, so nothing is replaced. */
+    private fun transferTo(id: String, index: Int) {
+        model.chooseTarget(id, "t$index")
+        model.checkTransfer("t$index")
+        env.finishAll()
+        model.runTransfer(replace = false)
     }
 
     private fun compare(index: Int) {
@@ -256,9 +271,9 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
             "AddRecipient", "ThisPhone", "Organization", "OrganizationSettings", "SettingsReview",
-            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer",
         )
-        val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient")
+        val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
 
         fun routeName(route: Route): String = when (route) {
             is Route.Setup -> if (route.cancellable) "SetupCancellable" else "Setup"

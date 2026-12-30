@@ -61,7 +61,11 @@ import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.StoreRoleKind
+import wtf.metio.pasejo.core.StoreReader
 import wtf.metio.pasejo.core.StoreView
+import wtf.metio.pasejo.core.TransferEntry
+import wtf.metio.pasejo.core.TransferMode
+import wtf.metio.pasejo.core.TransferReaders
 
 @RunWith(AndroidJUnit4::class)
 class ScreensUiTest {
@@ -462,6 +466,48 @@ class ScreensUiTest {
         compose.onNodeWithTag("edit-name").assertDoesNotExist()
         compose.onNodeWithText("not saved").assertIsDisplayed()
         compose.onNodeWithTag("edit-value").assertTextContains("old")
+    }
+
+    @Test
+    fun aTransferShowsItsTargetsAndAsksBeforeItReplaces() {
+        fun store(id: String, label: String) = StoreView(id, label, listOf("mail"), emptyList(), writable = true)
+        val targets = listOf(TransferTarget(store("s1", "Team"), TargetRefusal.HOTP_ON_SERVER), TransferTarget(store("f2", "Shared"), null))
+        val start = Route.Transfer(store("f1", "Personal"), "mail", TransferMode.MOVE, setOf(TransferEntry.SECRET), "mail", targets, chosen = null)
+        val found = TransferCheck(
+            "f2", "mail", start.kinds, taken = start.kinds, beside = setOf(TransferEntry.ONE_TIME_PASSWORD),
+            readers = TransferReaders(listOf(StoreReader("age1bob", "Bob")), differ = true), readersProblem = null,
+            hotp = false, file = true, repository = true,
+        )
+        var shown by mutableStateOf(start)
+        val runs = mutableListOf<Boolean>()
+        compose.setContent {
+            PasejoTheme {
+                TransferScreen(
+                    shown,
+                    onChoose = { id, name -> shown = shown.copy(chosen = id, newName = name) },
+                    onCheck = { shown = shown.copy(newName = it, check = found) },
+                    onRun = { runs += it },
+                    onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.transfer_hotp_on_server)).assertIsDisplayed()
+        compose.onNodeWithTag("transfer-target-s1").assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.action_continue)).performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("transfer-target-f2").performScrollTo().performClick()
+        compose.onNodeWithTag("transfer-target-f2").assertIsSelected()
+        compose.onNodeWithText(text(R.string.action_continue)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.transfer_readers, "Shared", "Bob")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.transfer_beside_otp, "Shared", "mail")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.transfer_move_offline, "Shared", "Personal")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("transfer-run").performScrollTo().performClick()
+        assertEquals(emptyList<Boolean>(), runs)
+        compose.onNodeWithText(text(R.string.transfer_replace_secret, "Shared")).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_transfer_replace)).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(true), runs)
+        compose.onNodeWithTag("transfer-name").performScrollTo().performTextInput("2")
+        compose.onNodeWithTag("transfer-run").assertDoesNotExist()
     }
 
     @Test

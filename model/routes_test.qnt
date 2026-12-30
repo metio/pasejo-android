@@ -15,6 +15,7 @@ module routes_test {
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
     imports: 0, exports: 0,
+    transfer: "", fileEdited: false,
   }
 
   action start(state: S): bool = begin(state)
@@ -176,4 +177,45 @@ module routes_test {
       .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == ""), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
+
+  pure val joinedWithFiles: S = fresh.with("device", "joined").with("files", Set("file", "repo"))
+    .with("period", true).with("deviceOpen", true).with("filesOpen", true)
+
+  /** A copy leaves the entry in front and adds one to the target. */
+  run aCopyKeepsTheEntryTest =
+    start(joinedWithFiles)
+      .then(does("openServer"))
+      .then(does("openEntry"))
+      .then(does("openCopy"))
+      .then(all { assert(route == "Transfer"), does("transferToFile") })
+      .then(all { assert(route == "Entry"), assert(s.secrets.get("file") == 2), assert(s.secrets.get("server") == 2), unchanged_all })
+
+  /** A move closes the entry, which its store no longer holds. */
+  run aMoveClosesTheEntryTest =
+    start(joinedWithFiles)
+      .then(does("openFile"))
+      .then(does("openEntry"))
+      .then(does("openMove"))
+      .then(does("transferToRepo"))
+      .then(all { assert(route == "Entries"), assert(s.secrets.get("file") == 0), assert(s.secrets.get("repo") == 2), unchanged_all })
+
+  /** A lost writer grant closes a move out of the server's store and leaves a copy open. */
+  run aLostGrantClosesAMoveTest =
+    start(joinedWithFiles)
+      .then(does("openServer"))
+      .then(does("openEntry"))
+      .then(does("openMove"))
+      .then(does("grantRevoked"))
+      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("openMove"))), does("openCopy") })
+      .then(all { assert(route == "Transfer"), does("lock") })
+      .then(all { assert(route == "Locked"), assert(s.transfer == ""), unchanged_all })
+
+  /** A transfer whose only target takes no writes any more closes. */
+  run aTransferWithoutTargetsClosesTest =
+    start(joinedWithFiles.with("files", Set("file")))
+      .then(does("openFile"))
+      .then(does("openEntry"))
+      .then(does("openCopy"))
+      .then(all { assert(route == "Transfer"), does("grantRevoked") })
+      .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("openCopy"))), unchanged_all })
 }
