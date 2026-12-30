@@ -127,6 +127,8 @@ fun foundingRefusalText(refusal: FoundingRefusal): Pair<Int, List<Any>> = when (
 fun adminRefusalText(refusal: AdminRefusal): Int = when (refusal) {
     AdminRefusal.Unchanged -> R.string.admin_unchanged
     AdminRefusal.NotAdmin -> R.string.admin_not_admin
+    is AdminRefusal.TeamExists -> R.string.team_name_taken
+    is AdminRefusal.UnknownTeam -> R.string.admin_unknown_team
     else -> R.string.admin_refused
 }
 

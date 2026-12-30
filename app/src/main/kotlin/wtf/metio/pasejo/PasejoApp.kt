@@ -62,6 +62,13 @@ class PasejoApp : Application() {
     private val lockCount = java.util.concurrent.atomic.AtomicInteger()
     val locks: Int get() = lockCount.get()
     val requests = InFlight()
+
+    /**
+     * The last change of the organization, kept here because its request
+     * outlives a lock, Back and the activity that started it.
+     */
+    @Volatile
+    var orgReport: OrgChangeReport? = null
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
 
@@ -332,6 +339,7 @@ class PasejoApp : Application() {
         lock()
         runCatching { device?.signOut() }
         device = null
+        orgReport = null
         policy = null
         restoreError = null
         states.delete()

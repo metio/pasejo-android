@@ -128,6 +128,34 @@ fun orgView() = OrgAdminView(
     ),
 )
 
+/** The organization as the log has it once `change` of a role or a team is recorded. */
+fun OrgAdminView.with(change: OrgChange): OrgAdminView = when (change) {
+    is OrgChange.SetRole -> {
+        val role = change.role.role()
+        when {
+            role == null -> copy(
+                members = members.filter { it.user != change.user },
+                devices = devices.filter { it.user != change.user },
+                teams = teams.map { it.copy(members = it.members - change.user) },
+                stores = stores.map { store -> store.copy(grants = store.grants.filter { it.holder != GrantHolder.User(change.user) }) },
+            )
+            // The log admits somebody who is no member.
+            members.none { it.user == change.user } ->
+                copy(members = members + MemberView(change.user, role, "", "", machine = false, devices = emptyList(), teams = emptyList()))
+            else -> copy(members = members.map { if (it.user == change.user) it.copy(role = role) else it })
+        }
+    }
+    is OrgChange.ChangeSettings -> copy(settings = settings.with(change.change))
+    is OrgChange.CreateTeam -> copy(teams = teams + TeamView("team-${change.name}", change.name, emptyList()))
+    is OrgChange.SetTeamMember ->
+        copy(teams = teams.map { if (it.team != change.team) it else it.copy(members = if (change.member) it.members + change.user else it.members - change.user) })
+    is OrgChange.DeleteTeam -> copy(
+        teams = teams.filter { it.team != change.team },
+        stores = stores.map { store -> store.copy(grants = store.grants.filter { it.holder != GrantHolder.Team(change.team) }) },
+    )
+    else -> unused()
+}
+
 /**
  * A device whose answers the tests set, and which records a call made
  * outside a request while a request holds the core's lock.
@@ -341,23 +369,41 @@ class FakeDevice : DeviceInterface {
         return adminView
     }
 
-    /** The settings changes sent, in order; a recorded one shows in [adminView]. */
-    val settingsChanges = mutableListOf<SettingsChange>()
+    /** The changes sent, in order; a recorded one shows in [adminView]. */
+    val orgChanges = mutableListOf<OrgChange>()
 
-    /** What [administerOrg] answers, or throws while [administerError] is set. */
+    /** The settings changes among them, in order. */
+    val settingsChanges get() = orgChanges.filterIsInstance<OrgChange.ChangeSettings>().map { it.change }
+
+    /** What [administerOrg] answers. */
     var changeOutcome: ChangeOutcome = ChangeOutcome.Recorded
-    var administerError: Throwable? = null
 
-    /** Runs before [administerOrg] answers, standing for what another admin changed meanwhile. */
+    /** What [administerOrg] throws while it is set: before it changes anything, or with [answerLost] afterwards. */
+    var administerError: Throwable? = null
+    var answerLost = false
+
+    /** Runs before [administerOrg] answers, standing for what happens to the phone or the organization meanwhile. */
     var onAdminister: () -> Unit = {}
     override fun administerOrg(change: OrgChange): ChangeOutcome {
         call("administerOrg")
-        val settings = (change as? OrgChange.ChangeSettings)?.change ?: unused()
-        settingsChanges += settings
+        orgChanges += change
         onAdminister()
+        administerError?.takeIf { !answerLost }?.let { throw it }
+        when (val outcome = changeOutcome) {
+            ChangeOutcome.Recorded -> adminView = adminView.with(change)
+            is ChangeOutcome.Proposed -> if (change is OrgChange.SetRole) waiting += ProposalView(outcome.proposal, "member.role", "device-1", "Pixel", 700u)
+        }
         administerError?.let { throw it }
-        if (changeOutcome == ChangeOutcome.Recorded) adminView = adminView.copy(settings = adminView.settings.with(settings))
         return changeOutcome
+    }
+
+    /** The actions the server lists after a change; asking for them fails with [actionsError] while it is set. */
+    var actions = emptyList<PendingAction>()
+    var actionsError: Throwable? = null
+    override fun pendingActions(): List<PendingAction> {
+        call("pendingActions")
+        actionsError?.let { throw it }
+        return actions
     }
 
     /** The changes waiting for a second admin; asking for them fails with [proposalsError] while it is set. */
@@ -382,7 +428,6 @@ class FakeDevice : DeviceInterface {
 
     // No screen co-signs a proposal or runs the pending actions.
     override fun cosign(proposal: String) = unused()
-    override fun pendingActions(): List<PendingAction> = unused()
     override fun runOrgActions(): List<ActionOutcome> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
@@ -1373,6 +1418,8 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         signUpsStarted++
         if (request) requestsStarted++
     }
+    override var orgReport: OrgChangeReport? = null
+
     /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
     var confirmation: Result<Unit>? = Result.success(Unit)
     val prompts = ArrayDeque<(Result<Unit>) -> Unit>()

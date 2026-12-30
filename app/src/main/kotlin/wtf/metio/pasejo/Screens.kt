@@ -797,6 +797,8 @@ fun StoresScreen(
     onImport: () -> Unit = {},
     onExport: () -> Unit = {},
     onOrganization: (() -> Unit)? = null,
+    report: OrgChangeReport? = null,
+    onDismissReport: () -> Unit = {},
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -845,6 +847,7 @@ fun StoresScreen(
             )
         },
     ) {
+        if (report != null) ChangeReport(report, onDismissReport)
         if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
         if (outdated != null) Notice(stringResource(R.string.policy_outdated, outdated), Tone.WARNING, Icons.Filled.Warning)
         keyMove.forEach { Notice(it, Tone.INFO, Icons.Filled.Info) }

@@ -3,11 +3,13 @@
 
 package wtf.metio.pasejo
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -20,21 +22,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import wtf.metio.pasejo.core.OrgRole
-import wtf.metio.pasejo.core.StoreRoleKind
+import wtf.metio.pasejo.core.OrgChange
 
 /**
  * The organization of the server device: its members, active devices, the
  * waiting devices the server lists to this phone, teams and stores with
- * their grants, all read-only, and the way to its settings. [org] is what
- * the last load left, shown beside a [problem] of a later one; Refresh
- * reads it again.
+ * their grants, and the way to its settings. [org] is what the last load
+ * left, shown beside a [problem] of a later one; Refresh reads it again.
+ * With [controls] a member's row changes them, a team's opens it, and a
+ * team can be created; [report] says what became of the last change.
  */
 @Composable
 fun OrganizationScreen(
@@ -44,12 +50,21 @@ fun OrganizationScreen(
     onRefresh: () -> Unit,
     onSettings: () -> Unit,
     onBack: () -> Unit,
+    controls: Boolean = false,
+    report: OrgChangeReport? = null,
+    onReview: (OrgChange) -> ChangeReview? = { null },
+    onChange: (ChangeReview) -> Unit = {},
+    onTeam: (String) -> Unit = {},
+    onDismissReport: () -> Unit = {},
 ) = Page(
     title = org?.name?.ifEmpty { null } ?: stringResource(R.string.organization_title),
     onBack = onBack,
     actions = { RefreshAction(loading, onRefresh) },
 ) {
+    if (report != null) ChangeReport(report, onDismissReport)
     LoadState(org != null, loading, problem, onRefresh)
+    var changing by remember { mutableStateOf<OrgMember?>(null) }
+    var naming by remember { mutableStateOf(false) }
     if (org != null) {
         Card(onClick = onSettings, enabled = !loading, modifier = Modifier.fillMaxWidth().testTag("organization-settings")) {
             ListItem(
@@ -57,8 +72,11 @@ fun OrganizationScreen(
                 supportingContent = { Text(stringResource(R.string.settings_entry_note)) },
             )
         }
-        Sections(org)
+        Sections(org, controls, onMember = { changing = it }, onNewTeam = { naming = true }, onTeam)
     }
+    if (org == null || !controls) return@Page
+    changing?.let { MemberDialog(org, it, onReview, onChange) { changing = null } }
+    if (naming) NewTeamDialog(org, onReview, onChange) { naming = false }
 }
 
 /** The top bar's button that reads the organization again. */
@@ -85,12 +103,13 @@ fun LoadState(content: Boolean, loading: Boolean, problem: String?, onRetry: () 
 }
 
 @Composable
-private fun Sections(org: Organization) {
+private fun Sections(org: Organization, controls: Boolean, onMember: (OrgMember) -> Unit, onNewTeam: () -> Unit, onTeam: (String) -> Unit) {
     Section(stringResource(R.string.organization_members), org.members.size)
     Rows(org.members, empty = null) { member ->
+        val changeable = controls && org.changeable(member)
         ListItem(
             headlineContent = { Text(member.name) },
-            overlineContent = { Text(memberRole(member.role)) },
+            overlineContent = { Text(stringResource(roleText(member.role))) },
             supportingContent = {
                 Column {
                     if (member.email.isNotEmpty() && member.email != member.name) Text(member.email)
@@ -100,7 +119,8 @@ private fun Sections(org: Organization) {
                 }
             },
             leadingContent = { Monogram(member.name) },
-            modifier = Modifier.testTag("org-member-${member.user}"),
+            trailingContent = if (changeable) ({ Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.change_member)) }) else null,
+            modifier = (if (changeable) Modifier.clickable { onMember(member) } else Modifier).testTag("org-member-${member.user}"),
         )
     }
     Section(stringResource(R.string.organization_devices), org.devices.size)
@@ -154,8 +174,12 @@ private fun Sections(org: Organization) {
                 }
             },
             leadingContent = { Monogram(team.name) },
-            modifier = Modifier.testTag("org-team-${team.team}"),
+            trailingContent = if (controls) ({ Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.change_team)) }) else null,
+            modifier = (if (controls) Modifier.clickable { onTeam(team.team) } else Modifier).testTag("org-team-${team.team}"),
         )
+    }
+    if (controls) {
+        OutlinedButton(onClick = onNewTeam, modifier = Modifier.testTag("team-new")) { Text(stringResource(R.string.team_new)) }
     }
     Section(stringResource(R.string.organization_stores), org.stores.size)
     Rows(org.stores, empty = R.string.organization_no_stores) { store ->
@@ -182,7 +206,7 @@ private fun Grant(store: String, grant: OrgGrant) = ListItem(
     headlineContent = { Text(if (grant.team) stringResource(R.string.organization_grant_team, grant.holder) else grant.holder) },
     supportingContent = {
         Column {
-            Text(storeRole(grant.role))
+            Text(stringResource(storeRoleText(grant.role)))
             val expires = grant.expires
             when {
                 expires == null -> {}
@@ -241,22 +265,3 @@ private fun Marks(you: Boolean = false, thisPhone: Boolean = false, machine: Boo
         )
     }
 }
-
-@Composable
-private fun memberRole(role: OrgRole) = stringResource(
-    when (role) {
-        OrgRole.ADMIN -> R.string.organization_role_admin
-        OrgRole.APPROVER -> R.string.organization_role_approver
-        OrgRole.AUDITOR -> R.string.organization_role_auditor
-        OrgRole.MEMBER -> R.string.organization_role_member
-    },
-)
-
-@Composable
-private fun storeRole(role: StoreRoleKind) = stringResource(
-    when (role) {
-        StoreRoleKind.READER -> R.string.organization_store_reader
-        StoreRoleKind.WRITER -> R.string.organization_store_writer
-        StoreRoleKind.ADMIN -> R.string.organization_store_admin
-    },
-)

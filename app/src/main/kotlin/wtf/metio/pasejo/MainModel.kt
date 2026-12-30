@@ -16,6 +16,7 @@ import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.ProposalView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.ServerInfo
@@ -184,6 +185,8 @@ sealed interface Route {
         val keyMove: List<String> = emptyList(),
         /** Whether the organization screen can open: the server device is signed in, joined and its stores are open. */
         val organization: Boolean = false,
+        /** The last change of the organization, until the person dismisses it. */
+        val report: OrgChangeReport? = null,
     ) : Route
     /** The entries of a store; a store in a git repository says whether a save [waiting] for the repository. */
     data class Entries(
@@ -275,12 +278,33 @@ sealed interface Route {
     ) : Route
 
     /**
-     * The organization of the server device, which this screen only shows:
-     * [org] as the last load left it, `null` before the first one;
-     * [loading] while a load runs, and [problem] says why the last one
-     * failed. Its settings change on [OrganizationSettings].
+     * The organization of the server device: [org] as the last load left
+     * it, `null` before the first one; [loading] while a load or a change
+     * runs, and [problem] says why the last load failed. [controls] says
+     * whether roles and teams can be changed now, and [report] what became
+     * of the last change. Its settings change on [OrganizationSettings].
      */
-    data class Organization(val org: wtf.metio.pasejo.Organization?, val loading: Boolean, val problem: String?) : Route
+    data class Organization(
+        val org: wtf.metio.pasejo.Organization?,
+        val loading: Boolean,
+        val problem: String?,
+        val controls: Boolean = false,
+        val report: OrgChangeReport? = null,
+    ) : Route
+
+    /**
+     * One [team] of the organization [org], on top of its screen, with the
+     * [candidates] to add; the rest is as for [Organization].
+     */
+    data class OrgTeam(
+        val org: wtf.metio.pasejo.Organization,
+        val team: wtf.metio.pasejo.OrgTeam,
+        val candidates: List<OrgMember>,
+        val loading: Boolean,
+        val problem: String?,
+        val controls: Boolean,
+        val report: OrgChangeReport?,
+    ) : Route
 
     /**
      * The settings of [org] with what an admin changed in [draft], the
@@ -401,7 +425,7 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization ||
+            route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization || route is Route.OrgTeam ||
             route is Route.OrganizationSettings || route is Route.SettingsReview ||
             route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
@@ -469,9 +493,13 @@ interface MainEnvironment : Platform {
 
     /**
      * Asks the person to authenticate, with `subtitle` saying for what,
-     * without opening anything; a cancelled prompt fails.
+     * without opening anything. A closed prompt fails with
+     * [AuthenticationCancelled], and a screen that is gone gets no answer.
      */
     fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit)
+
+    /** The last change of the organization; it outlives the screens, and a new or forgotten device clears it. */
+    var orgReport: OrgChangeReport?
 
     /**
      * Asks the server of [device] about itself without counting among
@@ -556,10 +584,17 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /**
      * The organization as the load after the [locks]th lock left it, with
-     * the [waiting] changes when the settings screen asked for them. Only
-     * memory holds it, and only while the stores are open.
+     * the changes [waiting] for a second admin, which only an admin is
+     * told, and whether the stores were open from the [offline] copy then.
+     * Only memory holds it, and only while the stores are open.
      */
-    private data class LoadedOrganization(val locks: Int, val org: Organization?, val problem: String?, val waiting: WaitingChanges? = null)
+    private data class LoadedOrganization(
+        val locks: Int,
+        val org: Organization?,
+        val problem: String?,
+        val waiting: WaitingChanges? = null,
+        val offline: Boolean = false,
+    )
 
     private var organization: LoadedOrganization? = null
 
@@ -581,6 +616,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     )
 
     private var settingsEditing: SettingsEditing? = null
+
+    /** The ID of the team open on top of the organization screen; unlike [orgOpen] it leaves with a lock. */
+    private var teamOpen: String? = null
 
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
@@ -681,6 +719,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (!env.unlocked()) {
             organization = null
             settingsEditing = null
+            teamOpen = null
         }
         val device = env.device
         val error = env.restoreError
@@ -869,8 +908,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * The organization screen, or its settings on top of it, while the
-     * server device can answer for them: signed in, joined and with its
+     * The organization screen, or its settings or a team on top of it, while
+     * the server device can answer for them: signed in, joined and with its
      * stores open; otherwise they close and `null` leads to the stores
      * screen. Without a load since the last lock it starts one, a request of
      * its own, and shows what the previous load left meanwhile. A failed
@@ -884,31 +923,67 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (settingsEditing?.locks != env.locks) settingsEditing = null
         val known = organization
         if (known != null && known.locks == env.locks) return shownOrganization(known, loading = false)
+        // A team belongs to the period it was opened in; a refresh keeps it.
+        if (known?.locks != REFRESHING) teamOpen = null
         val before = env.locks
-        val settings = settingsOpen
+        val unsettled = env.orgReport?.takeIf { it.result == ChangeResult.Unknown }
         // administer saves the log it fetched into the device state.
-        work({ env.persisting { readOrganization(device, settings) } }) { result ->
+        work({
+            env.persisting {
+                val reading = readOrganization(device)
+                reading to unsettled?.let { settle(device, it, reading) }
+            }
+        }) { result ->
+            result.onSuccess { (_, settled) -> if (settled != null && env.device === device && env.orgReport === unsettled) env.orgReport = settled }
             if (!orgOpen || env.locks != before) return@work render()
-            val previous = organization
-            organization = result.fold(
-                { (org, waiting) -> LoadedOrganization(before, org, null, waiting) },
-                { LoadedOrganization(before, previous?.org, env.describe(it), previous?.waiting) },
-            )
-            result.onSuccess { (org, _) -> settingsEditing = settingsEditing?.let { read(it, org) } }
+            organization = loaded(before, result.map { it.first })
+            result.onSuccess { (reading, _) -> settingsEditing = settingsEditing?.let { read(it, reading.org) } }
             render()
         }
         return shownOrganization(known, loading = true)
     }
 
     /**
-     * Reads the organization, and with `settings` the changes waiting for a
-     * second admin, which the server lists to admins only. The settings
-     * show without that list, so its failure is part of the answer.
+     * The organization as one request read it, with this phone's ID and the
+     * changes waiting for a second admin: a failure says why they are not
+     * known, and `null` that they were not asked for.
      */
-    private fun readOrganization(device: DeviceInterface, settings: Boolean): Pair<Organization, WaitingChanges?> {
-        val org = organizationOf(device.adminView(), device.stores().associate { it.id to it.label }, device.deviceId(), env.now())
-        if (!settings || !org.admin) return org to null
-        return org to runCatching { waitingChanges(device.proposals(), org) }.getOrElse { WaitingChanges(unknown = true) }
+    private class OrganizationReading(val org: Organization, val device: String, val offline: Boolean, val proposals: Result<List<ProposalView>>?) {
+        /** The waiting changes as the settings name them, for an admin only. */
+        val waiting: WaitingChanges?
+            get() = proposals?.takeIf { org.admin }?.fold({ waitingChanges(it, org) }, { WaitingChanges(unknown = true) })
+    }
+
+    /**
+     * Reads the organization, and with `proposals` or for an admin also the
+     * changes waiting for a second admin. The organization shows without
+     * them, so their failure is part of the answer.
+     */
+    private fun readOrganization(device: DeviceInterface, proposals: Boolean = false): OrganizationReading {
+        val self = device.deviceId()
+        val org = organizationOf(device.adminView(), device.stores().associate { it.id to it.label }, self, env.now())
+        val waiting = if (org.admin || proposals) runCatching { device.proposals() } else null
+        return OrganizationReading(org.copy(waitingProposals = waiting?.getOrNull()?.size), self, device.offline(), waiting)
+    }
+
+    /** What the screen holds after a load at the `locks`th lock; a failed one keeps what it showed before. */
+    private fun loaded(locks: Int, reading: Result<OrganizationReading>): LoadedOrganization = reading.fold(
+        { LoadedOrganization(locks, it.org, null, it.waiting, it.offline) },
+        { LoadedOrganization(locks, organization?.org, env.describe(it), organization?.waiting) },
+    )
+
+    /** The screen in front of the organization's four, over what the last load left; it forgets a team that cannot be changed there any more. */
+    private fun shownOrganization(known: LoadedOrganization?, loading: Boolean): Route {
+        val org = known?.org
+        val problem = known?.problem.takeUnless { loading }
+        if (settingsOpen) return shownSettings(known, loading, problem)
+        val controls = !loading && controls()
+        val team = org?.takeIf { it.admin }?.teams?.firstOrNull { it.team == teamOpen }
+        if (org == null || team == null) {
+            teamOpen = null
+            return Route.Organization(org, loading, problem, controls, env.orgReport)
+        }
+        return Route.OrgTeam(org, team, org.candidatesFor(team), loading, problem, controls, env.orgReport)
     }
 
     /**
@@ -926,10 +1001,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun noLongerAdmin() =
         SettingsEditing(env.locks, outcome = SettingsOutcome(env.text(R.string.settings_no_longer_admin), Tone.WARNING))
 
-    /** The screen in front of the organization's two, over what the last load left. */
-    private fun shownOrganization(known: LoadedOrganization?, loading: Boolean): Route {
-        val problem = known?.problem.takeUnless { loading }
-        if (!settingsOpen) return Route.Organization(known?.org, loading, problem)
+    private fun shownSettings(known: LoadedOrganization?, loading: Boolean, problem: String?): Route {
         val editing = settingsEditing
         editing?.review?.let { return Route.SettingsReview(it, editing.sending) }
         return Route.OrganizationSettings(
@@ -944,11 +1016,155 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         )
     }
 
+    /**
+     * Whether an admin can change roles and teams on the screen: it was
+     * read since the last lock, from the server, and no earlier change is
+     * still running or unsettled.
+     */
+    private fun controls(): Boolean {
+        val known = organization ?: return false
+        return orgOpen && !settingsOpen && known.locks == env.locks && known.problem == null && !known.offline && known.org?.admin == true && env.orgReport?.open != true
+    }
+
     private fun closeOrganization() {
         orgOpen = false
         settingsOpen = false
         settingsEditing = null
+        teamOpen = null
         organization = null
+    }
+
+    /** What `change` does to the organization on the screen, or `null` when it cannot be made there. */
+    fun review(change: OrgChange): ChangeReview? =
+        organization?.org?.takeIf { !working && controls() }?.let { reviewOf(it, change, env.now()) }
+
+    /**
+     * Makes the change the person confirmed as `review`. The device key
+     * signs without asking while the stores are open, so every change but
+     * an empty team, which gives nobody access, authenticates first.
+     */
+    fun changeOrg(review: ChangeReview) {
+        if (!review.possible) return
+        val subtitle = R.string.change_confirm_subtitle.takeIf { review.change !is OrgChange.CreateTeam }
+        val team = teamOpen
+        signed({ controls() && teamOpen == team }, review, subtitle) { device -> make(device, review) }
+    }
+
+    /**
+     * Authenticates with `subtitle`, or not at all without one, and runs
+     * `task`, which signs a change, as one request. Nothing is signed when
+     * the stores locked, another request started or `target` left the
+     * screen meanwhile. A closed prompt leaves everything as it was. The
+     * answer reaches [MainEnvironment.orgReport] whatever became of the
+     * screen; the organization read with it only the screen it was made on.
+     */
+    private fun signed(target: () -> Boolean, review: ChangeReview, subtitle: Int?, task: (DeviceInterface) -> Made) {
+        if (working || !target()) return
+        val before = env.locks
+        val send = send@{
+            val device = env.device
+            if (working || env.locks != before || !env.unlocked() || device == null || !target()) return@send
+            env.orgReport = OrgChangeReport(review, ChangeResult.Running)
+            ui = MainUi(route = shownOrganization(organization, loading = true))
+            work({
+                var made: Made? = null
+                try {
+                    env.persisting { task(device).also { made = it } }
+                } catch (error: Exception) {
+                    // Only the save failed: what became of the change is known.
+                    made ?: throw error
+                }
+            }) { result ->
+                if (env.device === device) {
+                    env.orgReport = result.fold({ it.report }, { OrgChangeReport(review, ChangeResult.Unknown) })
+                }
+                if (orgOpen && env.locks == before) organization = result.fold({ loaded(before, it.reading) }, { loaded(before, Result.failure(it)) })
+                // The screen in front may belong to an activity created since.
+                env.requests.redrawLater()
+            }
+        }
+        if (subtitle == null) return send()
+        env.confirm(subtitle) { answer ->
+            answer.onSuccess { send() }
+            answer.onFailure {
+                if (it is AuthenticationCancelled || env.locks != before) return@onFailure
+                env.orgReport = OrgChangeReport(review, ChangeResult.Failed(changeErrorText(it)))
+                render()
+            }
+        }
+    }
+
+    /** What a request made of a change, and the organization it read last. */
+    private class Made(val report: OrgChangeReport, val reading: Result<OrganizationReading>)
+
+    /**
+     * Makes a change inside a request. The organization is read again right
+     * before signing, and nothing is signed when it gives the change other
+     * consequences than the person confirmed: the log would, for one, admit
+     * a removed person again who is given a role. It is read once more
+     * after the change, whatever the answer was.
+     */
+    private fun make(device: DeviceInterface, review: ChangeReview): Made {
+        fun failed(error: Throwable, reading: Result<OrganizationReading>) =
+            Made(OrgChangeReport(review, ChangeResult.Failed(changeErrorText(error))), reading)
+        val now = runCatching { readOrganization(device, proposals = review.needsSecondAdmin) }
+        val current = now.getOrElse { return failed(it, now) }
+        if (!current.org.admin || reviewOf(current.org, review.change, env.now()) != review) {
+            return Made(OrgChangeReport(review, ChangeResult.Stale), now)
+        }
+        // Without the proposals that wait already, a lost answer could not be told from an older proposal.
+        val waiting = current.proposals.takeIf { review.needsSecondAdmin }?.getOrElse { return failed(it, now) }.orEmpty()
+        val outcome = runCatching { device.administerOrg(review.change) }
+        val after = runCatching { readOrganization(device, proposals = review.needsSecondAdmin && outcome.isFailure) }
+        val report = outcome.fold(
+            {
+                OrgChangeReport(
+                    review,
+                    when (it) {
+                        ChangeOutcome.Recorded -> ChangeResult.Recorded(after.getOrNull()?.let { reading -> followUp(device, reading, review) })
+                        is ChangeOutcome.Proposed -> ChangeResult.Proposed
+                    },
+                )
+            },
+            {
+                val refusal = changeErrorText(it).takeIf { _ -> refuses(it) }
+                val unsettled = OrgChangeReport(review, ChangeResult.Unknown, waiting.map { proposal -> proposal.proposal }.toSet(), refusal)
+                after.fold(
+                    { reading -> settle(device, unsettled, reading) },
+                    { if (refusal != null) unsettled.copy(result = ChangeResult.Failed(refusal)) else unsettled },
+                )
+            },
+        )
+        return Made(report, after)
+    }
+
+    /**
+     * What `reading` says about a change whose answer was lost; runs inside
+     * a request. A proposal is looked for even when the viewer is no admin
+     * any more.
+     */
+    private fun settle(device: DeviceInterface, report: OrgChangeReport, reading: OrganizationReading): OrgChangeReport {
+        val proposals = if (report.review.needsSecondAdmin) (reading.proposals ?: runCatching { device.proposals() }).getOrNull() else null
+        val result = resolve(report, reading.org, reading.device, proposals)
+        return report.copy(result = if (result is ChangeResult.Recorded) ChangeResult.Recorded(followUp(device, reading, report.review)) else result)
+    }
+
+    /** What is left to do after a recorded change, or `null` when the server does not say. */
+    private fun followUp(device: DeviceInterface, reading: OrganizationReading, review: ChangeReview): FollowUp? =
+        runCatching { followUp(device.pendingActions(), reading.org, review.change, env.now()) }.getOrNull()
+
+    /** Puts the last change away; one that is not settled stays, since no other may follow it before. */
+    fun dismissReport() {
+        if (env.orgReport?.open == true) return
+        env.orgReport = null
+        render()
+    }
+
+    /** Opens the team with the ID `team`, which only an admin changes. */
+    fun openTeam(team: String) {
+        if (working || !controls()) return
+        teamOpen = team
+        render()
     }
 
     /** The Sync section of store `id`, or `null` once the store is no longer listed. */
@@ -1107,6 +1323,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
             keyMove = keyMoveNotices(vault.keyMove) + listOfNotNull(rotationNotice(vault.keyRotation)),
             organization = device != null && device.signedIn() && joined(device) && device.unlocked(),
+            report = env.orgReport,
         )
     }
 
@@ -1222,6 +1439,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 settingsOpen = false
                 settingsEditing = null
             }
+            teamOpen != null -> teamOpen = null
             orgOpen -> closeOrganization()
             conflicts != null -> conflicts = null
             transfer != null -> transfer = null
@@ -1259,7 +1477,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Reads the organization again, keeping what the screen shows until the answer arrives. */
     fun refreshOrganization() {
         if (working || !orgOpen || settingsEditing?.review != null) return
-        organization = organization?.copy(locks = -1)
+        organization = organization?.copy(locks = REFRESHING)
         settingsEditing = settingsEditing?.copy(outcome = null)
         render()
     }
@@ -1272,7 +1490,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (working || !orgOpen) return
         settingsOpen = true
         settingsEditing = null
-        organization = organization?.copy(locks = -1)
+        organization = organization?.copy(locks = REFRESHING)
         render()
     }
 
@@ -1288,7 +1506,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /** What one request read for a review. */
-    private data class ReadReview(val org: Organization, val waiting: WaitingChanges?, val change: SettingsChange, val notices: List<SettingsNotice>)
+    private class ReadReview(val reading: OrganizationReading, val change: SettingsChange, val notices: List<SettingsNotice>)
 
     /**
      * Opens the review of the chosen values. The old values, the waiting
@@ -1304,21 +1522,23 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         ui = MainUi(route = shownOrganization(organization, loading = true))
         work({
             env.persisting {
-                val (org, waiting) = readOrganization(device, settings = true)
+                val reading = readOrganization(device)
+                val org = reading.org
                 val change = editing.draft.changeFrom(org.settings)
-                ReadReview(org, waiting, change, if (org.admin && !change.empty) device.settingsNotices(change) else emptyList())
+                ReadReview(reading, change, if (org.admin && !change.empty) device.settingsNotices(change) else emptyList())
             }
         }) { result ->
             // Going back or a lock meanwhile gave the review up.
             if (settingsEditing !== editing || env.locks != before) return@work render()
             settingsEditing = result.fold(
-                { (org, waiting, change, notices) ->
-                    organization = LoadedOrganization(before, org, null, waiting)
+                { read ->
+                    val (org, change) = read.reading.org to read.change
+                    organization = loaded(before, Result.success(read.reading))
                     when {
                         !org.admin -> noLongerAdmin()
                         change.empty -> SettingsEditing(before, outcome = unchanged())
                         else -> editing.copy(
-                            review = SettingsReview(org.settings, change, notices, waiting ?: WaitingChanges(unknown = true), org.signingAdmins, org.classicRecovery),
+                            review = SettingsReview(org.settings, change, read.notices, read.reading.waiting ?: WaitingChanges(unknown = true), org.signingAdmins.size, org.classicRecovery),
                             outcome = null,
                         )
                     }
@@ -2419,6 +2639,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         phoneOpen = false
         recipient = null
         closeOrganization()
+        env.orgReport = null
         connecting = false
         repositoryOpen = false
         repositoryEditing = false
@@ -2446,6 +2667,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         accountPage = null
         joinProblem = null
         unenrolled = false
+        env.orgReport = null
         connecting = false
         render()
     }
@@ -2751,6 +2973,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     companion object {
         /** The branch a new repository set-up starts with. */
         const val DEFAULT_BRANCH = "main"
+
+        /** The lock count of an organization that is to be read again, which no lock has. */
+        private const val REFRESHING = -1
 
         /** What the repository form shows next to its fields. */
         private val FORM_CONCERNS = setOf(Concern.URL, Concern.BRANCH, Concern.PATH)
