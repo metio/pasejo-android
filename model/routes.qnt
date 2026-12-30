@@ -57,6 +57,10 @@ module routes {
     // how often the import and the export of Google's CSV were opened
     imports: int,
     exports: int,
+    // "" without a transfer of the open entry, "copy" or "move"
+    transfer: str,
+    // the store file holds an edit that conflicted and was not saved
+    fileEdited: bool,
   }
 
   type Rendered = { s: S, route: str }
@@ -67,14 +71,14 @@ module routes {
   pure val NAVIGABLE = Set(
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
     "AddRecipient", "ThisPhone", "Organization", "OrganizationSettings", "SettingsReview",
-    "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable",
+    "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer",
   )
 
   /** Whether the screen shows a back arrow, as MainUi.navigable says. */
   pure def navigable(route: str): bool = NAVIGABLE.contains(route)
 
   /** The screens that belong to one store. */
-  pure val STORE_ROUTES = Set("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient")
+  pure val STORE_ROUTES = Set("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
 
   /** env.unlocked(): the unlock period runs and the device's stores or the files are open. */
   pure def unlocked(s: S): bool = s.period and ((s.device == "joined" and s.deviceOpen) or s.filesOpen)
@@ -93,7 +97,11 @@ module routes {
   /** Whether the store's secrets may be added, changed, renamed and removed: Edits.writable. */
   pure def writable(s: S, store: str): bool = editor(store) or (store == "server" and not(s.serverReadOnly))
 
-  pure def forgetEdits(s: S): S = s.with("draft", "").with("recipientDraft", false).with("conflicts", false).with("settingsStep", "")
+  /** The stores EntryTransfer.targets lists for an entry of the open store, one with unsaved edits included. */
+  pure def targets(s: S): Set[str] = opened(s).filter(store => store != s.store and writable(s, store))
+
+  pure def forgetEdits(s: S): S =
+    s.with("draft", "").with("recipientDraft", false).with("conflicts", false).with("settingsStep", "").with("transfer", "")
 
   /** closeOrganization(): the organization screen leaves with its settings. */
   pure def closeOrganization(s: S): S = s.with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "")
@@ -133,7 +141,9 @@ module routes {
         val s2 = if (s.draft == "edit" and not(s.allowCopy)) s.with("draft", "") else s
         if (s2.draft != "") { s: s2, route: "EditSecret" }
         else if (s2.recipientsOpen and editor(s2.store)) { s: s2, route: "Recipients" }
-        else if (s2.entry) { s: s2, route: "Entry" }
+        // a transfer closes with its last target, and a move once its source takes no writes
+        else if (s2.transfer != "" and targets(s2) != Set() and (s2.transfer == "copy" or writable(s2, s2.store))) { s: s2, route: "Transfer" }
+        else if (s2.entry) { s: s2.with("transfer", ""), route: "Entry" }
         else { s: s2, route: "Entries" }
       }
     }
@@ -183,6 +193,7 @@ module routes {
     else if (s.settingsOpen) s.with("settingsOpen", false).with("settingsStep", "")
     else if (s.orgOpen) closeOrganization(s)
     else if (s.conflicts) s.with("conflicts", false)
+    else if (s.transfer != "") s.with("transfer", "")
     else if (s.recipientDraft) s.with("recipientDraft", false)
     else if (s.draft != "") s.with("draft", "")
     else if (s.recipientsOpen) s.with("recipientsOpen", false)
@@ -205,11 +216,21 @@ module routes {
   pure def removed(s: S, file: str): S = {
     val files = s.files.exclude(Set(file))
     s.with("files", files).with("filesOpen", s.filesOpen and files != Set())
+      .with("fileEdited", s.fileEdited and file != "file")
   }
 
   pure def count(s: S): int = s.secrets.get(s.store)
 
   pure def counted(s: S, delta: int): S = s.with("secrets", s.secrets.set(s.store, count(s) + delta))
+
+  /** A save of the open store writes its earlier edits too. */
+  pure def written(s: S): S = if (s.store == "file") s.with("fileEdited", false) else s
+
+  /** The entry arrives in `target`; a move takes it from its store and leaves that store's list in front. */
+  pure def transferred(s: S, target: str): S = {
+    val arrived = s.with("secrets", s.secrets.set(target, s.secrets.get(target) + 1)).with("transfer", "")
+    if (s.transfer == "move") counted(arrived, -1).with("entry", false) else arrived
+  }
 
   /** What `a` changes before its render. */
   pure def act(a: str, s: S): S =
@@ -275,23 +296,28 @@ module routes {
     else if (a == "addSecret") s.with("draft", "new")
     else if (a == "openRecipients") s.with("recipientsOpen", true)
     else if (a == "addRecipient") s.with("recipientDraft", true)
-    else if (a == "saveRecipient") s.with("recipientDraft", false)
+    else if (a == "saveRecipient") written(s).with("recipientDraft", false)
     else if (a == "saveSecret") {
       val saved = if (s.draft == "new") counted(s, 1) else s
-      saved.with("draft", "").with("entry", true)
+      written(saved).with("draft", "").with("entry", true)
     }
-    else if (a == "saveConflicting") s.with("conflicts", true)
+    else if (a == "saveConflicting") s.with("conflicts", true).with("fileEdited", true)
     // another device changed the entry: the form shows it again, nothing is written
     else if (a == "saveConcurrent") s
     // the store's keys rotated: the device opens again and the form stays
     else if (a == "saveRekeyed") s
     // the server refused the write although the verified log shows a grant: the form stays and says why
     else if (a == "saveRefused") s
-    else if (a == "resolve") s.with("conflicts", false)
-    else if (a == "discard") forgetEdits(s)
+    else if (a == "resolve") written(s).with("conflicts", false)
+    else if (a == "discard") forgetEdits(written(s))
     else if (a == "editSecret") (if (s.allowCopy) s.with("draft", "edit") else s)
-    else if (a == "renameSecret") s
-    else if (a == "removeSecret") counted(s, -1).with("entry", false)
+    else if (a == "renameSecret") written(s)
+    else if (a == "removeSecret") counted(written(s), -1).with("entry", false)
+    else if (a == "openCopy") s.with("transfer", "copy")
+    else if (a == "openMove") s.with("transfer", "move")
+    else if (a == "transferToServer") transferred(s, "server")
+    else if (a == "transferToFile") transferred(s, "file")
+    else if (a == "transferToRepo") transferred(s, "repo")
     // the environment
     else if (a == "sessionEnds") s.with("device", "signedOut").with("deviceOpen", s.deviceOpen and not(s.period))
     else if (a == "forbidCopy") s.with("allowCopy", false)
@@ -344,7 +370,18 @@ module routes {
         .union(when(s.draft == "edit" and s.store == "file", Set("saveConflicting")))
         .union(when(s.store == "server", Set("saveConcurrent", "saveRekeyed", "saveRefused")))
     else if (route == "Conflicts") Set("resolve", "discard")
-    else if (route == "Entry") when(writable(s, s.store), Set("editSecret", "renameSecret", "removeSecret"))
+    else if (route == "Entry")
+      when(writable(s, s.store), Set("editSecret", "renameSecret", "removeSecret"))
+        .union(when(targets(s) != Set(), Set("openCopy")))
+        .union(when(targets(s) != Set() and writable(s, s.store), Set("openMove")))
+    else if (route == "Transfer") {
+      // the entry goes to a store that holds no unsaved edits, and moves only out of one
+      val ready = targets(s).filter(store => s.secrets.get(store) < MAX_SECRETS and not(store == "file" and s.fileEdited))
+      val leaves = s.transfer == "copy" or not(s.store == "file" and s.fileEdited)
+      when(leaves and ready.contains("server"), Set("transferToServer"))
+        .union(when(leaves and ready.contains("file"), Set("transferToFile")))
+        .union(when(leaves and ready.contains("repo"), Set("transferToRepo")))
+    }
     else Set()
 
   /** Everything the person can do on `route`. */
@@ -363,7 +400,8 @@ module routes {
   var previous: str
 
   action show(state: S, name: str): bool = {
-    val drawn = render(state)
+    // closing the files drops their unsaved edits
+    val drawn = render(if (state.filesOpen) state else state.with("fileEdited", false))
     all {
       s' = drawn.s,
       route' = drawn.route,
@@ -397,6 +435,7 @@ module routes {
       secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
       serverReadOnly: serverReadOnly,
       imports: 0, exports: 0,
+      transfer: "", fileEdited: false,
     })
   }
 
@@ -414,16 +453,16 @@ module routes {
   /** Every screen offers a way to another screen. */
   val noDeadEnd = offered(route, s).exists(a => render(act(a, s)).route != route)
 
-  /** While the stores are closed no typed secret, recipient, conflict or settings change stays in the model. */
-  val noEditsWhileLocked =
-    not(unlocked(s)) implies (s.draft == "" and not(s.recipientDraft) and not(s.conflicts) and s.settingsStep == "")
+  /** While the stores are closed no typed secret, recipient, conflict, settings change or transfer stays in the model. */
+  val noEditsWhileLocked = not(unlocked(s)) implies
+    (s.draft == "" and not(s.recipientDraft) and not(s.conflicts) and s.settingsStep == "" and s.transfer == "")
 
   /** A stored secret's value is in the edit form only while copying is allowed. */
   val copyForbiddenHidesDrafts = (route == "EditSecret" and s.draft == "edit") implies s.allowCopy
 
   /** The stores screen is the top: nothing hidden comes back on the next open. */
   val storesIsTheTop = route == "Stores" implies all {
-    s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft),
+    s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft), s.transfer == "",
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
     not(s.settingsOpen), s.settingsStep == "",
   }
@@ -438,6 +477,7 @@ module routes {
   pure val OPENERS = Set(
     "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openSettings", "reviewSettings", "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
+    "openCopy", "openMove",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
@@ -483,6 +523,9 @@ module routes {
   val serverDraftClosedByGrant = lastAction == "grantRevoked" and previous == "EditSecret" and route == "Entry"
   val serverSecretAdded = lastAction == "saveSecret" and route == "Entry" and s.store == "server" and count(s) == 3
   val organizationShown = route == "Organization"
+  val transferShown = route == "Transfer"
+  val movedIntoServer = lastAction == "transferToServer" and route == "Entries"
+  val movedIntoRepo = lastAction == "transferToRepo" and route == "Entries"
   val organizationAfterUnlock = lastAction == "unlock" and route == "Organization"
   val settingsReviewed = lastAction == "settingsRecorded" and previous == "SettingsReview" and route == "OrganizationSettings"
   val settingsAfterUnlock = lastAction == "unlock" and route == "OrganizationSettings" and s.settingsStep == ""

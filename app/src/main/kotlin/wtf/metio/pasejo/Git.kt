@@ -36,6 +36,37 @@ data class GitSettings(
     val presented: String? = null,
 ) {
     fun remote() = GitRemote(url, branch, path)
+
+    /**
+     * Whether `other` names the same file of the same branch. An address
+     * counts by its host, port and repository path, whatever its user or
+     * form. On a plain SSH host `ssh://host/a` and `host:a` can name two
+     * directories; such a pair counts as the same file too.
+     */
+    fun sameFile(other: GitSettings): Boolean =
+        address(url) == address(other.url) && branch == other.branch && path.removePrefix("./") == other.path.removePrefix("./")
+
+    private companion object {
+        const val SCHEME = "ssh://"
+
+        /** The host in lower case, the port and the repository path of an SSH address in either form. */
+        fun address(url: String): Triple<String, String, String> {
+            val address = url.trim()
+            val uri = address.startsWith(SCHEME, ignoreCase = true)
+            val rest = if (uri) address.drop(SCHEME.length) else address
+            // The path follows the first slash of a URL and the first colon
+            // of the short form, whose host may be a bracketed IPv6 address.
+            val separator = if (uri) '/' else ':'
+            val bracket = if ('[' in rest.substringBefore(separator)) rest.indexOf(']').coerceAtLeast(0) else 0
+            val end = rest.indexOf(separator, bracket).let { if (it < 0) rest.length else it }
+            val authority = rest.take(end).substringAfterLast('@')
+            val colon = authority.lastIndexOf(':').takeIf { uri && it > authority.lastIndexOf(']') }
+            val host = if (colon == null) authority else authority.take(colon)
+            val port = if (colon == null) "" else authority.drop(colon + 1)
+            val path = rest.drop(end + 1).trim('/').removeSuffix(".git")
+            return Triple(host.lowercase(), port.ifEmpty { "22" }, path)
+        }
+    }
 }
 
 /**

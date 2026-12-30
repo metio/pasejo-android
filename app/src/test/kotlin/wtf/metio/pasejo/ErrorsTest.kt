@@ -13,6 +13,7 @@ import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
+import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.WriteRefusal
 
 class ErrorsTest {
@@ -34,6 +35,18 @@ class ErrorsTest {
         assertEquals(refusals.size, texts.distinct().size)
         assertEquals(false, R.string.error_unexpected in texts)
         assertEquals(R.string.write_concurrent to listOf<Any>("mail"), errorText(MobileException.Write(WriteRefusal.ConcurrentChange("mail"))))
+    }
+
+    @Test
+    fun everyTransferRefusalHasATextOfItsOwnWithoutTheCoresReason() {
+        val refusals = listOf(
+            TransferRefusal.SameStore, TransferRefusal.TargetTaken, TransferRefusal.NameMissing,
+            TransferRefusal.NeedsDevice, TransferRefusal.TargetNotSaved, TransferRefusal.SourceKept("disk full"),
+        )
+        val texts = refusals.map { errorText(MobileException.Transfer(it)) } + (TargetRefusal.entries + null).map { errorText(TargetRefusedException(it)) }
+        assertEquals(texts.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts.map { it.first })
+        assertEquals(true, texts.all { it.second.isEmpty() })
     }
 
     @Test

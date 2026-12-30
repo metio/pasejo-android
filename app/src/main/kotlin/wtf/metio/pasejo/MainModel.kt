@@ -22,6 +22,9 @@ import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TotpCode
+import wtf.metio.pasejo.core.TransferEntry
+import wtf.metio.pasejo.core.TransferMode
+import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.git.GitException
 
@@ -187,6 +190,8 @@ sealed interface Route {
         val saveProblem: String? = null,
         val repository: Boolean = false,
         val waiting: Boolean = false,
+        /** What the last copy or move came to, until the next action. */
+        val transferred: String? = null,
     ) : Route
     data class Entry(
         val store: StoreView,
@@ -197,6 +202,28 @@ sealed interface Route {
         val hotp: Boolean = false,
         val saveProblem: String? = null,
         val waiting: Boolean = false,
+        /** Whether another open store may take a copy of the entry, or the entry itself. */
+        val copyTo: Boolean = false,
+        val moveTo: Boolean = false,
+        /** What the last copy or move came to, until the next action. */
+        val transferred: String? = null,
+    ) : Route
+
+    /**
+     * Copying or moving the [kinds] of entry [name] to [newName] of the
+     * [chosen] one of [targets]. Once [check] ran, the screen shows what it
+     * found and asks to go on; [problem] says why the last attempt did not.
+     */
+    data class Transfer(
+        val store: StoreView,
+        val name: String,
+        val mode: TransferMode,
+        val kinds: Set<TransferEntry>,
+        val newName: String,
+        val targets: List<TransferTarget>,
+        val chosen: String?,
+        val check: TransferCheck? = null,
+        val problem: String? = null,
     ) : Route
 
     /**
@@ -369,7 +396,8 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.ThisPhone || route is Route.Organization || route is Route.OrganizationSettings || route is Route.SettingsReview ||
+            route is Route.Transfer || route is Route.ThisPhone || route is Route.Organization ||
+            route is Route.OrganizationSettings || route is Route.SettingsReview ||
             route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
 }
@@ -576,6 +604,25 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     private var draft: Draft? = null
 
+    /**
+     * The copy or move being prepared for the open entry: the name typed
+     * and the store chosen so far, what the last check found, and what an
+     * attempt that stopped halfway left in which store.
+     */
+    private data class Transfer(
+        val mode: TransferMode,
+        val newName: String,
+        val chosen: String?,
+        val check: TransferCheck? = null,
+        val halfway: String? = null,
+    )
+
+    private var transfer: Transfer? = null
+    private val transfers get() = EntryTransfer(env.vault)
+
+    /** What the last copy or move came to, shown with the entry or its store until the next action. */
+    private var transferred: String? = null
+
     /** Whether the last render dropped a loaded draft because the managed policy forbids copying. */
     private var editRefused = false
 
@@ -759,12 +806,33 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         entry = name
         val repository = env.vault.files.repository(open.id)
         val waiting = repository?.waiting == true
-        if (name == null) return Route.Entries(open, edits, saveProblem, repository = repository != null, waiting = waiting)
+        transferRoute(open, name, edits)?.let { return it }
+        if (name == null) return Route.Entries(open, edits, saveProblem, repository = repository != null, waiting = waiting, transferred = transferred)
         val hotp = editor != null && edits == Edits.Allowed && name in open.otp && editor.hotpEntry(open.id, name)
         // The organization's clipboard policy governs the server's stores;
         // a store file, which has an editor, follows the managed configuration alone.
         val allowCopy = env.managed.allowCopy && (editor != null || env.policy?.clipboardAllowed != false)
-        return Route.Entry(open, name, allowCopy, edits, hotp, saveProblem, waiting)
+        val copyTo = transfers.targets(open, name, TransferMode.COPY).isNotEmpty()
+        return Route.Entry(open, name, allowCopy, edits, hotp, saveProblem, waiting, copyTo, moveTo = copyTo && edits.writable, transferred)
+    }
+
+    /**
+     * The screen that copies or moves the entry `name` of `open`. It closes
+     * once the entry is gone, no other store can take it, or a move's
+     * source takes no writes; what an attempt left halfway stays shown. A
+     * chosen store that can no longer be chosen leaves the choice open.
+     */
+    private fun transferRoute(open: StoreView, name: String?, edits: Edits): Route.Transfer? {
+        val current = transfer ?: return null
+        val targets = name?.let { transfers.targets(open, it, current.mode) }.orEmpty()
+        if (name == null || targets.isEmpty() || (current.mode == TransferMode.MOVE && !edits.writable)) {
+            transfer = null
+            transferred = transferred ?: current.halfway
+            return null
+        }
+        val kept = if (targets.any { it.store.id == current.chosen && it.refusal == null }) current else current.copy(chosen = null, check = null)
+        transfer = kept
+        return Route.Transfer(open, name, kept.mode, open.kinds(name), kept.newName, targets, kept.chosen, kept.check, kept.halfway ?: saveProblem)
     }
 
     /**
@@ -1016,12 +1084,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
-    /** Drops the draft, the conflicts and the last save problem; the core forgets unsaved edits on its own when it locks. */
+    /** Drops the draft, the transfer, the conflicts and the last save problem; the core forgets unsaved edits on its own when it locks. */
     private fun forgetEdits() {
         draft = null
         recipientDraft = null
         conflicts = null
         saveProblem = null
+        transfer = null
+        transferred = null
     }
 
     /** The add-file screen, once the keys exist; creating them is a request of its own. */
@@ -1084,12 +1154,14 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
             orgOpen -> closeOrganization()
             conflicts != null -> conflicts = null
+            transfer != null -> transfer = null
             recipientDraft != null -> recipientDraft = null
             draft != null -> draft = null
             recipientsOpen -> recipientsOpen = false
             entry != null -> entry = null
             else -> store = null
         }
+        transferred = null
         saveProblem = null
         render()
     }
@@ -1488,6 +1560,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Opens the Sync section of store `id`, also of one that did not open. */
     fun openSync(id: String) {
         if (env.vault.files.repository(id) == null) return
+        transferred = null
         syncStore = id
         syncProblem = null
         render()
@@ -1650,20 +1723,225 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun openStore(open: StoreView) {
         store = open
         recipientsOpen = false
+        transfer = null
+        transferred = null
         saveProblem = null
         render()
     }
 
     fun openEntry(name: String) {
         entry = name
+        transfer = null
+        transferred = null
         saveProblem = null
         render()
+    }
+
+    /** Opens the screen that copies or moves the open entry to another store; an only choice is made already. */
+    fun openTransfer(mode: TransferMode) {
+        val open = store ?: return
+        val name = entry ?: return
+        if (working) return
+        if (!env.unlocked()) return render()
+        val only = transfers.targets(open, name, mode).filter { it.refusal == null }.singleOrNull()
+        transfer = Transfer(mode, name, only?.store?.id)
+        transferred = null
+        saveProblem = null
+        render()
+    }
+
+    /** Takes the store `id` as the target, keeping the name typed so far; the transfer needs a new check. */
+    fun chooseTarget(id: String, newName: String) {
+        if (working) return
+        transfer = transfer?.copy(newName = newName, chosen = id, check = null)
+        saveProblem = null
+        render()
+    }
+
+    /** The transfer the screen shows, to `newName` of the chosen store. */
+    private fun transferJob(newName: String): TransferJob? {
+        val shown = ui.route as? Route.Transfer ?: return null
+        return TransferJob(shown.store.id, shown.name, shown.chosen ?: return null, newName, shown.mode, shown.kinds)
+    }
+
+    /** Checks the transfer to `newName` of the chosen store; the screen then shows what the person has to know. */
+    fun checkTransfer(newName: String) {
+        if (working) return
+        if (!env.unlocked()) return render()
+        val job = transferJob(newName.trim()) ?: return
+        transfer = transfer?.copy(newName = job.newName, check = null, halfway = null)
+        saveProblem = null
+        busy(R.string.transfer_checking)
+        work({ env.persisting { transfers.check(job, env::describe) } }) { result ->
+            result.onSuccess { transfer = transfer?.copy(check = it) }
+            result.onFailure { saveProblem = env.describe(it) }
+            render()
+        }
+    }
+
+    /**
+     * Copies or moves the entry as the last check found it. With `replace`
+     * the person confirmed that what the target holds under the name is
+     * lost; without it such a transfer does not run.
+     */
+    fun runTransfer(replace: Boolean) {
+        if (working) return
+        if (!env.unlocked()) return render()
+        val check = transfer?.check ?: return
+        if (check.replaces && !replace) return
+        val job = transferJob(check.newName)?.copy(kinds = check.kinds, overwrite = if (replace) check.taken else emptySet()) ?: return
+        val source = store ?: return
+        val target = env.vault.stores().firstOrNull { it.id == job.target } ?: return render()
+        transfer = transfer?.copy(halfway = null)
+        saveProblem = null
+        busy(if (job.mode == TransferMode.COPY) R.string.transfer_copying else R.string.transfer_moving)
+        when {
+            check.again && !replace -> moveAgain(job, source, target)
+            env.vault.editor(job.target) != null -> intoFile(job, source, target)
+            else -> intoServer(job, source, target)
+        }
+    }
+
+    /** Writes `job` into a store file, saves that, and then finishes a move. */
+    private fun intoFile(job: TransferJob, source: StoreView, target: StoreView) {
+        work({ env.persisting { transfers.intoFile(job) } }) { result ->
+            val write = result.getOrElse { return@work transferFailed(target, it) }
+            val kept = {
+                transfer = null
+                store = env.vault.stores().firstOrNull { it.id == target.id } ?: target
+                entry = null
+                val text = env.text(R.string.transfer_source_keeps, source.label, job.name).takeIf { job.mode == TransferMode.MOVE }
+                saveProblem = listOfNotNull(saveProblem, text).joinToString(" ").ifEmpty { null }
+            }
+            saveStore(target, kept) {
+                when {
+                    write.failure != null -> transferFailed(target, write.failure, env.text(R.string.transfer_nothing))
+                    job.mode == TransferMode.COPY -> transferDone(job, target)
+                    else -> work({ env.persisting { transfers.finish(job, write.pending) } }) { moveFinished(job, source, target, it) }
+                }
+            }
+        }
+    }
+
+    /**
+     * Finishes a move whose target holds the entry already. Its file is
+     * read before the authentication, whose key decrypts it.
+     */
+    private fun moveAgain(job: TransferJob, source: StoreView, target: StoreView) {
+        val files = env.vault.files
+        env.withIdentitiesAfter(
+            { files.reread(job.target) },
+            { identities, read -> env.persisting { transfers.again(job, identities, read) } },
+        ) { moveFinished(job, source, target, it) }
+    }
+
+    /**
+     * Follows the end of a move into a store file. Whatever the source gave
+     * up is saved there; a source that kept something stays open with what
+     * is where.
+     */
+    private fun moveFinished(job: TransferJob, source: StoreView, target: StoreView, result: Result<MoveFinish>) {
+        when (val finish = result.getOrElse { return transferFailed(target, it, inBoth(job, source, target)) }) {
+            MoveFinish.Waiting -> transferStopped(env.text(R.string.transfer_waiting, job.newName, target.label, source.label))
+            MoveFinish.OneFile -> transferStopped(env.text(R.string.transfer_one_file, source.label, target.label, job.name))
+            MoveFinish.Differs -> {
+                transfer = transfer?.let { it.copy(check = it.check?.copy(again = false, differs = true)) }
+                render()
+            }
+            is MoveFinish.Removed -> leaveSource(job, source, target, finish.removed) {
+                if (finish.failure == null) transferDone(job, target) else transferStopped(leftBehind(job, source, target, finish.removed))
+            }
+        }
+    }
+
+    /** Commits `job` to a server's store; a refusal keeps the screen, saying what is in which store. */
+    private fun intoServer(job: TransferJob, source: StoreView, target: StoreView) {
+        work({ env.persisting { transfers.intoServer(job) } }) { result ->
+            val write = result.getOrElse { return@work transferFailed(target, it) }
+            leaveSource(job, source, target, write.removed) {
+                when {
+                    write.failure == null -> transferDone(job, target)
+                    write.written != job.kinds ->
+                        transferFailed(target, write.failure, env.text(R.string.transfer_secret_only, source.label))
+                    else -> transferFailed(target, write.failure, leftBehind(job, source, target, write.removed))
+                }
+            }
+        }
+    }
+
+    /** Saves a source that is a store file and gave up `removed`, then goes on with `left`. */
+    private fun leaveSource(job: TransferJob, source: StoreView, target: StoreView, removed: Set<TransferEntry>, left: () -> Unit) {
+        if (removed.isEmpty() || env.vault.editor(source.id) == null) return left()
+        saveStore(source, {
+            transfer = null
+            saveProblem = listOfNotNull(saveProblem, inBoth(job, source, target)).joinToString(" ")
+        }, left)
+    }
+
+    /** Which kind a move that stopped after taking `removed` out of the source left there. */
+    private fun leftBehind(job: TransferJob, source: StoreView, target: StoreView, removed: Set<TransferEntry>): String =
+        if (removed.isEmpty()) inBoth(job, source, target) else env.text(R.string.transfer_secret_left, target.label, source.label)
+
+    private fun inBoth(job: TransferJob, source: StoreView, target: StoreView): String =
+        env.text(R.string.transfer_in_both, job.name, source.label, target.label)
+
+    /** Closes the transfer that went through: a copied entry stays open, a moved one leaves its store's list in front. */
+    private fun transferDone(job: TransferJob, target: StoreView) {
+        val text = if (job.mode == TransferMode.COPY) R.string.transfer_copied else R.string.transfer_moved
+        if (job.mode == TransferMode.MOVE) entry = null
+        val done = env.text(text, job.newName, target.label)
+        transferStopped(if (env.vault.files.waiting(target.id)) "$done ${env.text(R.string.sync_waiting)}" else done)
+    }
+
+    /** Closes the transfer and says what it came to. */
+    private fun transferStopped(text: String) {
+        transfer = null
+        transferred = text
+        render()
+    }
+
+    /**
+     * Keeps the transfer open after `error` with its check dropped, since
+     * the stores changed or were read anew; `halfway` says what the attempt
+     * left in which store. A server's store that refused the write is
+     * followed up as after any other commit.
+     */
+    private fun transferFailed(target: StoreView, error: Throwable, halfway: String? = null) {
+        val refused = error is MobileException.Write || (error as? MobileException.Transfer)?.refusal is TransferRefusal.SourceKept
+        // Those errors say that nothing was saved, or repeat what is where.
+        val left = if (halfway == null || refused) halfway else "$halfway ${env.describe(error)}"
+        transfer = transfer?.copy(check = null, halfway = left)
+        when ((error as? MobileException.Write)?.refusal) {
+            is WriteRefusal.ConcurrentChange, WriteRefusal.Rekeyed, WriteRefusal.Offline -> commitFailed(target, error)
+            else -> {
+                saveProblem = env.describe(error)
+                render()
+            }
+        }
+    }
+
+    /** Saves the edits of `store` as a request of its own; `unsaved` runs before the screen that a save ending without them draws. */
+    private fun saveStore(store: StoreView, unsaved: () -> Unit, saved: () -> Unit) =
+        work({ editorOf(store).save(store.id, null) }) { result ->
+            result.fold({ saving(store, Unit, it, authenticated = false, { saved() }, unsaved) }, { saveFailed(it, unsaved) })
+        }
+
+    /** Takes the notice of the last transfer off the screen, as the next action does. */
+    private fun clearTransferred() {
+        if (transferred == null) return
+        transferred = null
+        when (val route = ui.route) {
+            is Route.Entry -> ui = ui.copy(route = route.copy(transferred = null))
+            is Route.Entries -> ui = ui.copy(route = route.copy(transferred = null))
+            else -> Unit
+        }
     }
 
     /** Opens the recipients of the open store, which only a store file has. */
     fun openRecipients() {
         val open = store ?: return
         if (env.vault.editor(open.id) == null) return
+        transferred = null
         recipientsOpen = true
         saveProblem = null
         render()
@@ -1700,6 +1978,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun addSecret() {
         val open = store ?: return
         if (!writable(open)) return render()
+        transferred = null
         draft = Draft(null, "", "")
         saveProblem = null
         render()
@@ -1882,6 +2161,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     ) {
         if (working) return
         if (!env.unlocked()) return render()
+        transferred = null
         busy(R.string.saving)
         work({
             val editor = editorOf(store)
@@ -1907,6 +2187,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun commit(store: StoreView, write: () -> Unit, written: () -> Unit) {
         if (working) return
         if (!env.unlocked()) return render()
+        transferred = null
         busy(R.string.saving)
         work({ env.persisting(write) }) { result ->
             result.fold({
@@ -1978,9 +2259,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * runs again with it. The document is read, or a repository's branch
      * fetched, before the authentication, and a repository pushes only
      * after the merge, as Sync does, so no provider or git call waits
-     * inside a hardware key's short window.
+     * inside a hardware key's short window. A save that ends without the
+     * document holding the edits runs `unsaved` before it draws the screen.
      */
-    private fun <T> saving(store: StoreView, value: T, outcome: SaveResult, authenticated: Boolean, saved: (T) -> Unit) {
+    private fun <T> saving(store: StoreView, value: T, outcome: SaveResult, authenticated: Boolean, saved: (T) -> Unit, unsaved: () -> Unit = {}) {
         when (outcome) {
             SaveResult.Saved, SaveResult.Pending -> {
                 conflicts = null
@@ -1990,11 +2272,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             SaveResult.NeedsIdentity -> {
                 if (authenticated) {
                     saveProblem = env.text(R.string.sync_moved_on)
+                    unsaved()
                     return render()
                 }
                 busy(R.string.saving)
                 val merged: (Result<SaveResult>) -> Unit = { result ->
-                    result.fold({ saving(store, value, it, authenticated = true, saved) }, ::saveFailed)
+                    result.fold({ saving(store, value, it, authenticated = true, saved, unsaved) }, { saveFailed(it, unsaved) })
                 }
                 env.withIdentitiesAfter({ editorOf(store).reread(store.id) }, { identities, read -> editorOf(store).save(store.id, identities, read) }, merged)
             }
@@ -2005,10 +2288,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 }
                 conflicts = outcome.conflicts
                 saveProblem = null
+                unsaved()
                 render()
             }
             is SaveResult.Unwritable -> {
                 saveProblem = env.text(R.string.store_read_only, outcome.recipient)
+                unsaved()
                 render()
             }
         }
@@ -2027,8 +2312,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         render()
     }
 
-    private fun saveFailed(error: Throwable) {
+    private fun saveFailed(error: Throwable, unsaved: () -> Unit = {}) {
         saveProblem = env.text(R.string.save_failed, env.describe(error))
+        unsaved()
         render()
     }
 
@@ -2270,6 +2556,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun <T> read(task: (StoreSource) -> T, shown: (Result<T>) -> Unit) {
         if (working) return
         if (!env.unlocked()) return render()
+        clearTransferred()
         val route = ui.route
         val stores = env.vault
         work({ env.persisting { task(stores) } }) { result ->

@@ -1038,6 +1038,7 @@ fun EntriesScreen(
     repository: Boolean = false,
     waiting: Boolean = false,
     onSync: () -> Unit = {},
+    transferred: String? = null,
 ) = Page(
     title = store.label,
     onBack = onBack,
@@ -1061,6 +1062,9 @@ fun EntriesScreen(
     var query by rememberSaveable { mutableStateOf("") }
     if (waiting) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { Notice(stringResource(R.string.sync_waiting), icon = Icons.Filled.Info) }
+    }
+    if (transferred != null) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) { Notice(transferred, icon = Icons.Filled.Info) }
     }
     EditNotices(edits, saveProblem, onRetry, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
     OutlinedTextField(
@@ -1105,10 +1109,14 @@ fun EntryScreen(
     onRemove: () -> Unit = {},
     onRetry: () -> Unit = {},
     waiting: Boolean = false,
+    transferred: String? = null,
+    onCopyTo: (() -> Unit)? = null,
+    onMoveTo: (() -> Unit)? = null,
 ) = Page(title = name, onBack = onBack) {
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     if (waiting) Notice(stringResource(R.string.sync_waiting), icon = Icons.Filled.Info)
+    if (transferred != null) Notice(transferred, icon = Icons.Filled.Info)
     EditNotices(edits, saveProblem, onRetry)
     if (secret) {
         ValueCard(R.string.entry_secret, value, "value") {
@@ -1134,6 +1142,12 @@ fun EntryScreen(
                 FilledTonalButton(onClick = onShowCode) { Text(stringResource(R.string.action_show_code)) }
                 if (allowCopy) OutlinedButton(onClick = onCopyCode) { Text(stringResource(R.string.action_copy_code)) }
             }
+        }
+    }
+    if (onCopyTo != null || onMoveTo != null) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onCopyTo != null) OutlinedButton(onClick = onCopyTo) { Text(stringResource(R.string.action_copy_to)) }
+            if (onMoveTo != null) OutlinedButton(onClick = onMoveTo) { Text(stringResource(R.string.action_move_to)) }
         }
     }
     if (renaming) {

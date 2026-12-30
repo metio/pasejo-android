@@ -27,6 +27,32 @@ fun FakePlatform.repositoryStore(
 }
 
 class GitSyncTest {
+    private fun settings(url: String, branch: String = "main", path: String = "team.age") = GitSettings(url, branch, path, "key", HOST_KEY, 0)
+
+    @Test
+    fun oneFileOfARepositoryIsRecognizedInEveryFormOfItsAddress() {
+        val file = settings("git@example.org:me/team.git")
+        for (same in listOf(
+            "git@example.org:me/team", "Example.ORG:/me/team.git/", "ssh://git@example.org/me/team.git",
+            "ssh://other@example.org:22/me/team", "SSH://example.org/me/team.git",
+        )) {
+            assertTrue(same, file.sameFile(settings(same)) && settings(same).sameFile(file))
+        }
+        assertTrue(file.sameFile(settings(file.url, path = "./team.age")))
+        assertTrue(settings("ssh://git@[2001:db8::1]:2222/me/team").sameFile(settings("ssh://[2001:DB8::1]:2222/me/team.git")))
+        assertTrue(settings("git@[2001:db8::1]:me/team").sameFile(settings("ssh://git@[2001:db8::1]/me/team")))
+    }
+
+    @Test
+    fun anotherHostPortRepositoryBranchOrPathIsAnotherFile() {
+        val file = settings("git@example.org:me/team.git")
+        for (other in listOf("git@example.net:me/team.git", "ssh://git@example.org:2222/me/team.git", "git@example.org:me/Team.git", "git@example.org:team.git")) {
+            assertEquals(other, false, file.sameFile(settings(other)))
+        }
+        assertEquals(false, file.sameFile(settings(file.url, branch = "next")))
+        assertEquals(false, file.sameFile(settings(file.url, path = "other.age")))
+    }
+
     private fun opened(text: String): Triple<FakePlatform, FileSource, FakeGitHost> {
         val platform = FakePlatform(null)
         val (_, host) = platform.repositoryStore(text)

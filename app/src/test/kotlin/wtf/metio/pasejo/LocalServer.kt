@@ -23,6 +23,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
+import wtf.metio.pasejo.core.DecryptionIdentity
+import wtf.metio.pasejo.core.Device
 
 private fun b64(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
@@ -210,6 +212,16 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
         return request(callback)
     }
 
+    /** A phone holding `identity`, signed in as `subject` and enrolled in `org`, waiting for approval. */
+    fun enrolled(provider: OidcProvider, subject: String, org: String, genesis: String, identity: DecryptionIdentity = pqIdentity()): Phone {
+        val device = Device.create(url, "$subject's phone", softwareSigner(), identity, emptyList())
+        check(device.connect(null).signsIn) { "the server does not sign in at its identity provider" }
+        provider.subject = subject
+        device.finishSignIn(requireNotNull(followToCallback(device.startSignIn(MainActivity.REDIRECT)).location))
+        device.join(org, genesis)
+        return Phone(device, identity)
+    }
+
     override fun close() {
         process.destroy()
         process.waitFor(10, TimeUnit.SECONDS)
@@ -217,16 +229,25 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
     }
 }
 
+/** A phone's device and the identity that opens its store keys. */
+class Phone(val device: Device, val identity: DecryptionIdentity)
+
 /**
  * An installation of the command line in a temporary directory, with an
- * age identity of its own, standing for a person's computer.
+ * age identity of its own over `seed`, standing for a person's computer.
+ * One that works on store files alone needs no server.
  */
-class CommandLine(private val binary: File, private val server: LocalServer, private val provider: OidcProvider) : AutoCloseable {
+class CommandLine(
+    private val binary: File,
+    private val server: LocalServer? = null,
+    private val provider: OidcProvider? = null,
+    seed: ByteArray = random(32),
+) : AutoCloseable {
     private val dir = Files.createTempDirectory("pasejo-cli").toFile()
 
     init {
         val identity = File(dir, "identity")
-        identity.writeText(ageIdentity(random(32)) + "\n")
+        identity.writeText(ageIdentity(seed) + "\n")
         ok("identity", "add", "--global", "--file", identity.path)
     }
 
@@ -259,8 +280,19 @@ class CommandLine(private val binary: File, private val server: LocalServer, pri
         return stdout + errors
     }
 
+    /** Creates a store file encrypted to `recipient`, with what `fill` adds through commands on the store named to it, and returns its bytes. */
+    fun storeFile(name: String, recipient: String, fill: CommandLine.(String) -> Unit): ByteArray {
+        val file = File(dir, "$name.age")
+        ok("store", "add", "--name", name, "--path", file.path)
+        ok("recipient", "add", "--store", name, "--name", "Pixel", "--public-key", recipient)
+        fill(name)
+        return file.readBytes()
+    }
+
     /** Signs in through the device grant, approving it in the browser as `subject`. */
     fun login(subject: String) {
+        val server = requireNotNull(server) { "no server" }
+        val provider = requireNotNull(provider) { "no provider" }
         val process = command(listOf("server", "login", server.url, "--label", subject)).redirectErrorStream(true).start()
         process.outputStream.close()
         val reader = process.inputStream.bufferedReader()
@@ -284,6 +316,12 @@ class CommandLine(private val binary: File, private val server: LocalServer, pri
         val id = requireNotNull(Regex("with identifier (\\S+) and fingerprint").find(text)) { text }.groupValues[1]
         val genesis = requireNotNull(Regex("genesis = \"([^\"]+)\"").find(File(dir, "config.toml").readText())).groupValues[1]
         return id to genesis
+    }
+
+    /** Lets the enrolled `phone` into the organization, as an admin does. */
+    fun approve(phone: Phone) {
+        ok("org", "approve", phone.device.deviceId(), "--fingerprint", phone.device.fingerprint())
+        ok("org", "actions", "--run")
     }
 
     override fun close() {
