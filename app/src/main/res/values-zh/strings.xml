@@ -30,6 +30,9 @@
     <string name="sign_in_title">登录</string>
     <string name="sign_in_explanation">请在浏览器中登录 %1$s。之后浏览器会返回 pasejo。</string>
     <string name="sign_in_finishing">正在完成登录…</string>
+    <string name="browser_sign_in_title">在浏览器中登录</string>
+    <string name="browser_sign_in_refused">%1$s 未接受这部手机上的通行密钥。</string>
+    <string name="browser_sign_in_explanation">它可能已从你的账号中移除，或属于另一台服务器，也可能是服务器不再接受通行密钥。你可以在浏览器中通过服务器的页面登录。之后浏览器会返回 pasejo。</string>
     <string name="join_running">正在加入组织…</string>
 
     <string name="locked_title">已锁定</string>

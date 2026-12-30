@@ -32,6 +32,9 @@
     <string name="sign_in_title">Sign in</string>
     <string name="sign_in_explanation">Sign in to %1$s in your browser. The browser returns to pasejo afterwards.</string>
     <string name="sign_in_finishing">Finishing the sign-in…</string>
+    <string name="browser_sign_in_title">Sign in with the browser</string>
+    <string name="browser_sign_in_refused">%1$s did not accept the passkey on this phone.</string>
+    <string name="browser_sign_in_explanation">It may have been removed from your account or belong to another server, or the server may no longer take passkeys. You can sign in on the server’s page in your browser. The browser returns to pasejo afterwards.</string>
     <string name="join_running">Joining the organization…</string>
 
     <string name="locked_title">Locked</string>

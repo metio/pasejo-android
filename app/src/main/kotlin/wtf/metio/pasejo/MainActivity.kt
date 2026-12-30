@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                 onContinue = model::create,
             )
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
+            is Route.BrowserSignIn -> BrowserSignInScreen(current.server, model::continueInBrowser, model::back)
             is Route.Locked -> LockedScreen(
                 current.fingerprint,
                 current.command,

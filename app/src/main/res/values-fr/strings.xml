@@ -30,6 +30,9 @@
     <string name="sign_in_title">Se connecter</string>
     <string name="sign_in_explanation">Connectez-vous à %1$s dans votre navigateur. Le navigateur revient ensuite à pasejo.</string>
     <string name="sign_in_finishing">Finalisation de la connexion…</string>
+    <string name="browser_sign_in_title">Se connecter dans le navigateur</string>
+    <string name="browser_sign_in_refused">%1$s n’a pas accepté la clé d’accès de ce téléphone.</string>
+    <string name="browser_sign_in_explanation">Elle a peut-être été supprimée de votre compte ou appartient à un autre serveur, ou le serveur n’accepte plus de clés d’accès. Vous pouvez vous connecter sur la page du serveur dans votre navigateur. Le navigateur revient ensuite à pasejo.</string>
     <string name="join_running">Adhésion à l’organisation…</string>
 
     <string name="locked_title">Verrouillé</string>

@@ -606,6 +606,17 @@ fun SignInScreen(server: String, onSignIn: () -> Unit, onReset: () -> Unit) = Pa
     ResetButton(onReset)
 }
 
+/** Why the sign-in goes on in the browser: the server took none of the passkeys stored on this phone. */
+@Composable
+fun BrowserSignInScreen(server: String, onContinue: () -> Unit, onBack: () -> Unit) =
+    Page(title = stringResource(R.string.browser_sign_in_title), onBack = onBack) {
+        Notice(stringResource(R.string.browser_sign_in_refused, server), Tone.WARNING, Icons.Filled.Warning)
+        Text(stringResource(R.string.browser_sign_in_explanation), style = MaterialTheme.typography.bodyMedium)
+        Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("browser-sign-in")) {
+            Text(stringResource(R.string.action_continue))
+        }
+    }
+
 @Composable
 fun LockedScreen(
     fingerprint: String,

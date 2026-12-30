@@ -14,7 +14,6 @@ import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
-import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.SettingsChange
@@ -132,6 +131,9 @@ sealed interface Route {
         val cancellable: Boolean = false,
     ) : Route
     data class SignIn(val server: String) : Route
+
+    /** The server took none of the passkeys stored on this phone; the sign-in goes on at its page in the browser. */
+    data class BrowserSignIn(val server: String) : Route
 
     /**
      * A server account this phone signed up for that waits for the
@@ -396,7 +398,7 @@ data class MainUi(
     val navigable: Boolean
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
-            route is Route.Transfer || route is Route.ThisPhone || route is Route.Organization ||
+            route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization ||
             route is Route.OrganizationSettings || route is Route.SettingsReview ||
             route is Route.AddRepository || route is Route.Sync ||
             (route as? Route.Setup)?.cancellable == true
@@ -581,6 +583,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     private var unenrolled = false
 
+    /**
+     * Whether the server took none of the stored passkeys, until the person
+     * goes on in the browser or back. It is kept as state, since a redraw
+     * asked for during the authentication follows the answer at once.
+     */
+    private var passkeyRefused = false
+
     /** What the repository form holds while no deploy key exists, or while the person edits it. */
     private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
 
@@ -749,6 +758,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * sign-in is offered beside them.
      */
     private fun signedOut(device: DeviceInterface): Route = when {
+        passkeyRefused -> Route.BrowserSignIn(device.serverUrl()).also { if (!env.unlocked()) forgetEdits() }
         // A form of the server's store leaves with the session, as with a lock.
         env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl()).also { forgetEdits() }
         !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
@@ -1127,6 +1137,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun back() {
         when {
+            ui.route is Route.BrowserSignIn -> passkeyRefused = false
             adding -> {
                 adding = false
                 addProblem = null
@@ -2338,6 +2349,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun reset() = work({ env.reset() }) {
+        passkeyRefused = false
         joinProblem = null
         unenrolled = false
         adding = false
@@ -2372,6 +2384,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     fun forgetServer() = work({ env.forgetServer() }) { result ->
         result.onFailure(::failed)
+        passkeyRefused = false
         joinProblem = null
         unenrolled = false
         connecting = false
@@ -2422,11 +2435,27 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onFailure(::failed)
             result.onSuccess {
                 connecting = false
+                passkeyRefused = false
                 joinProblem = null
                 deviceArrived()
                 render()
             }
         }
+    }
+
+    /** Signs in with a passkey of an open store file for the device's server, or in the browser without one. */
+    fun signIn() {
+        if (working) return
+        val device = env.device ?: return
+        val candidates = accountPasskeys(device.serverUrl(), env.vault.files.passkeys())
+        if (candidates.isEmpty()) signInInBrowser() else signInWithPasskey(device, candidates)
+    }
+
+    /** Goes on in the browser after the server took none of the stored passkeys. */
+    fun continueInBrowser() {
+        if (working) return
+        passkeyRefused = false
+        signInInBrowser()
     }
 
     /**
@@ -2436,11 +2465,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * state, so it is saved before the browser comes to the front, where the
      * system may end the app.
      */
-    fun signIn() {
-        if (working) return
+    private fun signInInBrowser() {
         val device = env.device ?: return
-        val candidates = accountPasskeys(device.serverUrl(), env.vault.files.passkeys())
-        if (candidates.isNotEmpty()) return signInWithPasskey(device, candidates)
         work({
             env.persisting {
                 if (!device.connect(null).signsIn) throw NoSignInException(device.serverUrl())
@@ -2455,21 +2481,31 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * Signs in with one of `candidates`, which open store files keep for
      * the device's server, without a browser. The core signs the assertion
      * as this app; the authentication before it verifies the person, which
-     * the server requires.
+     * the server requires. When the server takes none of them, the screen
+     * says so and offers the browser.
      */
     private fun signInWithPasskey(device: DeviceInterface, candidates: List<StoredPasskey>) {
         busy(R.string.sign_in_finishing)
-        env.withIdentities({
-            env.persisting {
-                if (!signInWithStored(candidates) { env.signInWithPasskey(device, it) }) throw MobileException.Passkey(PasskeyRefusal.NOT_ACCEPTED)
-            }
-        }) { result ->
+        env.withIdentities({ env.persisting { signedInWithStored(device, candidates) } }) { result ->
             result.onFailure(::failed)
-            result.onSuccess {
-                deviceArrived()
+            result.onSuccess { signedIn ->
+                passkeyRefused = !signedIn
+                if (signedIn) deviceArrived()
                 render()
             }
         }
+    }
+
+    /**
+     * Whether one of `candidates` signed `device` in. A refused ceremony
+     * counts as no sign-in only when the server says that it takes no
+     * passkeys any more; otherwise the refusal stays the failure.
+     */
+    private fun signedInWithStored(device: DeviceInterface, candidates: List<StoredPasskey>): Boolean = try {
+        signInWithStored(candidates) { env.signInWithPasskey(device, it) }
+    } catch (refused: MobileException.Refused) {
+        if (runCatching { device.connect(null).passkeys }.getOrDefault(true)) throw refused
+        false
     }
 
     /**
@@ -2485,6 +2521,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 if (error is MobileException.Invalid && error.reason == InvalidReason.NO_SIGN_IN) render() else failed(error)
             }
             result.onSuccess {
+                passkeyRefused = false
                 deviceArrived()
                 render()
             }

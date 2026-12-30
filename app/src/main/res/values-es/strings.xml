@@ -30,6 +30,9 @@
     <string name="sign_in_title">Iniciar sesión</string>
     <string name="sign_in_explanation">Inicia sesión en %1$s en tu navegador. Después, el navegador vuelve a pasejo.</string>
     <string name="sign_in_finishing">Finalizando el inicio de sesión…</string>
+    <string name="browser_sign_in_title">Iniciar sesión en el navegador</string>
+    <string name="browser_sign_in_refused">%1$s no aceptó la llave de acceso de este teléfono.</string>
+    <string name="browser_sign_in_explanation">Puede que se haya eliminado de tu cuenta o que pertenezca a otro servidor, o que el servidor ya no acepte llaves de acceso. Puedes iniciar sesión en la página del servidor en tu navegador. Después, el navegador vuelve a pasejo.</string>
     <string name="join_running">Uniéndose a la organización…</string>
 
     <string name="locked_title">Bloqueado</string>

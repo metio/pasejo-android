@@ -30,6 +30,9 @@
     <string name="sign_in_title">Accedi</string>
     <string name="sign_in_explanation">Accedi a %1$s nel browser. Al termine il browser torna a pasejo.</string>
     <string name="sign_in_finishing">Completamento dell’accesso…</string>
+    <string name="browser_sign_in_title">Accedi nel browser</string>
+    <string name="browser_sign_in_refused">%1$s non ha accettato la passkey di questo telefono.</string>
+    <string name="browser_sign_in_explanation">Potrebbe essere stata rimossa dal tuo account o appartenere a un altro server, oppure il server non accetta più passkey. Puoi accedere sulla pagina del server nel browser. Al termine il browser torna a pasejo.</string>
     <string name="join_running">Adesione all’organizzazione…</string>
 
     <string name="locked_title">Bloccato</string>

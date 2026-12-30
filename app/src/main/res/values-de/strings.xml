@@ -30,6 +30,9 @@
     <string name="sign_in_title">Anmelden</string>
     <string name="sign_in_explanation">Melde dich in deinem Browser bei %1$s an. Der Browser kehrt danach zu pasejo zurück.</string>
     <string name="sign_in_finishing">Die Anmeldung wird abgeschlossen…</string>
+    <string name="browser_sign_in_title">Im Browser anmelden</string>
+    <string name="browser_sign_in_refused">%1$s hat den Passkey auf diesem Telefon nicht angenommen.</string>
+    <string name="browser_sign_in_explanation">Er wurde vielleicht aus deinem Konto entfernt oder gehört zu einem anderen Server, oder der Server nimmt keine Passkeys mehr an. Du kannst dich auf der Seite des Servers in deinem Browser anmelden. Der Browser kehrt danach zu pasejo zurück.</string>
     <string name="join_running">Der Organisation wird beigetreten…</string>
 
     <string name="locked_title">Gesperrt</string>

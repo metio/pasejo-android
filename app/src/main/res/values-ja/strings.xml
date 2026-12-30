@@ -30,6 +30,9 @@
     <string name="sign_in_title">サインイン</string>
     <string name="sign_in_explanation">ブラウザで %1$s にサインインしてください。その後、ブラウザは pasejo に戻ります。</string>
     <string name="sign_in_finishing">サインインを完了しています…</string>
+    <string name="browser_sign_in_title">ブラウザでサインイン</string>
+    <string name="browser_sign_in_refused">%1$s はこのスマートフォンのパスキーを受け付けませんでした。</string>
+    <string name="browser_sign_in_explanation">パスキーがアカウントから削除されたか、別のサーバーのものか、サーバーがパスキーを受け付けなくなった可能性があります。ブラウザで開くサーバーのページからサインインできます。その後、ブラウザは pasejo に戻ります。</string>
     <string name="join_running">組織に参加しています…</string>
 
     <string name="locked_title">ロック中</string>
