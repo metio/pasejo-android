@@ -136,4 +136,34 @@ class OrganizationTest {
     fun noWaitingDevicesGiveAnEmptyList() {
         assertTrue(shaped(orgView().copy(pending = emptyList())).pending.isEmpty())
     }
+
+    @Test
+    fun onlyAnAdminOfTheViewCountsAsOne() {
+        assertTrue(shaped().admin)
+        // device-2 is Bob's, who is a member, and the view lists no device-9.
+        assertFalse(shaped(self = "device-2").admin)
+        assertFalse(shaped(self = "device-9").admin)
+    }
+
+    @Test
+    fun signingAdminsAreTheAdminsWithADeviceThatIsNoPaperDevice() {
+        fun admin(user: String) = MemberView(user, OrgRole.ADMIN, "", user, machine = false, devices = emptyList(), teams = emptyList())
+        val phone = orgView().devices.first()
+        fun count(vararg devices: wtf.metio.pasejo.core.DeviceView) = shaped(
+            orgView().copy(members = listOf(admin("user-alice"), admin("user-carol")) + orgView().members.last(), devices = devices.toList()),
+        ).signingAdmins
+        assertEquals(1, count(phone))
+        assertEquals("a second device of the same admin", 1, count(phone, phone.copy(device = "device-9")))
+        assertEquals("a paper device", 1, count(phone, phone.copy(user = "user-carol", paper = true)))
+        assertEquals("a member", 1, count(phone, phone.copy(user = "user-bob")))
+        assertEquals(2, count(phone, phone.copy(user = "user-carol")))
+    }
+
+    @Test
+    fun theRecoveryRecipientIsClassicOnlyWhenThereIsAClassicOne() {
+        assertFalse(shaped(orgView().copy(recovery = null)).classicRecovery)
+        assertFalse(shaped(orgView().copy(recovery = "age1pq1qqqq")).classicRecovery)
+        assertTrue(shaped(orgView().copy(recovery = "age1qqqq")).classicRecovery)
+        assertEquals(orgView().settings, shaped().settings)
+    }
 }
