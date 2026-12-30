@@ -10,6 +10,7 @@ import wtf.metio.pasejo.Platform
 import wtf.metio.pasejo.R
 import wtf.metio.pasejo.SaveResult
 import wtf.metio.pasejo.StoreFile
+import wtf.metio.pasejo.accountPageUrl
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.MobileException
@@ -41,9 +42,10 @@ sealed interface SignUpUi {
     /**
      * The account exists. The server shows its recovery codes only once;
      * `lost` says that they were not shown, because the account was
-     * created by an attempt whose answer never arrived.
+     * created by an attempt whose answer never arrived, and `problem` why
+     * the account page, which replaces them, did not open.
      */
-    data class RecoveryCodes(val codes: List<String>, val lost: Boolean) : SignUpUi
+    data class RecoveryCodes(val codes: List<String>, val lost: Boolean, val problem: String? = null) : SignUpUi
 
     /**
      * The account is signed in without an organization; founding one makes
@@ -92,6 +94,9 @@ interface SignUpEnvironment : Platform {
 
     /** Copies `value` to the clipboard and clears it after `seconds`. */
     fun copy(value: String, seconds: Int)
+
+    /** Opens `url` in a browser tab; fails when the phone has no browser. */
+    fun browse(url: String)
 
     /** Leaves the sign-up. */
     fun close()
@@ -393,6 +398,18 @@ class SignUpModel(
         if (env.requests.busy) return
         requesting = false
         problem = null
+        render()
+    }
+
+    /**
+     * Opens the account's page on the server, which replaces lost recovery
+     * codes. The step stays, so the person comes back to it.
+     */
+    fun openAccountPage() {
+        if (env.requests.busy) return
+        val device = env.device ?: return render()
+        val opened = runCatching { env.browse(accountPageUrl(device.serverUrl())) }
+        codes = codes?.copy(problem = opened.exceptionOrNull()?.let(::describe))
         render()
     }
 

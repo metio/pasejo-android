@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">放弃</string>
     <string name="sign_up_codes_title">恢复码</string>
     <string name="sign_up_codes_lost">账号已存在，但它的恢复码在途中丢失了。请在服务器的账号页面上更换。</string>
+    <string name="sign_up_codes_lost_elsewhere">账号已存在，但它的恢复码在途中丢失了。在此 Android 版本上，浏览器无法使用这部手机上的通行密钥。要更换恢复码，请将一部 Android 14 或更高版本的手机或一台电脑添加为存储库 passkeys 的接收者，然后从那里登录服务器的账号页面。</string>
     <string name="sign_up_codes_explanation">丢失通行密钥时，每个恢复码可登录一次。服务器只在此刻显示它们：请记下来，并与这部手机分开保存。</string>
     <string name="action_sign_up_codes_kept">我已保存恢复码</string>
     <string name="sign_up_found_title">你的组织</string>

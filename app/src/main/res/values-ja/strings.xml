@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">中止</string>
     <string name="sign_up_codes_title">リカバリーコード</string>
     <string name="sign_up_codes_lost">アカウントは存在しますが、リカバリーコードは途中で失われました。サーバーのアカウントページで再発行してください。</string>
+    <string name="sign_up_codes_lost_elsewhere">アカウントは存在しますが、リカバリーコードは途中で失われました。この Android バージョンでは、ブラウザはこのスマートフォンのパスキーを使えません。コードを再発行するには、Android 14 以降のスマートフォンかコンピューターをストア passkeys の受信者に追加し、そこからサーバーのアカウントページにサインインしてください。</string>
     <string name="sign_up_codes_explanation">パスキーを失ったとき、各コードで 1 回サインインできます。サーバーが表示するのは今だけです。書き留めて、このスマートフォンとは別の場所に保管してください。</string>
     <string name="action_sign_up_codes_kept">コードを保管しました</string>
     <string name="sign_up_found_title">組織</string>

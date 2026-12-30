@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">Aufgeben</string>
     <string name="sign_up_codes_title">Wiederherstellungscodes</string>
     <string name="sign_up_codes_lost">Das Konto existiert, aber seine Wiederherstellungscodes sind unterwegs verloren gegangen. Ersetze sie auf der Kontoseite des Servers.</string>
+    <string name="sign_up_codes_lost_elsewhere">Das Konto existiert, aber seine Wiederherstellungscodes sind unterwegs verloren gegangen. Mit dieser Android-Version können Browser den Passkey auf diesem Telefon nicht verwenden. Um die Codes zu ersetzen, füge ein Telefon mit Android 14 oder neuer oder einen Computer als Empfänger des Speichers passkeys hinzu und melde dich von dort auf der Kontoseite des Servers an.</string>
     <string name="sign_up_codes_explanation">Jeder Code meldet dich einmal an, wenn der Passkey verloren ist. Der Server zeigt sie nur jetzt: Schreib sie auf und bewahre sie getrennt von diesem Telefon auf.</string>
     <string name="action_sign_up_codes_kept">Ich habe die Codes aufbewahrt</string>
     <string name="sign_up_found_title">Deine Organisation</string>

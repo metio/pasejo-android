@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">Abandonar</string>
     <string name="sign_up_codes_title">Códigos de recuperación</string>
     <string name="sign_up_codes_lost">La cuenta existe, pero sus códigos de recuperación se perdieron por el camino. Sustitúyelos en la página de la cuenta del servidor.</string>
+    <string name="sign_up_codes_lost_elsewhere">La cuenta existe, pero sus códigos de recuperación se perdieron por el camino. En esta versión de Android, los navegadores no pueden usar la llave de acceso de este teléfono. Para sustituir los códigos, añade un teléfono con Android 14 o posterior o un ordenador como destinatario del almacén passkeys e inicia sesión desde allí en la página de la cuenta del servidor.</string>
     <string name="sign_up_codes_explanation">Cada código inicia sesión una vez si pierdes la llave de acceso. El servidor solo los muestra ahora: anótalos y guárdalos lejos de este teléfono.</string>
     <string name="action_sign_up_codes_kept">He guardado los códigos</string>
     <string name="sign_up_found_title">Tu organización</string>

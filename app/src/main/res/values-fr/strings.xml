@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">Abandonner</string>
     <string name="sign_up_codes_title">Codes de récupération</string>
     <string name="sign_up_codes_lost">Le compte existe, mais ses codes de récupération se sont perdus en route. Remplacez-les sur la page du compte du serveur.</string>
+    <string name="sign_up_codes_lost_elsewhere">Le compte existe, mais ses codes de récupération se sont perdus en route. Sur cette version d’Android, les navigateurs ne peuvent pas utiliser la clé d’accès de ce téléphone. Pour remplacer les codes, ajoutez un téléphone sous Android 14 ou plus récent ou un ordinateur comme destinataire du coffre passkeys, puis connectez-vous depuis cet appareil sur la page du compte du serveur.</string>
     <string name="sign_up_codes_explanation">Chaque code permet une connexion si la clé d’accès est perdue. Le serveur ne les montre que maintenant : notez-les et gardez-les loin de ce téléphone.</string>
     <string name="action_sign_up_codes_kept">J’ai conservé les codes</string>
     <string name="sign_up_found_title">Votre organisation</string>

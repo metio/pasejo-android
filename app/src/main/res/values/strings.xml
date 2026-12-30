@@ -474,6 +474,7 @@
     <string name="action_sign_up_cancel">Give up</string>
     <string name="sign_up_codes_title">Recovery codes</string>
     <string name="sign_up_codes_lost">The account exists, but its recovery codes were lost on the way. Replace them on the server’s account page.</string>
+    <string name="sign_up_codes_lost_elsewhere">The account exists, but its recovery codes were lost on the way. Browsers on this Android version cannot use the passkey on this phone. To replace the codes, add a phone with Android 14 or later or a computer as a recipient of the store passkeys, then sign in from there on the server’s account page.</string>
     <string name="sign_up_codes_explanation">Each code signs in once when the passkey is lost. The server shows them only now: write them down and keep them away from this phone.</string>
     <string name="action_sign_up_codes_kept">I kept the codes</string>
     <string name="sign_up_found_title">Your organization</string>

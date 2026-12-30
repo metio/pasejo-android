@@ -4,7 +4,6 @@
 package wtf.metio.pasejo
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,7 +11,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -456,10 +454,6 @@ class MainActivity : ComponentActivity() {
         override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
 
         override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)
-
-        // A Custom Tab, or the browser where none supports it; the server
-        // redirects to REDIRECT, which the browser hands back to this activity.
-        override fun browse(url: String) = CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url))
 
         override fun passwordDefaults() = wtf.metio.pasejo.core.passwordDefaults()
         override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options)

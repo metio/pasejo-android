@@ -472,6 +472,7 @@
     <string name="action_sign_up_cancel">Rinuncia</string>
     <string name="sign_up_codes_title">Codici di recupero</string>
     <string name="sign_up_codes_lost">L’account esiste, ma i suoi codici di recupero sono andati persi. Sostituiscili nella pagina dell’account del server.</string>
+    <string name="sign_up_codes_lost_elsewhere">L’account esiste, ma i suoi codici di recupero sono andati persi. Con questa versione di Android i browser non possono usare la passkey di questo telefono. Per sostituire i codici, aggiungi un telefono con Android 14 o successivo o un computer come destinatario dell’archivio passkeys, poi accedi da lì alla pagina dell’account del server.</string>
     <string name="sign_up_codes_explanation">Ogni codice consente un accesso se perdi la passkey. Il server li mostra solo ora: annotali e conservali lontano da questo telefono.</string>
     <string name="action_sign_up_codes_kept">Ho conservato i codici</string>
     <string name="sign_up_found_title">La tua organizzazione</string>

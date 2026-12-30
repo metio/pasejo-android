@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,7 +51,13 @@ fun SignUpContent(ui: SignUpUi, model: SignUpModel) = when (ui) {
     is SignUpUi.Busy -> Busy(ui.text)
     is SignUpUi.Explain -> ExplainScreen(ui, model::choose, model::back)
     is SignUpUi.Pending -> PendingScreen(ui, model::finish, model::cancel, model::back)
-    is SignUpUi.RecoveryCodes -> RecoveryCodesScreen(ui, model::copy, model::codesKept)
+    is SignUpUi.RecoveryCodes -> RecoveryCodesScreen(
+        ui,
+        model::copy,
+        onAccountPage = model::openAccountPage,
+        phonePasskeySignsIn = booleanResource(R.bool.credential_provider),
+        onKept = model::codesKept,
+    )
     is SignUpUi.Found -> FoundScreen(ui, model::found, model::requestAccess, model::back)
     is SignUpUi.Request -> RequestScreen(ui, model::sendRequest, model::cancelRequest)
     is SignUpUi.Done -> DoneScreen(ui, model::done)
@@ -113,13 +120,27 @@ fun PendingScreen(ui: SignUpUi.Pending, onFinish: () -> Unit, onCancel: () -> Un
 /**
  * The account's recovery codes, which the server shows only this once.
  * There is no way back: the screen leaves only once the person says they
- * kept the codes.
+ * kept the codes. Lost codes are replaced on the account's page, where
+ * the new account's only passkey signs in when browsers on this phone can
+ * use it, which `phonePasskeySignsIn` says; otherwise the screen names the
+ * devices that can and offers no button.
  */
 @Composable
-fun RecoveryCodesScreen(ui: SignUpUi.RecoveryCodes, onCopy: (String) -> Unit, onKept: () -> Unit) =
+fun RecoveryCodesScreen(
+    ui: SignUpUi.RecoveryCodes,
+    onCopy: (String) -> Unit,
+    onAccountPage: () -> Unit,
+    phonePasskeySignsIn: Boolean,
+    onKept: () -> Unit,
+) =
     Page(title = stringResource(R.string.sign_up_codes_title)) {
         if (ui.lost) {
-            Notice(stringResource(R.string.sign_up_codes_lost), Tone.WARNING, Icons.Filled.Warning)
+            Notice(
+                stringResource(if (phonePasskeySignsIn) R.string.sign_up_codes_lost else R.string.sign_up_codes_lost_elsewhere),
+                Tone.WARNING,
+                Icons.Filled.Warning,
+            )
+            if (phonePasskeySignsIn) Text(stringResource(R.string.account_page_phone_passkey), style = MaterialTheme.typography.bodyMedium)
         } else {
             Text(stringResource(R.string.sign_up_codes_explanation), style = MaterialTheme.typography.bodyMedium)
             ElevatedCard(Modifier.fillMaxWidth()) {
@@ -131,6 +152,12 @@ fun RecoveryCodesScreen(ui: SignUpUi.RecoveryCodes, onCopy: (String) -> Unit, on
                         }
                     }
                 }
+            }
+        }
+        if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+        if (ui.lost && phonePasskeySignsIn) {
+            OutlinedButton(onClick = onAccountPage, modifier = Modifier.fillMaxWidth().testTag("account-page")) {
+                Text(stringResource(R.string.action_account_page))
             }
         }
         Button(onClick = onKept, modifier = Modifier.fillMaxWidth().testTag("sign-up-codes-kept")) {
