@@ -140,8 +140,7 @@ class PasskeyActivity : ComponentActivity() {
     }
 
     private inner class Environment : AppPlatform(this@PasskeyActivity), PasskeyEnvironment {
-        override fun verify(subtitle: Int, done: (Result<Unit>) -> Unit) =
-            Unlocker.authenticate(this@PasskeyActivity, cipher = null, subtitle = subtitle) { done(it.map { }) }
+        override fun verify(subtitle: Int, done: (Result<Unit>) -> Unit) = confirm(subtitle, done)
 
         override fun linked(rpId: String, requester: Requester.App) =
             app.links.verified(rpId, requester.packageName, requester.certificates)
