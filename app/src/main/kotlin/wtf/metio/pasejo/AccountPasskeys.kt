@@ -9,7 +9,9 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.Base64
 import wtf.metio.pasejo.core.FilePasskey
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyClient
+import wtf.metio.pasejo.core.PasskeyRefusal
 
 /**
  * The WebAuthn origin of an app signed by `certificate`, as a server lists
@@ -42,18 +44,47 @@ fun appOrigin(context: Context): String {
  */
 fun passkeyClient(origin: String, verified: Boolean) = PasskeyClient(origin, MainActivity.REDIRECT, verified)
 
-/** A passkey kept in the store file `store` under `name`. */
-data class StoredPasskey(val store: String, val name: String)
+/** A passkey of the account `userName` at the relying party `rpId`, kept in the store file `store` under `name`. */
+data class StoredPasskey(val store: String, val name: String, val rpId: String, val userName: String)
 
 /**
- * The passkey among `passkeys` (each store's id with its passkeys) that
- * signs in at the server of `serverUrl`: one whose relying party is the
- * server's host or a domain above it. The core checks the relying party
- * the server names; this only picks the candidate.
+ * The passkeys among `passkeys` (each store's id with its passkeys) that
+ * may sign in at the server of `serverUrl`: those whose relying party is
+ * the server's host, then those of a domain above it, each in stored
+ * order. The core checks the relying party the server names; this only
+ * picks the candidates.
  */
-fun accountPasskey(serverUrl: String, passkeys: List<Pair<String, List<FilePasskey>>>): StoredPasskey? {
-    val host = runCatching { URI(serverUrl).host }.getOrNull()?.lowercase() ?: return null
-    return passkeys.firstNotNullOfOrNull { (store, keys) ->
-        keys.firstOrNull { key -> key.rpId.lowercase().let { host == it || host.endsWith(".$it") } }?.let { StoredPasskey(store, it.name) }
+fun accountPasskeys(serverUrl: String, passkeys: List<Pair<String, List<FilePasskey>>>): List<StoredPasskey> {
+    val host = runCatching { URI(serverUrl).host }.getOrNull()?.lowercase() ?: return emptyList()
+    return passkeys
+        .flatMap { (store, keys) -> keys.map { StoredPasskey(store, it.name, it.rpId, it.userName) } }
+        .filter { passkey -> passkey.rpId.lowercase().let { host == it || host.endsWith(".$it") } }
+        .sortedBy { !it.rpId.equals(host, ignoreCase = true) }
+}
+
+/**
+ * Tries `candidates` in order with `signIn` until one signs in; `false`
+ * when the server takes none of them. A passkey the server does not accept
+ * hands over only to those of the same user name, so the device never signs
+ * in to another account than the refused one's. A passkey of another
+ * relying party than the server's rules out the others of that party. Every
+ * other failure is thrown, since the next passkey would meet it too.
+ */
+fun signInWithStored(candidates: List<StoredPasskey>, signIn: (StoredPasskey) -> Unit): Boolean {
+    var left = candidates
+    while (left.isNotEmpty()) {
+        val passkey = left.first()
+        left = left.drop(1)
+        try {
+            signIn(passkey)
+            return true
+        } catch (error: MobileException.Passkey) {
+            left = when (error.refusal) {
+                PasskeyRefusal.NOT_ACCEPTED -> left.filter { it.userName == passkey.userName }
+                PasskeyRefusal.OTHER_RELYING_PARTY -> left.filterNot { it.rpId.equals(passkey.rpId, ignoreCase = true) }
+                else -> throw error
+            }
+        }
     }
+    return false
 }

@@ -30,6 +30,9 @@
     <string name="sign_in_title">Anmelden</string>
     <string name="sign_in_explanation">Melde dich in deinem Browser bei %1$s an. Der Browser kehrt danach zu pasejo zurück.</string>
     <string name="sign_in_finishing">Die Anmeldung wird abgeschlossen…</string>
+    <string name="browser_sign_in_title">Im Browser anmelden</string>
+    <string name="browser_sign_in_refused">%1$s hat den Passkey auf diesem Telefon nicht angenommen.</string>
+    <string name="browser_sign_in_explanation">Er wurde vielleicht aus deinem Konto entfernt oder gehört zu einem anderen Server, oder der Server nimmt keine Passkeys mehr an. Du kannst dich auf der Seite des Servers in deinem Browser anmelden. Der Browser kehrt danach zu pasejo zurück.</string>
     <string name="join_running">Der Organisation wird beigetreten…</string>
 
     <string name="locked_title">Gesperrt</string>
@@ -278,6 +281,12 @@
     <string name="this_phone_key_purpose">Damit können Computer dieses Telefon zu einem Speicher hinzufügen</string>
     <string name="this_phone_repositories">Repositorys</string>
     <string name="this_phone_no_repositories">Noch kein Speicher wird mit einem Git-Repository synchronisiert.</string>
+    <string name="account_section">Konto</string>
+    <string name="account_page_explanation">Verwalte die Passkeys und Wiederherstellungscodes deines Kontos auf seiner Seite unter %1$s.</string>
+    <string name="account_page_phone_passkey">Der Passkey auf diesem Telefon meldet dich dort an, sobald pasejo in den Systemeinstellungen als Passkey-Anbieter eingeschaltet ist und pasejo dem Browser vertraut.</string>
+    <string name="account_page_other_passkey">Mit dieser Android-Version können Browser den Passkey auf diesem Telefon nicht verwenden. Für die Anmeldung dort brauchst du einen Passkey, der anderswo liegt, oder einen Wiederherstellungscode.</string>
+    <string name="account_page_removed">Wenn du dort einen Passkey entfernst, bleibt er in der Speicherdatei dieses Telefons.</string>
+    <string name="action_account_page">Kontoseite öffnen</string>
     <string name="key_show_full">Ganzen Schlüssel zeigen</string>
     <string name="key_hide_full">Ganzen Schlüssel ausblenden</string>
     <string name="key_type_ssh">SSH-Schlüssel, %1$s</string>
@@ -463,6 +472,7 @@
     <string name="action_sign_up_cancel">Aufgeben</string>
     <string name="sign_up_codes_title">Wiederherstellungscodes</string>
     <string name="sign_up_codes_lost">Das Konto existiert, aber seine Wiederherstellungscodes sind unterwegs verloren gegangen. Ersetze sie auf der Kontoseite des Servers.</string>
+    <string name="sign_up_codes_lost_elsewhere">Das Konto existiert, aber seine Wiederherstellungscodes sind unterwegs verloren gegangen. Mit dieser Android-Version können Browser den Passkey auf diesem Telefon nicht verwenden. Um die Codes zu ersetzen, füge ein Telefon mit Android 14 oder neuer oder einen Computer als Empfänger des Speichers passkeys hinzu und melde dich von dort auf der Kontoseite des Servers an.</string>
     <string name="sign_up_codes_explanation">Jeder Code meldet dich einmal an, wenn der Passkey verloren ist. Der Server zeigt sie nur jetzt: Schreib sie auf und bewahre sie getrennt von diesem Telefon auf.</string>
     <string name="action_sign_up_codes_kept">Ich habe die Codes aufbewahrt</string>
     <string name="sign_up_found_title">Deine Organisation</string>

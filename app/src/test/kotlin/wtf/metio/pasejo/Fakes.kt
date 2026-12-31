@@ -655,7 +655,10 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     override fun unwritable(id: String): String? = file(id).let { unwritable[id] }
     override fun edited(id: String) = file(id).edited
     // The screens these fakes stand behind make none of these calls.
-    override fun passkeys(id: String): List<FilePasskey> = emptyList()
+
+    /** The passkeys each store file holds, by store. */
+    val passkeys = mutableMapOf<String, List<FilePasskey>>()
+    override fun passkeys(id: String): List<FilePasskey> = passkeys[id].orEmpty()
     override fun removePasskey(id: String, name: String) = unused()
     override fun passkeyStores(): List<StoreView> = unused()
     override fun queryPasskeys(rpId: String, origin: String, allowCredentials: List<String>): List<PasskeyOffer> = unused()
@@ -1378,7 +1381,25 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         confirmations++
         confirmation?.let(done) ?: prompts.addLast(done)
     }
-    override fun passkeyClient(verified: Boolean) = PasskeyClient("android:apk-key-hash:test", MainActivity.REDIRECT, verified)
+
+    /** The questions to the server that wait for their answer, oldest first; they are no requests. */
+    val serverQuestions = ArrayDeque<(Result<ServerInfo>) -> Unit>()
+    override fun askServer(done: (Result<ServerInfo>) -> Unit) {
+        fake.state()
+        serverQuestions += done
+    }
+
+    /** Why the server refuses each passkey, by the passkey's name; one without a refusal signs in. */
+    val passkeyRefusals = mutableMapOf<String, Throwable>()
+
+    /** The names of the passkeys tried, in order. */
+    val passkeysTried = mutableListOf<String>()
+    override fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) {
+        check(inRequest) { "a ceremony reaches the server" }
+        passkeysTried += passkey.name
+        passkeyRefusals[passkey.name]?.let { throw it }
+        (device as FakeDevice).signedIn = true
+    }
 
     /** The clear delay of each copy, in the order of [copied]. */
     val clearSeconds = mutableListOf<Int>()

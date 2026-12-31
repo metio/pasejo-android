@@ -4,6 +4,8 @@
 package wtf.metio.pasejo
 
 import android.app.Activity
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import wtf.metio.pasejo.core.DeviceInterface
 
 /**
@@ -31,6 +33,13 @@ open class AppPlatform(private val activity: Activity, private val moveKeys: Boo
     /** Asks the person to authenticate, with `subtitle` saying for what, without opening the identities. */
     fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) =
         Unlocker.authenticate(activity, cipher = null, subtitle = subtitle) { done(it.map { }) }
+
+    /**
+     * Opens `url` in a Custom Tab, or in the browser where none supports
+     * it. A sign-in page ends at [MainActivity.REDIRECT], which the browser
+     * hands back to the main screen.
+     */
+    fun browse(url: String) = CustomTabsIntent.Builder().build().launchUrl(activity, Uri.parse(url))
 
     // Results reach the screen even after its activity is gone, so an
     // unlock that finishes after a rotation still starts its period.

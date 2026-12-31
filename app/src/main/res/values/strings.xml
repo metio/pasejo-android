@@ -32,6 +32,9 @@
     <string name="sign_in_title">Sign in</string>
     <string name="sign_in_explanation">Sign in to %1$s in your browser. The browser returns to pasejo afterwards.</string>
     <string name="sign_in_finishing">Finishing the sign-in…</string>
+    <string name="browser_sign_in_title">Sign in with the browser</string>
+    <string name="browser_sign_in_refused">%1$s did not accept the passkey on this phone.</string>
+    <string name="browser_sign_in_explanation">It may have been removed from your account or belong to another server, or the server may no longer take passkeys. You can sign in on the server’s page in your browser. The browser returns to pasejo afterwards.</string>
     <string name="join_running">Joining the organization…</string>
 
     <string name="locked_title">Locked</string>
@@ -280,6 +283,12 @@
     <string name="this_phone_key_purpose">Lets computers add this phone to a store</string>
     <string name="this_phone_repositories">Repositories</string>
     <string name="this_phone_no_repositories">No store syncs with a git repository yet.</string>
+    <string name="account_section">Account</string>
+    <string name="account_page_explanation">Manage your account’s passkeys and recovery codes on its page at %1$s.</string>
+    <string name="account_page_phone_passkey">The passkey on this phone signs you in there once pasejo is turned on as a passkey provider in the system’s settings and the browser is one pasejo trusts.</string>
+    <string name="account_page_other_passkey">On this Android version, browsers cannot use the passkey on this phone. Signing in there takes a passkey kept elsewhere or a recovery code.</string>
+    <string name="account_page_removed">If you remove a passkey there, it stays in this phone’s store file.</string>
+    <string name="action_account_page">Open account page</string>
     <string name="key_show_full">Show full key</string>
     <string name="key_hide_full">Hide full key</string>
     <string name="key_type_ssh">SSH key, %1$s</string>
@@ -465,6 +474,7 @@
     <string name="action_sign_up_cancel">Give up</string>
     <string name="sign_up_codes_title">Recovery codes</string>
     <string name="sign_up_codes_lost">The account exists, but its recovery codes were lost on the way. Replace them on the server’s account page.</string>
+    <string name="sign_up_codes_lost_elsewhere">The account exists, but its recovery codes were lost on the way. Browsers on this Android version cannot use the passkey on this phone. To replace the codes, add a phone with Android 14 or later or a computer as a recipient of the store passkeys, then sign in from there on the server’s account page.</string>
     <string name="sign_up_codes_explanation">Each code signs in once when the passkey is lost. The server shows them only now: write them down and keep them away from this phone.</string>
     <string name="action_sign_up_codes_kept">I kept the codes</string>
     <string name="sign_up_found_title">Your organization</string>

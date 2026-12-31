@@ -30,6 +30,9 @@
     <string name="sign_in_title">Accedi</string>
     <string name="sign_in_explanation">Accedi a %1$s nel browser. Al termine il browser torna a pasejo.</string>
     <string name="sign_in_finishing">Completamento dell’accesso…</string>
+    <string name="browser_sign_in_title">Accedi nel browser</string>
+    <string name="browser_sign_in_refused">%1$s non ha accettato la passkey di questo telefono.</string>
+    <string name="browser_sign_in_explanation">Potrebbe essere stata rimossa dal tuo account o appartenere a un altro server, oppure il server non accetta più passkey. Puoi accedere sulla pagina del server nel browser. Al termine il browser torna a pasejo.</string>
     <string name="join_running">Adesione all’organizzazione…</string>
 
     <string name="locked_title">Bloccato</string>
@@ -278,6 +281,12 @@
     <string name="this_phone_key_purpose">Permette ai computer di aggiungere questo telefono a un archivio</string>
     <string name="this_phone_repositories">Repository</string>
     <string name="this_phone_no_repositories">Nessun archivio è ancora sincronizzato con un repository git.</string>
+    <string name="account_section">Account</string>
+    <string name="account_page_explanation">Gestisci le passkey e i codici di recupero del tuo account nella sua pagina: %1$s.</string>
+    <string name="account_page_phone_passkey">La passkey di questo telefono ti fa accedere lì quando pasejo è attivo come fornitore di passkey nelle impostazioni di sistema e pasejo considera attendibile il browser.</string>
+    <string name="account_page_other_passkey">Con questa versione di Android i browser non possono usare la passkey di questo telefono. Per accedere lì serve una passkey conservata altrove o un codice di recupero.</string>
+    <string name="account_page_removed">Se lì rimuovi una passkey, questa resta nel file di archivio di questo telefono.</string>
+    <string name="action_account_page">Apri la pagina dell’account</string>
     <string name="key_show_full">Mostra la chiave completa</string>
     <string name="key_hide_full">Nascondi la chiave completa</string>
     <string name="key_type_ssh">Chiave SSH, %1$s</string>
@@ -463,6 +472,7 @@
     <string name="action_sign_up_cancel">Rinuncia</string>
     <string name="sign_up_codes_title">Codici di recupero</string>
     <string name="sign_up_codes_lost">L’account esiste, ma i suoi codici di recupero sono andati persi. Sostituiscili nella pagina dell’account del server.</string>
+    <string name="sign_up_codes_lost_elsewhere">L’account esiste, ma i suoi codici di recupero sono andati persi. Con questa versione di Android i browser non possono usare la passkey di questo telefono. Per sostituire i codici, aggiungi un telefono con Android 14 o successivo o un computer come destinatario dell’archivio passkeys, poi accedi da lì alla pagina dell’account del server.</string>
     <string name="sign_up_codes_explanation">Ogni codice consente un accesso se perdi la passkey. Il server li mostra solo ora: annotali e conservali lontano da questo telefono.</string>
     <string name="action_sign_up_codes_kept">Ho conservato i codici</string>
     <string name="sign_up_found_title">La tua organizzazione</string>

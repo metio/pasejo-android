@@ -20,6 +20,7 @@ import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
+import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.maxFoundingNote
@@ -141,6 +142,12 @@ class SignUpServerTest {
         var certificate = CERTIFICATE
         override fun passkeyClient(verified: Boolean): PasskeyClient = passkeyClient(appOriginOf(certificate), verified)
         override fun copy(value: String, seconds: Int) = Unit
+        val browsed = mutableListOf<String>()
+        var browseError: Throwable? = null
+        override fun browse(url: String) {
+            browseError?.let { throw it }
+            browsed += url
+        }
         override fun close() {
             closed = true
         }
@@ -184,9 +191,93 @@ class SignUpServerTest {
         // After the session ends, the stored passkey signs the device in again.
         device.signOut()
         phone.vault.files.open(Identities(phone.identity), phone.vault.files.fetch())
-        val passkey = requireNotNull(accountPasskey(device.serverUrl(), phone.vault.files.passkeys()))
+        val passkey = accountPasskeys(device.serverUrl(), phone.vault.files.passkeys()).single()
         device.signInWithPasskey(phone.passkeyClient(verified = true), phone.vault.files.passkeyStores, passkey.store, passkey.name)
         assertTrue(device.signedIn())
+    }
+
+    /** Keeps a passkey for `server` as `name` in the passkeys store, which no account holds. */
+    private fun unknownPasskey(phone: Phone, server: LocalServer, name: String) {
+        val file = phone.vault.files.listed().single()
+        val abandoned = Device.create(server.url, "phone", softwareSigner(), phone.identity, emptyList())
+        val saved = phone.vault.files.savePasskey(file.id, { stores, current ->
+            abandoned.beginPasskeySignUp(phone.passkeyClient(true), "Alice", stores, file.id, name, current, null).save
+        }, persist = {})
+        assertEquals(SaveResult.Saved, saved)
+    }
+
+    /** Signs `phone` in with `candidates` as the main screen does; the outcome and the names tried. */
+    private fun signIn(phone: Phone, candidates: List<StoredPasskey>): Pair<Boolean, List<String>> {
+        val device = requireNotNull(phone.device)
+        val tried = mutableListOf<String>()
+        return signInWithStored(candidates) {
+            tried += it.name
+            device.signInWithPasskey(phone.passkeyClient(verified = true), phone.vault.files.passkeyStores, it.store, it.name)
+        } to tried
+    }
+
+    @Test
+    fun aPasskeyTheServerDoesNotKnowHandsOverToTheAccountsOwn() {
+        val (phone, _) = signUp(open)
+        unknownPasskey(phone, open, "removed")
+        val device = requireNotNull(phone.device)
+        device.signOut()
+        val candidates = accountPasskeys(device.serverUrl(), phone.vault.files.passkeys())
+        val removed = candidates.single { it.name == "removed" }
+        val own = candidates.single { it.name != "removed" }
+        assertEquals("the server names a passkey after its account", own.userName, removed.userName)
+
+        assertEquals(false to listOf("removed"), signIn(phone, listOf(removed)))
+        assertFalse(device.signedIn())
+        assertEquals(true to listOf("removed", own.name), signIn(phone, listOf(removed, own)))
+        assertTrue(device.signedIn())
+    }
+
+    @Test
+    fun aServerWithoutPasskeysRefusesTheCeremonyAndSaysThatItTakesNone() {
+        val (phone, _) = signUp(open)
+        LocalServer(binary(), provider, "").use { off ->
+            val device = phone.create(off.url)
+            val candidates = accountPasskeys(off.url, phone.vault.files.passkeys())
+            assertEquals(1, candidates.size)
+            val refused = runCatching { signIn(phone, candidates) }.exceptionOrNull()
+            assertTrue("$refused", refused is MobileException.Refused)
+            assertFalse(device.connect(null).passkeys)
+        }
+    }
+
+    @Test
+    fun lostRecoveryCodesLeadToTheAccountPageAndBackToTheFounding() {
+        val phone = Phone(open.url)
+        val device = phone.create(open.url)
+        val file = StoreFile("file-passkeys", "content://passkeys", SignUpModel.PASSKEYS, "passkeys.age")
+        phone.vault.files.create(file, "phone", phone.identity)
+        val saved = phone.vault.files.savePasskey(file.id, { stores, current ->
+            device.beginPasskeySignUp(phone.passkeyClient(true), "Alice", stores, file.id, "127.0.0.1", current, null).save
+        }, persist = phone::save)
+        assertEquals(SaveResult.Saved, saved)
+        // The account is created, and the app ends before the answer arrives.
+        val before = requireNotNull(phone.saved)
+        device.finishPasskeySignUp(phone.vault.files.passkeyStores)
+        phone.device = Device.restore(before, phone.signer, emptyList())
+
+        val model = SignUpModel(phone)
+        model.render()
+        assertTrue("${model.ui}", model.ui is SignUpUi.Pending)
+        model.finish()
+        val lost = SignUpUi.RecoveryCodes(emptyList(), lost = true)
+        assertEquals(lost, model.ui)
+
+        phone.browseError = android.content.ActivityNotFoundException()
+        model.openAccountPage()
+        assertEquals(lost.copy(problem = "text ${R.string.error_no_browser} []"), model.ui)
+        phone.browseError = null
+        model.openAccountPage()
+        assertEquals(listOf("${open.url}/auth/account"), phone.browsed)
+        model.resumed()
+        assertEquals("back from the browser the step is still there", lost, model.ui)
+        model.codesKept()
+        assertTrue("${model.ui}", model.ui is SignUpUi.Found)
     }
 
     @Test

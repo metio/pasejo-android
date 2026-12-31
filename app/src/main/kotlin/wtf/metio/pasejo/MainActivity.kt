@@ -4,7 +4,6 @@
 package wtf.metio.pasejo
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,16 +11,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import javax.crypto.Cipher
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.TransferMode
 
 /**
@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                 onContinue = model::create,
             )
             is Route.SignIn -> SignInScreen(current.server, model::signIn) { confirmingReset = true }
+            is Route.BrowserSignIn -> BrowserSignInScreen(current.server, model::continueInBrowser, model::back)
             is Route.Locked -> LockedScreen(
                 current.fingerprint,
                 current.command,
@@ -234,6 +235,9 @@ class MainActivity : ComponentActivity() {
                 onChromeSettings = { AutofillSettings.openChrome(this, it) },
                 onRotate = model::rotateKey,
                 rotation = current.rotation,
+                accountPage = current.accountPage,
+                onAccountPage = model::openAccountPage,
+                phonePasskeySignsIn = booleanResource(R.bool.credential_provider),
             )
             is Route.Organization -> OrganizationScreen(
                 current.org,
@@ -400,7 +404,13 @@ class MainActivity : ComponentActivity() {
         override fun startSignUp(request: Boolean) {
             startActivity(signUpIntent().putExtra(SIGN_UP_REQUEST, request))
         }
-        override fun passkeyClient(verified: Boolean) = passkeyClient(appOrigin(this@MainActivity), verified)
+        override fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) = device.signInWithPasskey(
+            passkeyClient(appOrigin(this@MainActivity), verified = true),
+            app.vault.files.passkeyStores,
+            passkey.store,
+            passkey.name,
+        )
+        override fun askServer(done: (Result<ServerInfo>) -> Unit) = app.askServer(done)
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
@@ -444,10 +454,6 @@ class MainActivity : ComponentActivity() {
         override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
 
         override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)
-
-        // A Custom Tab, or the browser where none supports it; the server
-        // redirects to REDIRECT, which the browser hands back to this activity.
-        override fun browse(url: String) = CustomTabsIntent.Builder().build().launchUrl(this@MainActivity, Uri.parse(url))
 
         override fun passwordDefaults() = wtf.metio.pasejo.core.passwordDefaults()
         override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options)

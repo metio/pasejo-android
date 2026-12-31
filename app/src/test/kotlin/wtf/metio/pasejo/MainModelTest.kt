@@ -12,7 +12,9 @@ import org.junit.Test
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.Enrollment
+import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicySource
@@ -371,6 +373,163 @@ class MainModelTest {
         model.signIn()
         env.finishAll()
         assertEquals(Route.Failed("text ${R.string.error_unexpected} []"), model.ui.route)
+    }
+
+    private fun passkey(name: String, user: String = "me", rpId: String = "pasejo.example") = FilePasskey(name, rpId, user, user, "AQ")
+
+    /** A signed-out device beside an open store file that holds `passkeys` for its server. */
+    private fun withPasskeys(vararg passkeys: FilePasskey): Pair<MainModel, FakeEnvironment> {
+        val (model, env) = model(FakeDevice(), personal)
+        env.documents[personal.uri] = "mail=pw"
+        env.periodOpen = false
+        model.render()
+        env.finishAll()
+        model.unlock()
+        env.finishAll()
+        env.core.passkeys[personal.id] = passkeys.toList()
+        env.fake.signedIn = false
+        env.fake.info = ServerInfo("1", "key", oidc = true, passkeys = true)
+        model.render()
+        assertTrue("${model.ui.route}", model.ui.route is Route.Stores)
+        return model to env
+    }
+
+    private val notAccepted = MobileException.Passkey(PasskeyRefusal.NOT_ACCEPTED)
+    private val browserSignIn = Route.BrowserSignIn("https://pasejo.example")
+
+    @Test
+    fun aRefusedPasskeyLeadsToTheBrowserOnceThePersonContinues() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = notAccepted
+        model.signIn()
+        env.finishAll()
+        assertEquals(browserSignIn, model.ui.route)
+        assertTrue(model.ui.navigable)
+        assertEquals("nothing opens before the person continues", emptyList<String>(), env.browsed)
+        model.render()
+        assertEquals("a redraw keeps the step", browserSignIn, model.ui.route)
+        val saves = env.saves
+        model.continueInBrowser()
+        env.finishAll()
+        assertEquals(listOf("https://pasejo.example/auth"), env.browsed)
+        assertEquals("the pending sign-in is saved first", saves + 1, env.savesBeforeBrowsing)
+        model.render()
+        assertTrue("${model.ui.route}", model.ui.route is Route.Stores)
+        assertEquals(emptyList<String>(), env.fake.outsideCalls)
+    }
+
+    @Test
+    fun aRedrawAskedForDuringTheAuthenticationKeepsTheBrowserStep() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = notAccepted
+        model.signIn()
+        model.render()
+        env.finishAll()
+        assertEquals(browserSignIn, model.ui.route)
+    }
+
+    @Test
+    fun aSecondPasskeyOfTheAccountSignsInWithoutABrowser() {
+        val (model, env) = withPasskeys(passkey("old"), passkey("new"))
+        env.passkeyRefusals["old"] = notAccepted
+        val authentications = env.authentications
+        model.signIn()
+        env.finishAll()
+        assertEquals(listOf("old", "new"), env.passkeysTried)
+        assertEquals(authentications + 1, env.authentications)
+        assertTrue(env.fake.signedIn)
+        assertEquals(emptyList<String>(), env.browsed)
+        assertTrue("${model.ui.route}", model.ui.route is Route.Locked)
+    }
+
+    @Test
+    fun aPasskeyOfAnotherAccountIsNotTriedAfterARefusal() {
+        val (model, env) = withPasskeys(passkey("mine"), passkey("theirs", user = "you"))
+        env.passkeyRefusals["mine"] = notAccepted
+        model.signIn()
+        env.finishAll()
+        assertEquals(listOf("mine"), env.passkeysTried)
+        assertFalse(env.fake.signedIn)
+        assertEquals(browserSignIn, model.ui.route)
+    }
+
+    @Test
+    fun aPasskeyOfAnotherRelyingPartyHandsOverToTheNextOne() {
+        val (model, env) = withPasskeys(passkey("host"), passkey("parent", rpId = "example"))
+        env.passkeyRefusals["host"] = MobileException.Passkey(PasskeyRefusal.OTHER_RELYING_PARTY)
+        model.signIn()
+        env.finishAll()
+        assertEquals(listOf("host", "parent"), env.passkeysTried)
+        assertTrue(env.fake.signedIn)
+    }
+
+    @Test
+    fun aRefusalOfAServerThatTurnedPasskeysOffLeadsToTheBrowser() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = MobileException.Refused("passkeys are not enabled")
+        env.fake.info = ServerInfo("1", "key", oidc = true, passkeys = false)
+        model.signIn()
+        env.finishAll()
+        assertEquals(browserSignIn, model.ui.route)
+    }
+
+    @Test
+    fun everyOtherFailureOfThePasskeyStaysAnError() {
+        val (model, env) = withPasskeys(passkey("only"), passkey("second"))
+        env.passkeyRefusals["only"] = MobileException.Refused("suspended")
+        model.signIn()
+        env.finishAll()
+        assertEquals(Route.Failed("text ${R.string.error_refused} [suspended]"), model.ui.route)
+
+        // Whether the server still takes passkeys is unknown, so the refusal stands.
+        env.fake.connectError = MobileException.Network("offline")
+        model.signIn()
+        env.finishAll()
+        assertEquals(Route.Failed("text ${R.string.error_refused} [suspended]"), model.ui.route)
+
+        env.passkeyRefusals["only"] = MobileException.Network("offline")
+        model.signIn()
+        env.finishAll()
+        assertEquals(Route.Failed("text ${R.string.error_network} [offline]"), model.ui.route)
+        assertEquals(listOf("only", "only", "only"), env.passkeysTried)
+        assertEquals(emptyList<String>(), env.browsed)
+    }
+
+    @Test
+    fun backLeavesTheBrowserStep() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = notAccepted
+        model.signIn()
+        env.finishAll()
+        model.back()
+        assertTrue("${model.ui.route}", model.ui.route is Route.Stores)
+        assertEquals(emptyList<String>(), env.browsed)
+    }
+
+    @Test
+    fun theBrowserStepOutlastsALockAndGoesWithTheServer() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = notAccepted
+        model.signIn()
+        env.finishAll()
+        model.lock()
+        assertEquals(browserSignIn, model.ui.route)
+        model.forgetServer()
+        env.finishAll()
+        assertTrue("${model.ui.route}", model.ui.route is Route.FilesLocked)
+    }
+
+    @Test
+    fun continuingOnAServerWithoutAnySignInSaysSo() {
+        val (model, env) = withPasskeys(passkey("only"))
+        env.passkeyRefusals["only"] = MobileException.Refused("passkeys are not enabled")
+        env.fake.info = ServerInfo("1", "key", oidc = false, passkeys = false)
+        model.signIn()
+        env.finishAll()
+        model.continueInBrowser()
+        env.finishAll()
+        assertEquals(Route.Failed("text ${R.string.error_no_sign_in} [https://pasejo.example]"), model.ui.route)
+        assertEquals(emptyList<String>(), env.browsed)
     }
 
     @Test

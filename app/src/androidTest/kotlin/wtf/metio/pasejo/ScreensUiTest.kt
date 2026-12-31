@@ -800,6 +800,46 @@ class ScreensUiTest {
     }
 
     @Test
+    fun thisPhoneOpensTheAccountPageAndSaysWhatSignsInThere() {
+        var opened = 0
+        var page by mutableStateOf<String?>(null)
+        var phonePasskey by mutableStateOf(true)
+        compose.setContent {
+            PasejoTheme {
+                ThisPhoneScreen(
+                    "age1phone", "Pixel 9a", null, onCopy = {}, onBack = {},
+                    accountPage = page, onAccountPage = { opened++ }, phonePasskeySignsIn = phonePasskey,
+                )
+            }
+        }
+        compose.onNodeWithTag("account").assertDoesNotExist()
+        page = "https://pasejo.example/auth/account"
+        compose.onNodeWithText(text(R.string.account_page_explanation, page!!)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.account_page_phone_passkey)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.account_page_other_passkey)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.account_page_removed)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("account-page").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, opened) }
+        phonePasskey = false
+        compose.onNodeWithText(text(R.string.account_page_other_passkey)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.account_page_phone_passkey)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aRefusedPasskeySaysWhyBeforeTheBrowserOpens() {
+        var continued = 0
+        var back = 0
+        compose.setContent { PasejoTheme { BrowserSignInScreen("https://pasejo.example", { continued++ }) { back++ } } }
+        compose.onNodeWithText(text(R.string.browser_sign_in_refused, "https://pasejo.example")).assertIsDisplayed()
+        compose.onNodeWithTag("browser-sign-in").performScrollTo().performClick()
+        compose.onNodeWithContentDescription(text(R.string.action_back)).performClick()
+        compose.runOnIdle {
+            assertEquals(1, continued)
+            assertEquals(1, back)
+        }
+    }
+
+    @Test
     fun thisPhoneWithoutKeysSaysSoAndOffersNothingToCopy() {
         compose.setContent {
             PasejoTheme { ThisPhoneScreen(null, "Pixel 9a", null, onCopy = {}, onBack = {}) }

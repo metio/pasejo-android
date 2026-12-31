@@ -30,6 +30,9 @@
     <string name="sign_in_title">サインイン</string>
     <string name="sign_in_explanation">ブラウザで %1$s にサインインしてください。その後、ブラウザは pasejo に戻ります。</string>
     <string name="sign_in_finishing">サインインを完了しています…</string>
+    <string name="browser_sign_in_title">ブラウザでサインイン</string>
+    <string name="browser_sign_in_refused">%1$s はこのスマートフォンのパスキーを受け付けませんでした。</string>
+    <string name="browser_sign_in_explanation">パスキーがアカウントから削除されたか、別のサーバーのものか、サーバーがパスキーを受け付けなくなった可能性があります。ブラウザで開くサーバーのページからサインインできます。その後、ブラウザは pasejo に戻ります。</string>
     <string name="join_running">組織に参加しています…</string>
 
     <string name="locked_title">ロック中</string>
@@ -278,6 +281,12 @@
     <string name="this_phone_key_purpose">コンピューターがこのスマートフォンをストアに追加するためのキー</string>
     <string name="this_phone_repositories">リポジトリ</string>
     <string name="this_phone_no_repositories">Git リポジトリと同期しているストアはまだありません。</string>
+    <string name="account_section">アカウント</string>
+    <string name="account_page_explanation">アカウントのパスキーとリカバリーコードは、アカウントのページ %1$s で管理します。</string>
+    <string name="account_page_phone_passkey">システムの設定で pasejo をパスキーのプロバイダーとして有効にし、pasejo が信頼するブラウザを使うと、このスマートフォンのパスキーでそこにサインインできます。</string>
+    <string name="account_page_other_passkey">この Android バージョンでは、ブラウザはこのスマートフォンのパスキーを使えません。そこにサインインするには、別の場所にあるパスキーかリカバリーコードが必要です。</string>
+    <string name="account_page_removed">そこでパスキーを削除しても、このスマートフォンのストアファイルには残ります。</string>
+    <string name="action_account_page">アカウントページを開く</string>
     <string name="key_show_full">キー全体を表示</string>
     <string name="key_hide_full">キー全体を隠す</string>
     <string name="key_type_ssh">SSH キー、%1$s</string>
@@ -463,6 +472,7 @@
     <string name="action_sign_up_cancel">中止</string>
     <string name="sign_up_codes_title">リカバリーコード</string>
     <string name="sign_up_codes_lost">アカウントは存在しますが、リカバリーコードは途中で失われました。サーバーのアカウントページで再発行してください。</string>
+    <string name="sign_up_codes_lost_elsewhere">アカウントは存在しますが、リカバリーコードは途中で失われました。この Android バージョンでは、ブラウザはこのスマートフォンのパスキーを使えません。コードを再発行するには、Android 14 以降のスマートフォンかコンピューターをストア passkeys の受信者に追加し、そこからサーバーのアカウントページにサインインしてください。</string>
     <string name="sign_up_codes_explanation">パスキーを失ったとき、各コードで 1 回サインインできます。サーバーが表示するのは今だけです。書き留めて、このスマートフォンとは別の場所に保管してください。</string>
     <string name="action_sign_up_codes_kept">コードを保管しました</string>
     <string name="sign_up_found_title">組織</string>

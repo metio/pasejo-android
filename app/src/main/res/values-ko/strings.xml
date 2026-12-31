@@ -30,6 +30,9 @@
     <string name="sign_in_title">로그인</string>
     <string name="sign_in_explanation">브라우저에서 %1$s에 로그인하세요. 그런 다음 브라우저가 pasejo로 돌아옵니다.</string>
     <string name="sign_in_finishing">로그인을 마무리하는 중…</string>
+    <string name="browser_sign_in_title">브라우저에서 로그인</string>
+    <string name="browser_sign_in_refused">%1$s에서 이 휴대전화의 패스키를 받지 않았습니다.</string>
+    <string name="browser_sign_in_explanation">패스키가 계정에서 삭제되었거나 다른 서버의 것이거나, 서버가 더 이상 패스키를 받지 않을 수 있습니다. 브라우저에서 서버 페이지로 로그인할 수 있습니다. 그런 다음 브라우저가 pasejo로 돌아옵니다.</string>
     <string name="join_running">조직에 가입하는 중…</string>
 
     <string name="locked_title">잠김</string>
@@ -278,6 +281,12 @@
     <string name="this_phone_key_purpose">컴퓨터가 이 휴대전화를 저장소에 추가하는 데 쓰는 키</string>
     <string name="this_phone_repositories">리포지토리</string>
     <string name="this_phone_no_repositories">아직 Git 리포지토리와 동기화하는 저장소가 없습니다.</string>
+    <string name="account_section">계정</string>
+    <string name="account_page_explanation">계정의 패스키와 복구 코드는 계정 페이지 %1$s에서 관리합니다.</string>
+    <string name="account_page_phone_passkey">시스템 설정에서 pasejo를 패스키 제공자로 켜고 pasejo가 신뢰하는 브라우저를 쓰면 이 휴대전화의 패스키로 그곳에 로그인할 수 있습니다.</string>
+    <string name="account_page_other_passkey">이 Android 버전에서는 브라우저가 이 휴대전화의 패스키를 사용할 수 없습니다. 그곳에 로그인하려면 다른 곳에 보관한 패스키나 복구 코드가 필요합니다.</string>
+    <string name="account_page_removed">그곳에서 패스키를 삭제해도 이 휴대전화의 저장소 파일에는 남아 있습니다.</string>
+    <string name="action_account_page">계정 페이지 열기</string>
     <string name="key_show_full">전체 키 보기</string>
     <string name="key_hide_full">전체 키 숨기기</string>
     <string name="key_type_ssh">SSH 키, %1$s</string>
@@ -463,6 +472,7 @@
     <string name="action_sign_up_cancel">포기</string>
     <string name="sign_up_codes_title">복구 코드</string>
     <string name="sign_up_codes_lost">계정은 있지만 복구 코드가 도중에 사라졌습니다. 서버의 계정 페이지에서 새로 바꾸세요.</string>
+    <string name="sign_up_codes_lost_elsewhere">계정은 있지만 복구 코드가 도중에 사라졌습니다. 이 Android 버전에서는 브라우저가 이 휴대전화의 패스키를 사용할 수 없습니다. 코드를 바꾸려면 Android 14 이상의 휴대전화나 컴퓨터를 저장소 passkeys의 수신자로 추가한 다음, 그 기기에서 서버의 계정 페이지에 로그인하세요.</string>
     <string name="sign_up_codes_explanation">패스키를 잃어버렸을 때 각 코드로 한 번 로그인할 수 있습니다. 서버는 지금만 보여 줍니다. 적어 두고 이 휴대전화와 떨어진 곳에 보관하세요.</string>
     <string name="action_sign_up_codes_kept">코드를 보관했습니다</string>
     <string name="sign_up_found_title">조직</string>

@@ -30,6 +30,9 @@
     <string name="sign_in_title">登录</string>
     <string name="sign_in_explanation">请在浏览器中登录 %1$s。之后浏览器会返回 pasejo。</string>
     <string name="sign_in_finishing">正在完成登录…</string>
+    <string name="browser_sign_in_title">在浏览器中登录</string>
+    <string name="browser_sign_in_refused">%1$s 未接受这部手机上的通行密钥。</string>
+    <string name="browser_sign_in_explanation">它可能已从你的账号中移除，或属于另一台服务器，也可能是服务器不再接受通行密钥。你可以在浏览器中通过服务器的页面登录。之后浏览器会返回 pasejo。</string>
     <string name="join_running">正在加入组织…</string>
 
     <string name="locked_title">已锁定</string>
@@ -278,6 +281,12 @@
     <string name="this_phone_key_purpose">让电脑把这部手机添加到存储库</string>
     <string name="this_phone_repositories">仓库</string>
     <string name="this_phone_no_repositories">还没有与 Git 仓库同步的存储库。</string>
+    <string name="account_section">账号</string>
+    <string name="account_page_explanation">在账号页面 %1$s 上管理你账号的通行密钥和恢复码。</string>
+    <string name="account_page_phone_passkey">在系统设置中将 pasejo 启用为通行密钥提供方，并使用 pasejo 信任的浏览器后，即可用这部手机上的通行密钥在那里登录。</string>
+    <string name="account_page_other_passkey">在此 Android 版本上，浏览器无法使用这部手机上的通行密钥。在那里登录需要保存在别处的通行密钥或恢复码。</string>
+    <string name="account_page_removed">如果你在那里移除通行密钥，它仍会留在这部手机的存储库文件中。</string>
+    <string name="action_account_page">打开账号页面</string>
     <string name="key_show_full">显示完整密钥</string>
     <string name="key_hide_full">隐藏完整密钥</string>
     <string name="key_type_ssh">SSH 密钥，%1$s</string>
@@ -463,6 +472,7 @@
     <string name="action_sign_up_cancel">放弃</string>
     <string name="sign_up_codes_title">恢复码</string>
     <string name="sign_up_codes_lost">账号已存在，但它的恢复码在途中丢失了。请在服务器的账号页面上更换。</string>
+    <string name="sign_up_codes_lost_elsewhere">账号已存在，但它的恢复码在途中丢失了。在此 Android 版本上，浏览器无法使用这部手机上的通行密钥。要更换恢复码，请将一部 Android 14 或更高版本的手机或一台电脑添加为存储库 passkeys 的接收者，然后从那里登录服务器的账号页面。</string>
     <string name="sign_up_codes_explanation">丢失通行密钥时，每个恢复码可登录一次。服务器只在此刻显示它们：请记下来，并与这部手机分开保存。</string>
     <string name="action_sign_up_codes_kept">我已保存恢复码</string>
     <string name="sign_up_found_title">你的组织</string>

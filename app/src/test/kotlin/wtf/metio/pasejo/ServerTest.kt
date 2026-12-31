@@ -114,6 +114,17 @@ class ServerTest {
     }
 
     @Test
+    fun aCopyOfTheDeviceAsksTheServerAndLeavesTheDeviceAsItIs() {
+        val scalar = generateEcdsaScalar()
+        val seed = generateSecret()
+        val phone = device(scalar.copyOf(), seed.copyOf())
+        val info = phone.connect(null)
+        val state = phone.state()
+        assertEquals(info, serverInfo(state, softwareSigner(scalar, seed), emptyList()))
+        assertEquals(state, phone.state())
+    }
+
+    @Test
     fun anotherCheckpointKeyIsRefused() {
         // A composite key of another server, and an Ed25519 key as servers
         // presented before composite signatures.
