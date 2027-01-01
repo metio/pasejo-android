@@ -32,7 +32,7 @@ class OrgMembershipTest {
         MemberView("user-$user", role, "$user@example.com", user, machine = false, devices = listOf("$user-1"), teams = emptyList(), workload = null)
 
     private fun device(user: String, postQuantum: Boolean = true, paper: Boolean = false) =
-        DeviceView(if (user == "alice") "device-1" else "$user-1", "user-$user", "$user's", "AAAA", postQuantum, paper, attestation = null)
+        DeviceView(if (user == "alice") "device-1" else "$user-1", "user-$user", "$user's", "AAAA", "digest-$user", postQuantum, paper, attestation = null)
 
     private fun own(user: String, role: StoreRoleKind, expires: ULong? = null) = GrantView(GrantHolder.User("user-$user"), role, expires)
     private fun team(role: StoreRoleKind, expires: ULong? = null) = GrantView(GrantHolder.Team("team-ops"), role, expires)
