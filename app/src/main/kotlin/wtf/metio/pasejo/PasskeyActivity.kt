@@ -34,7 +34,10 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.credentials.exceptions.domerrors.InvalidStateError
+import androidx.credentials.exceptions.domerrors.NotSupportedError
+import androidx.credentials.exceptions.domerrors.SyntaxError
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
+import androidx.credentials.exceptions.publickeycredential.GetPublicKeyCredentialDomException
 import androidx.credentials.provider.BeginGetPublicKeyCredentialOption
 import androidx.credentials.provider.PendingIntentHandler
 import wtf.metio.pasejo.core.PasskeyOffer
@@ -122,6 +125,8 @@ class PasskeyActivity : ComponentActivity() {
                 when (failure) {
                     PasskeyFailure.CANCELLED -> GetCredentialCancellationException(message)
                     PasskeyFailure.NO_CREDENTIAL -> NoCredentialException(message)
+                    PasskeyFailure.NOT_SUPPORTED -> GetPublicKeyCredentialDomException(NotSupportedError(), message)
+                    PasskeyFailure.SYNTAX -> GetPublicKeyCredentialDomException(SyntaxError(), message)
                     else -> GetCredentialUnknownException(message)
                 },
             )
@@ -130,6 +135,8 @@ class PasskeyActivity : ComponentActivity() {
                 when (failure) {
                     PasskeyFailure.CANCELLED -> CreateCredentialCancellationException(message)
                     PasskeyFailure.EXCLUDED -> CreatePublicKeyCredentialDomException(InvalidStateError(), message)
+                    PasskeyFailure.NOT_SUPPORTED -> CreatePublicKeyCredentialDomException(NotSupportedError(), message)
+                    PasskeyFailure.SYNTAX -> CreatePublicKeyCredentialDomException(SyntaxError(), message)
                     else -> CreateCredentialUnknownException(message)
                 },
             )

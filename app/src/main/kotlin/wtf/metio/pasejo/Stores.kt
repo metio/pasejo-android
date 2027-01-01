@@ -381,12 +381,19 @@ class FileSource(
     /**
      * Creates an empty store encrypted to this phone alone, named
      * `deviceName` among its recipients with the recipient of `identity`,
-     * writes it to the new document of `file` and lists it. A write that
-     * fails closes the store again, so nothing is listed or open.
+     * writes it to the new document of `file` and lists it. A failure
+     * closes the store again, so nothing is listed or open.
+     *
+     * The core pins a store it creates and then refuses a file whose
+     * recipients another client changed. The app keeps no pins and has no
+     * screen to accept such a change, so the store is opened again without
+     * one, as at every later unlock. That decrypts with `identity`, so it
+     * runs before the write, close to the authentication.
      */
     fun create(file: StoreFile, deviceName: String, identity: DecryptionIdentity) {
         val bytes = core.create(file.id, file.label, deviceName, identity)
         try {
+            core.open(file.id, file.label, bytes, identity)
             documents.write(file.uri, bytes)
         } catch (error: Exception) {
             core.close(file.id)
@@ -965,12 +972,17 @@ class FileSource(
         return SaveResult.Saved
     }
 
-    /** What a save whose outcome writes nothing came to; `null` for a write, which the caller carries out. */
+    /**
+     * What a save whose outcome writes nothing came to; `null` for a write,
+     * which the caller carries out. A file the core no longer trusts is a
+     * refusal, which leaves the edits unsaved.
+     */
     private fun SaveOutcome.unwritten(): SaveResult? = when (this) {
         SaveOutcome.Unchanged -> SaveResult.Saved
         SaveOutcome.NeedsIdentity -> SaveResult.NeedsIdentity
         is SaveOutcome.Conflicts -> SaveResult.Conflicts(conflicts)
         is SaveOutcome.Unwritable -> SaveResult.Unwritable(recipient)
+        is SaveOutcome.StoreChanged -> throw MobileException.File(FileRefusal.STORE_CHANGED)
         is SaveOutcome.Write -> null
     }
 

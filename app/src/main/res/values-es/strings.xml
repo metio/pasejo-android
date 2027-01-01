@@ -208,6 +208,8 @@
     <string name="refusal_not_last_save">El archivo escrito no es el último guardado.</string>
     <string name="refusal_not_a_store_file">El archivo no contiene ningún almacén.</string>
     <string name="refusal_encryption_failed">No se pudo cifrar el almacén.</string>
+    <string name="refusal_store_changed">El archivo del almacén cambió de una forma que este teléfono no puede explicar. No se escribió nada.</string>
+    <string name="refusal_pin_unreadable">No se puede leer lo que este teléfono recuerda del archivo del almacén.</string>
     <string name="refusal_hotp_not_written">Este código aparece cuando se guarde el contador avanzado. El guardado está en espera; vuelve a pedirlo cuando esté escrito.</string>
     <string name="refusal_hotp_not_advanced">Otro dispositivo avanzó más este contador, así que este código no se muestra. Pide el siguiente código.</string>
     <string name="action_generate">Generar</string>
@@ -516,6 +518,8 @@
     <string name="passkey_excluded">Un almacén ya contiene una llave de acceso de esta cuenta.</string>
     <string name="passkey_not_offered">pasejo no ofrece esta llave de acceso aquí.</string>
     <string name="passkey_verification_required">La llave de acceso necesita tu confirmación en este teléfono y pasejo no la ha recibido.</string>
+    <string name="passkey_prf_not_supported">La extensión prf de llaves de acceso se solicitó de una forma que las llaves de acceso no admiten.</string>
+    <string name="passkey_prf_syntax">La solicitud de la extensión prf de llaves de acceso nombra una llave de acceso que no permite.</string>
     <string name="provider_service">Llaves de acceso de pasejo</string>
     <string name="provider_sign_in_subtitle">Iniciar sesión con una llave de acceso</string>
     <string name="provider_create_subtitle">Crear una llave de acceso</string>
@@ -552,6 +556,13 @@
     <string name="organization_classic">Claves clásicas</string>
     <string name="organization_paper">Clave en papel</string>
     <string name="organization_requested">Solicitado %1$s</string>
+    <string name="organization_trust_domains">Dominios SPIFFE de confianza</string>
+    <string name="organization_workloads">Identidades de máquina</string>
+    <string name="organization_spiffe_id">ID de SPIFFE: %1$s</string>
+    <string name="organization_no_spiffe_id">Sin ID de SPIFFE</string>
+    <string name="organization_listed_devices">Dispositivos registrados</string>
+    <string name="organization_listed_waiting">esperando aprobación</string>
+    <string name="organization_listed_inactive">no activo</string>
     <string name="organization_grant_until">Hasta %1$s</string>
     <string name="organization_grant_expired">Caducado %1$s</string>
     <string name="organization_grant_team">Equipo %1$s</string>

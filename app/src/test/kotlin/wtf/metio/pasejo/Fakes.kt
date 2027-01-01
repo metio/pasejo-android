@@ -61,13 +61,16 @@ import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgInfo
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PasswordRefusal
+import wtf.metio.pasejo.core.PinnedOpen
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyEntry
 import wtf.metio.pasejo.core.PolicyReason
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.QueryResult
+import wtf.metio.pasejo.core.RecoveredStore
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
+import wtf.metio.pasejo.core.StoreChange
 import wtf.metio.pasejo.core.StoreGrants
 import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.StoreView
@@ -89,6 +92,7 @@ import wtf.metio.pasejo.core.TransferOutcome
 import wtf.metio.pasejo.core.TransferReaders
 import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.TransferRequest
+import wtf.metio.pasejo.core.WorkloadNotice
 import wtf.metio.pasejo.core.WriteRefusal
 import wtf.metio.pasejo.core.generateSecret
 import wtf.metio.pasejo.core.generateEcdsaScalar
@@ -121,15 +125,15 @@ fun orgView() = OrgAdminView(
     settings = OrgSettings(DeviceApproval.MANUAL, twoAdmin = false, autoJoin = false, offlineReads = true, pqWrappings = true),
     recovery = null,
     members = listOf(
-        MemberView("user-alice", OrgRole.ADMIN, "alice@example.com", "Alice", machine = false, devices = listOf("device-1"), teams = listOf("Ops")),
-        MemberView("user-bob", OrgRole.MEMBER, "bob@example.com", "", machine = false, devices = listOf("device-2"), teams = emptyList()),
+        MemberView("user-alice", OrgRole.ADMIN, "alice@example.com", "Alice", machine = false, devices = listOf("device-1"), teams = listOf("Ops"), workload = null),
+        MemberView("user-bob", OrgRole.MEMBER, "bob@example.com", "", machine = false, devices = listOf("device-2"), teams = emptyList(), workload = null),
     ),
     teams = listOf(TeamView("team-ops", "Ops", listOf("user-alice"))),
     devices = listOf(
-        DeviceView("device-1", "user-alice", "Pixel", "AAAA BBBB", postQuantum = true, paper = false, attestation = null),
-        DeviceView("device-2", "user-bob", "", "CCCC DDDD", postQuantum = false, paper = true, attestation = null),
+        DeviceView("device-1", "user-alice", "Pixel", "AAAA BBBB", digest = "digest-1", postQuantum = true, paper = false, attestation = null),
+        DeviceView("device-2", "user-bob", "", "CCCC DDDD", digest = "digest-2", postQuantum = false, paper = true, attestation = null),
     ),
-    pending = listOf(PendingDevice("device-3", "user-bob", "bob@example.com", "", "Laptop", "EEEE FFFF", approvalCode = "", member = true, requested = 700u, attestation = null, automatic = false)),
+    pending = listOf(PendingDevice("device-3", "user-bob", "bob@example.com", "", "Laptop", "EEEE FFFF", digest = "digest-3", approvalCode = "", member = true, requested = 700u, attestation = null, automatic = false)),
     stores = listOf(
         StoreGrants(
             "s1",
@@ -141,6 +145,7 @@ fun orgView() = OrgAdminView(
         ),
         StoreGrants("s2", null, emptyList()),
     ),
+    trustDomains = emptyList(),
 )
 
 /**
@@ -432,6 +437,8 @@ class FakeDevice : DeviceInterface {
     override fun verifyAccountAudit(): AuditVerification = unused()
     override fun verifyOrgAudit(): AuditVerification = unused()
     override fun webhook(): WebhookView? = unused()
+    override fun recoverOrg(identity: ByteArray): List<RecoveredStore> = unused()
+    override fun workloadNotices(change: OrgChange): List<WorkloadNotice> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), otp = otp.toList(), writable = writable && !offline)).also { call("stores") }
@@ -520,6 +527,9 @@ class FakeDevice : DeviceInterface {
     }
 }
 
+/** A store file that lost its store key, as one somebody wrote from the public keys alone. */
+val storeChange = StoreChange(emptyList(), emptyList(), storeKeyMissing = true, storeKeyReplaced = false, rolledBackFrom = null, rolledBackTo = null)
+
 /** The recipient the fake core gives this phone. */
 const val PHONE_KEY = "age1phone"
 
@@ -567,6 +577,9 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
 
     /** The recipient each store cannot be encrypted to, by store id. */
     val unwritable = mutableMapOf<String, String>()
+
+    /** What a merge answers about a document the core no longer trusts; `null` while it trusts every one. */
+    var storeChange: StoreChange? = null
 
     /** Entry names that conflict when a changed document is merged. */
     val conflicting = mutableListOf<FileConflict>()
@@ -673,6 +686,13 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         events += "setPolicy"
     }
     override fun moveDevice(id: String, identity: DecryptionIdentity) = unused()
+
+    // The app keeps no pins, so no screen makes these calls.
+    override fun openPinned(id: String, label: String, bytes: ByteArray, identity: DecryptionIdentity, pin: String?): PinnedOpen = unused()
+    override fun acknowledge(id: String, label: String, bytes: ByteArray, identity: DecryptionIdentity): StoreView = unused()
+    override fun pin(id: String): String? = unused()
+    override fun restorePinned(id: String, label: String, base: ByteArray, written: ByteArray, identity: DecryptionIdentity, pin: String): StoreView = unused()
+
     override fun close(id: String) {
         open.remove(id)
     }
@@ -788,6 +808,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
             text(store)
         } else {
             if (identity == null) return SaveOutcome.NeedsIdentity
+            storeChange?.let { return SaveOutcome.StoreChanged(it) }
             if (conflicting.isNotEmpty()) return SaveOutcome.Conflicts(conflicting.toList())
             val base = parse(store.base)
             val theirs = parse(text)

@@ -208,6 +208,8 @@
     <string name="refusal_not_last_save">Die geschriebene Datei ist nicht die letzte Speicherung.</string>
     <string name="refusal_not_a_store_file">Die Datei enthält keinen Speicher.</string>
     <string name="refusal_encryption_failed">Der Speicher konnte nicht verschlüsselt werden.</string>
+    <string name="refusal_store_changed">Die Speicherdatei hat sich auf eine Weise geändert, die dieses Telefon nicht erklären kann. Es wurde nichts geschrieben.</string>
+    <string name="refusal_pin_unreadable">Was sich dieses Telefon zur Speicherdatei gemerkt hat, ist nicht lesbar.</string>
     <string name="refusal_hotp_not_written">Dieser Code erscheint, sobald der weitergezählte Zähler gespeichert ist. Die Speicherung wartet noch; frage erneut, wenn sie geschrieben ist.</string>
     <string name="refusal_hotp_not_advanced">Ein anderes Gerät hat diesen Zähler weiter gezählt, daher wird dieser Code nicht angezeigt. Fordere den nächsten Code an.</string>
     <string name="action_generate">Erzeugen</string>
@@ -516,6 +518,8 @@
     <string name="passkey_excluded">Ein Speicher enthält bereits einen Passkey dieses Kontos.</string>
     <string name="passkey_not_offered">pasejo bietet diesen Passkey hier nicht an.</string>
     <string name="passkey_verification_required">Der Passkey braucht deine Bestätigung auf diesem Telefon, und pasejo hat sie nicht erhalten.</string>
+    <string name="passkey_prf_not_supported">Die Passkey-Erweiterung prf wurde auf eine Weise angefordert, die Passkeys nicht unterstützen.</string>
+    <string name="passkey_prf_syntax">Die Anfrage nach der Passkey-Erweiterung prf nennt einen Passkey, den sie nicht zulässt.</string>
     <string name="provider_service">pasejo-Passkeys</string>
     <string name="provider_sign_in_subtitle">Mit einem Passkey anmelden</string>
     <string name="provider_create_subtitle">Einen Passkey erstellen</string>
@@ -552,6 +556,13 @@
     <string name="organization_classic">Klassische Schlüssel</string>
     <string name="organization_paper">Papierschlüssel</string>
     <string name="organization_requested">Angefragt %1$s</string>
+    <string name="organization_trust_domains">Vertrauenswürdige SPIFFE-Domänen</string>
+    <string name="organization_workloads">Maschinenidentitäten</string>
+    <string name="organization_spiffe_id">SPIFFE-ID: %1$s</string>
+    <string name="organization_no_spiffe_id">Keine SPIFFE-ID</string>
+    <string name="organization_listed_devices">Eingetragene Geräte</string>
+    <string name="organization_listed_waiting">wartet auf Freigabe</string>
+    <string name="organization_listed_inactive">nicht aktiv</string>
     <string name="organization_grant_until">Bis %1$s</string>
     <string name="organization_grant_expired">Abgelaufen %1$s</string>
     <string name="organization_grant_team">Team %1$s</string>

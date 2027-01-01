@@ -208,6 +208,8 @@
     <string name="refusal_not_last_save">Il file scritto non è l’ultimo salvataggio.</string>
     <string name="refusal_not_a_store_file">Il file non contiene alcun archivio.</string>
     <string name="refusal_encryption_failed">Impossibile cifrare l’archivio.</string>
+    <string name="refusal_store_changed">Il file dell’archivio è cambiato in un modo che questo telefono non sa spiegare. Non è stato scritto nulla.</string>
+    <string name="refusal_pin_unreadable">Ciò che questo telefono ricorda del file dell’archivio non è leggibile.</string>
     <string name="refusal_hotp_not_written">Questo codice compare quando il contatore avanzato è salvato. Il salvataggio è in attesa; richiedilo quando è scritto.</string>
     <string name="refusal_hotp_not_advanced">Un altro dispositivo ha fatto avanzare ulteriormente questo contatore, quindi questo codice non viene mostrato. Richiedi il codice successivo.</string>
     <string name="action_generate">Genera</string>
@@ -516,6 +518,8 @@
     <string name="passkey_excluded">Un archivio contiene già una passkey di questo account.</string>
     <string name="passkey_not_offered">pasejo non offre questa passkey qui.</string>
     <string name="passkey_verification_required">La passkey richiede la tua conferma su questo telefono e pasejo non l’ha ricevuta.</string>
+    <string name="passkey_prf_not_supported">L’estensione prf delle passkey è stata richiesta in un modo che le passkey non supportano.</string>
+    <string name="passkey_prf_syntax">La richiesta dell’estensione prf delle passkey nomina una passkey che non consente.</string>
     <string name="provider_service">Passkey di pasejo</string>
     <string name="provider_sign_in_subtitle">Accedi con una passkey</string>
     <string name="provider_create_subtitle">Crea una passkey</string>
@@ -552,6 +556,13 @@
     <string name="organization_classic">Chiavi classiche</string>
     <string name="organization_paper">Chiave cartacea</string>
     <string name="organization_requested">Richiesto %1$s</string>
+    <string name="organization_trust_domains">Domini SPIFFE attendibili</string>
+    <string name="organization_workloads">Identità delle macchine</string>
+    <string name="organization_spiffe_id">ID SPIFFE: %1$s</string>
+    <string name="organization_no_spiffe_id">Nessun ID SPIFFE</string>
+    <string name="organization_listed_devices">Dispositivi elencati</string>
+    <string name="organization_listed_waiting">in attesa di approvazione</string>
+    <string name="organization_listed_inactive">non attivo</string>
     <string name="organization_grant_until">Fino al %1$s</string>
     <string name="organization_grant_expired">Scaduto %1$s</string>
     <string name="organization_grant_team">Team %1$s</string>

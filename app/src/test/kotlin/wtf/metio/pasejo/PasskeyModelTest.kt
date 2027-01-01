@@ -306,6 +306,32 @@ class PasskeyModelTest {
         assertEquals(PasskeyFailure.EXCLUDED, env.failure?.first)
     }
 
+    /** What the caller learns of `task`, which the core refuses. */
+    private fun refusal(env: Env, task: PasskeyTask): PasskeyFailure? {
+        env.failure = null
+        run(env, task).close()
+        return env.failure?.first
+    }
+
+    @Test
+    fun refusedInputsOfTheRandomFunctionReachTheCallerAsTheErrorsWebAuthnNames() {
+        val env = env()
+        val id = register(env).getString("id")
+        env.registration = null
+        fun prf(options: String, vararg credentials: String) = JSONObject(options).put(
+            "extensions",
+            JSONObject().put("prf", JSONObject().put("evalByCredential", JSONObject(credentials.associateWith { JSONObject().put("first", "AQ") }))),
+        )
+        fun get(request: JSONObject) = PasskeyTask.Get(file.id, rp, confirm = false, request = request.toString(), requester = app)
+
+        assertEquals(PasskeyFailure.NOT_SUPPORTED, refusal(env, PasskeyTask.Create(null, prf(options("bob"), id).toString(), app)))
+        assertNull(env.registration)
+        assertEquals(PasskeyFailure.NOT_SUPPORTED, refusal(env, get(prf(request(), id))))
+        val allowed = org.json.JSONArray().put(JSONObject().put("type", "public-key").put("id", id))
+        assertEquals(PasskeyFailure.SYNTAX, refusal(env, get(prf(request(), b64("another".toByteArray())).put("allowCredentials", allowed))))
+        assertNull(env.assertion)
+    }
+
     @Test
     fun closedStoresOpenWithOneAuthenticationAndAnswerTheBeginPhase() {
         val env = env()

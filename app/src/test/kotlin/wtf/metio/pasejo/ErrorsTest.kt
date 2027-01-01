@@ -9,6 +9,7 @@ import org.junit.Test
 import wtf.metio.pasejo.core.AdminRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PlanRefusal
 import wtf.metio.pasejo.core.PolicyDenial
 import wtf.metio.pasejo.core.PolicyReason
@@ -19,7 +20,7 @@ import wtf.metio.pasejo.core.WriteRefusal
 class ErrorsTest {
     @Test
     fun everyReasonThisAppCanMeetHasATextOfItsOwn() {
-        for (reason in InvalidReason.entries - setOf(InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE)) {
+        for (reason in InvalidReason.entries - setOf(InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.NOT_A_RECIPIENT_KEY)) {
             assertNotEquals(reason.name, R.string.error_unexpected, invalidText(reason))
         }
     }
@@ -47,6 +48,13 @@ class ErrorsTest {
         assertEquals(texts.size, texts.distinct().size)
         assertEquals(false, R.string.error_unexpected in texts.map { it.first })
         assertEquals(true, texts.all { it.second.isEmpty() })
+    }
+
+    @Test
+    fun everyPasskeyRefusalHasATextOfItsOwn() {
+        val texts = PasskeyRefusal.entries.map { errorText(MobileException.Passkey(it)).first }
+        assertEquals(PasskeyRefusal.entries.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts)
     }
 
     @Test
