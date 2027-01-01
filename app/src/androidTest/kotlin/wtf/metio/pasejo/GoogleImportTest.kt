@@ -150,7 +150,7 @@ class GoogleImportTest {
         compose.onNodeWithText(text(R.string.import_done, 2, file.label)).assertIsDisplayed()
         val reader = FileStores()
         reader.open(file.id, file.label, documents.bytes.getValue(file.uri), identity)
-        assertEquals("b1\nusername: me\nurl: https://bank.example/login", reader.reveal(file.id, "bank.example"))
+        assertEquals("b1\nusername: me\nurl: https://bank.example/login", String(reader.reveal(file.id, "bank.example")))
         assertTrue(exportUri in documents.bytes)
 
         compose.onNodeWithTag("import-delete").performScrollTo().performClick()
@@ -194,6 +194,6 @@ class GoogleImportTest {
         assertTrue(exportUri in documents.bytes)
         val reader = FileStores()
         reader.open(file.id, file.label, documents.bytes.getValue(file.uri), identity)
-        assertEquals("b1\nusername: me\nurl: https://bank.example/login", reader.reveal(file.id, "bank.example"))
+        assertEquals("b1\nusername: me\nurl: https://bank.example/login", String(reader.reveal(file.id, "bank.example")))
     }
 }

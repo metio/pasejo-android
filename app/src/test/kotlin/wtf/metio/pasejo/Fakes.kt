@@ -3,6 +3,21 @@
 
 package wtf.metio.pasejo
 
+import wtf.metio.pasejo.core.ArchiveExport
+import wtf.metio.pasejo.core.ArchiveSink
+import wtf.metio.pasejo.core.AuditPageView
+import wtf.metio.pasejo.core.AuditVerification
+import wtf.metio.pasejo.core.InvitationToken
+import wtf.metio.pasejo.core.InvitationView
+import wtf.metio.pasejo.core.OfflineReadPeriod
+import wtf.metio.pasejo.core.PurgeResult
+import wtf.metio.pasejo.core.ReviewDecision
+import wtf.metio.pasejo.core.ReviewView
+import wtf.metio.pasejo.core.RotationView
+import wtf.metio.pasejo.core.ScimToken
+import wtf.metio.pasejo.core.ScimTokenView
+import wtf.metio.pasejo.core.WebhookSet
+import wtf.metio.pasejo.core.WebhookView
 import wtf.metio.pasejo.core.DeviceApproval
 import wtf.metio.pasejo.core.DeviceView
 import wtf.metio.pasejo.core.GrantHolder
@@ -114,7 +129,7 @@ fun orgView() = OrgAdminView(
         DeviceView("device-1", "user-alice", "Pixel", "AAAA BBBB", postQuantum = true, paper = false, attestation = null),
         DeviceView("device-2", "user-bob", "", "CCCC DDDD", postQuantum = false, paper = true, attestation = null),
     ),
-    pending = listOf(PendingDevice("device-3", "user-bob", "bob@example.com", "", "Laptop", "EEEE FFFF", member = true, requested = 700u, attestation = null)),
+    pending = listOf(PendingDevice("device-3", "user-bob", "bob@example.com", "", "Laptop", "EEEE FFFF", approvalCode = "", member = true, requested = 700u, attestation = null, automatic = false)),
     stores = listOf(
         StoreGrants(
             "s1",
@@ -228,7 +243,7 @@ class FakeDevice : DeviceInterface {
     /** Runs before a write throws its refusal, standing for what another device changed meanwhile. */
     var beforeRefusal: () -> Unit = {}
     var matches = listOf(match("mail"))
-    var credential = FillCredential("me", "hunter2", "123456", null)
+    var credential = Credential("me", "hunter2", "123456", null)
     val fills = mutableListOf<String>()
     val queries = mutableListOf<FillRequest>()
 
@@ -257,7 +272,7 @@ class FakeDevice : DeviceInterface {
         call("fill")
         check(unlocked) { "locked" }
         fills += name
-        return credential
+        return credential.run { FillCredential(username, password.toByteArray(), totp?.toByteArray(), hotp) }
     }
     override fun fingerprint() = "ABCD 1234".also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
@@ -292,10 +307,10 @@ class FakeDevice : DeviceInterface {
         refreshError?.let { throw it }
         return OrgInfo("acme", active = orgActive, offlineReads = false)
     }
-    override fun reveal(store: String, name: String): String {
+    override fun reveal(store: String, name: String): ByteArray {
         call("reveal")
         if (name !in names) throw MobileException.NotFound()
-        return secrets[name] ?: "pw-$name"
+        return (secrets[name] ?: "pw-$name").toByteArray()
     }
     override fun serverUrl() = "https://pasejo.example".also { call("serverUrl") }
     override fun signOut() = call("signOut")
@@ -429,10 +444,43 @@ class FakeDevice : DeviceInterface {
     // No screen co-signs a proposal or runs the pending actions.
     override fun cosign(proposal: String) = unused()
     override fun runOrgActions(): List<ActionOutcome> = unused()
+
+    // The core offers the calls below, and the app makes none of them.
+    override fun accountAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
+    override fun changeKeysAttested(identity: DecryptionIdentity, agreementChain: List<ByteArray>) = unused()
+    override fun classicKeyExchange(): String? = unused()
+    override fun createInvitation(): InvitationToken = unused()
+    override fun createScimToken(): ScimToken = unused()
+    override fun createStore(label: String): StoreView = unused()
+    override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
+    override fun emergencySignIn(userVerified: Boolean): ULong = unused()
+    override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
+    override fun invitations(): List<InvitationView> = unused()
+    override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
+    override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
+    override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
+    override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
+    override fun ownPendingDevices(): List<PendingDevice> = unused()
+    override fun purgeStore(store: String, identity: DecryptionIdentity?): PurgeResult = unused()
+    override fun refuseDevice(device: String) = unused()
+    override fun rekeyStore(store: String): ULong = unused()
+    override fun removeWebhook() = unused()
+    override fun requirePostQuantumTls(required: Boolean) = unused()
+    override fun reviews(): List<ReviewView> = unused()
+    override fun revokeInvitation(invitation: String) = unused()
+    override fun revokeScimToken(tokenId: String) = unused()
+    override fun rotateWebhook(): ByteArray = unused()
+    override fun rotation(store: String, user: String): RotationView = unused()
+    override fun runStoreActions(store: String?, identity: DecryptionIdentity?): List<ActionOutcome> = unused()
+    override fun scimTokens(): List<ScimTokenView> = unused()
+    override fun setWebhook(url: String): WebhookSet = unused()
+    override fun verifyAccountAudit(): AuditVerification = unused()
+    override fun verifyOrgAudit(): AuditVerification = unused()
+    override fun webhook(): WebhookView? = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), otp = otp.toList(), writable = writable && !offline)).also { call("stores") }
-    override fun totp(store: String, name: String) = TotpCode("123456", 20u).also { call("totp") }
+    override fun totp(store: String, name: String) = TotpCode("123456".toByteArray(), 20u).also { call("totp") }
     override fun unlock(identity: DecryptionIdentity): List<StoreView> {
         call("unlock")
         unlockedWith += identity
@@ -675,27 +723,27 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
     }
     override fun unlocked() = open.isNotEmpty()
     override fun stores() = open.keys.map(::view)
-    override fun reveal(id: String, name: String) = secret(id, name)
+    override fun reveal(id: String, name: String) = secret(id, name).toByteArray()
     override fun totp(id: String, name: String): TotpCode {
         val store = file(id)
         if (name in store.hotp) throw MobileException.Invalid(InvalidReason.ONLY_TOTP)
         val secret = store.totp[name] ?: throw MobileException.NotFound()
         if (secret == "bad") throw MobileException.Invalid(InvalidReason.INVALID_ONE_TIME_PASSWORD)
-        return TotpCode("654321", 10u)
+        return TotpCode("654321".toByteArray(), 10u)
     }
     override fun query(request: FillRequest, verifier: DomainVerifier?) =
         QueryResult(open.keys.flatMap { matches(it) }, emptyList(), request)
     override fun fill(request: FillRequest, store: String, name: String): FillCredential {
         val value = secret(store, name)
         fills += store to name
-        if (!exactFills || name !in file(store).hotp) return FillCredential("file-user", value, null, null)
+        if (!exactFills || name !in file(store).hotp) return FillCredential("file-user", value.toByteArray(), null, null)
         val hotp = try {
             advanceHotp(store, name)
             HotpFill.Advanced
         } catch (refused: MobileException.File) {
             HotpFill.Refused(refused.refusal)
         }
-        return FillCredential("file-user", value, null, hotp)
+        return FillCredential("file-user", value.toByteArray(), null, hotp)
     }
     override fun unwritable(id: String): String? = file(id).let { unwritable[id] }
     override fun edited(id: String) = file(id).edited
@@ -740,9 +788,9 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         store.released.remove(name)
         store.held[name] = "code-$counter"
     }
-    override fun hotpCode(id: String, name: String): String {
+    override fun hotpCode(id: String, name: String): ByteArray {
         val store = file(id)
-        store.released[name]?.let { return it }
+        store.released[name]?.let { return it.toByteArray() }
         if (name in store.held) throw MobileException.File(FileRefusal.HOTP_NOT_WRITTEN)
         throw MobileException.File(FileRefusal.HOTP_NOT_ADVANCED)
     }
@@ -861,7 +909,7 @@ class FakeFileStores(private val events: MutableList<String> = mutableListOf()) 
         val store = file(id)
         if (exportForbidden) throw MobileException.Policy(PolicyDenial("export_allowed", PolicyReason.Forbidden, null))
         val csv = "name,url,username,password,note\n" + store.secrets.entries.joinToString("") { "${it.key},,,${it.value},\n" }
-        return CsvExport(csv, emptyList(), store.secrets.keys.toList(), store.hotp.keys.toList() + store.totp.keys)
+        return CsvExport(csv.toByteArray(), emptyList(), store.secrets.keys.toList(), store.hotp.keys.toList() + store.totp.keys)
     }
 
     /** Whether the organization's policy forbids exports. */

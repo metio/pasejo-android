@@ -4,7 +4,6 @@
 package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.DomainVerifier
-import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.HotpFill
@@ -40,7 +39,7 @@ interface FillEnvironment<Id> : Platform {
  * password, code; `code` is the TOTP code the fill attached, or the HOTP
  * code the core released once the advanced counter was written.
  */
-fun <Id> fillValues(targets: Targets<Id>, credential: FillCredential, code: String? = credential.totp): List<Pair<Id, String>> =
+fun <Id> fillValues(targets: Targets<Id>, credential: Credential, code: String? = credential.totp): List<Pair<Id, String>> =
     listOf(targets.username to credential.username, targets.password to credential.password, targets.otp to code)
         .mapNotNull { (id, value) -> if (id != null && !value.isNullOrEmpty()) id to value else null }
 
@@ -145,7 +144,7 @@ class FillModel<Id>(
      * repository, conflicts or fails fills without it. Stores that locked
      * meanwhile fill nothing.
      */
-    private fun hotpCode(match: FillMatch, credential: FillCredential, saved: Result<SaveResult>) {
+    private fun hotpCode(match: FillMatch, credential: Credential, saved: Result<SaveResult>) {
         saved.exceptionOrNull()?.let { error ->
             if (error is MobileException.Locked) return message(R.string.error_locked)
             return deliver(credential, withheld = error)
@@ -162,7 +161,7 @@ class FillModel<Id>(
      * fill says why: the entry has no value for it, or, for a form asking
      * for a code, why the code stayed out.
      */
-    private fun deliver(credential: FillCredential, code: String? = credential.totp, withheld: Throwable? = null) {
+    private fun deliver(credential: Credential, code: String? = credential.totp, withheld: Throwable? = null) {
         val values = fillValues(targets, credential, code)
         when {
             values.isNotEmpty() -> env.deliver(values)

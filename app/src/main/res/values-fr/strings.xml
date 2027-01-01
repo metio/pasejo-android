@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">Ce site ne peut pas utiliser les clés d’accès de la partie de confiance qu’il indique.</string>
     <string name="passkey_excluded">Un coffre contient déjà une clé d’accès de ce compte.</string>
     <string name="passkey_not_offered">pasejo ne propose pas cette clé d’accès ici.</string>
+    <string name="passkey_verification_required">La clé d’accès demande votre confirmation sur ce téléphone, et pasejo ne l’a pas reçue.</string>
     <string name="provider_service">Clés d’accès pasejo</string>
     <string name="provider_sign_in_subtitle">Se connecter avec une clé d’accès</string>
     <string name="provider_create_subtitle">Créer une clé d’accès</string>

@@ -16,7 +16,6 @@ import wtf.metio.pasejo.core.FileRecipient
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.FileStoresInterface
-import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
@@ -27,7 +26,6 @@ import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.StoreRef
 import wtf.metio.pasejo.core.StoreView
-import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.core.TransferOutcome
 import wtf.metio.pasejo.core.TransferReaders
 import wtf.metio.pasejo.core.TransferRequest
@@ -45,9 +43,9 @@ interface StoreSource {
     fun unlocked(): Boolean
     fun stores(): List<StoreView>
     fun reveal(store: String, name: String): String
-    fun totp(store: String, name: String): TotpCode
+    fun totp(store: String, name: String): OtpCode
     fun query(request: FillRequest, verifier: DomainVerifier?): QueryResult
-    fun fill(request: FillRequest, store: String, name: String): FillCredential
+    fun fill(request: FillRequest, store: String, name: String): Credential
 
     /**
      * Refuses copying a value of `store` to the clipboard where its
@@ -75,10 +73,10 @@ interface SecretWriter {
 class DeviceSource(private val device: DeviceInterface) : StoreSource, SecretWriter {
     override fun unlocked() = device.unlocked()
     override fun stores() = device.stores()
-    override fun reveal(store: String, name: String) = device.reveal(store, name)
-    override fun totp(store: String, name: String) = device.totp(store, name)
+    override fun reveal(store: String, name: String) = device.reveal(store, name).takeText()
+    override fun totp(store: String, name: String) = device.totp(store, name).taken()
     override fun query(request: FillRequest, verifier: DomainVerifier?) = device.query(request, verifier)
-    override fun fill(request: FillRequest, store: String, name: String) = device.fill(request, store, name)
+    override fun fill(request: FillRequest, store: String, name: String) = device.fill(request, store, name).taken()
     override fun copying(store: String, wanted: Int): Int {
         device.allowCopy()
         return device.clipboardSeconds(wanted.toUInt()).toInt()
@@ -913,7 +911,7 @@ class FileSource(
     override fun removeSecret(store: String, name: String) = core.removeSecret(store, name)
     override fun renameSecret(store: String, from: String, to: String) = core.renameSecret(store, from, to)
     override fun advanceHotp(store: String, name: String) = core.advanceHotp(store, name)
-    override fun hotpCode(store: String, name: String) = core.hotpCode(store, name)
+    override fun hotpCode(store: String, name: String) = core.hotpCode(store, name).takeText()
     override fun previewGoogleCsv(store: String, csv: ByteArray) = core.previewGoogleCsv(store, csv)
     override fun importGoogleCsv(store: String, csv: ByteArray, replace: Boolean) = core.importGoogleCsv(store, csv, replace)
     override fun exportGoogleCsv(store: String) = core.exportGoogleCsv(store)
@@ -1055,10 +1053,10 @@ class FileSource(
 
     override fun unlocked() = core.unlocked()
     override fun stores() = core.stores()
-    override fun reveal(store: String, name: String) = core.reveal(store, name)
-    override fun totp(store: String, name: String) = core.totp(store, name)
+    override fun reveal(store: String, name: String) = core.reveal(store, name).takeText()
+    override fun totp(store: String, name: String) = core.totp(store, name).taken()
     override fun query(request: FillRequest, verifier: DomainVerifier?) = core.query(request, verifier)
-    override fun fill(request: FillRequest, store: String, name: String) = core.fill(request, store, name)
+    override fun fill(request: FillRequest, store: String, name: String) = core.fill(request, store, name).taken()
 
     // No organization governs a store file; the managed configuration's
     // own limits are applied by the screens.

@@ -21,6 +21,13 @@ import wtf.metio.pasejo.core.PasskeyOffer
 
 /** The provider's ceremonies against a store file in the core built for this computer. */
 class PasskeyModelTest {
+    private companion object {
+        // COSE algorithm identifiers.
+        const val ES256 = -7
+        const val ML_DSA_65 = -49
+        const val ML_DSA_87 = -50
+    }
+
     private val identity = pqIdentity()
     private val file = StoreFile("personal", "content://personal", "Personal")
     private val rp = "example.com"
@@ -100,11 +107,11 @@ class PasskeyModelTest {
         files.create(file, "Pixel", identity)
     }
 
-    private fun options(user: String = "alice", exclude: List<String> = emptyList()) = JSONObject()
+    private fun options(user: String = "alice", exclude: List<String> = emptyList(), algorithms: List<Int> = listOf(ES256)) = JSONObject()
         .put("rp", JSONObject().put("id", rp).put("name", "Example"))
         .put("user", JSONObject().put("id", b64(user.toByteArray())).put("name", user).put("displayName", user.replaceFirstChar(Char::uppercase)))
         .put("challenge", b64("registration challenge".toByteArray()))
-        .put("pubKeyCredParams", org.json.JSONArray().put(JSONObject().put("type", "public-key").put("alg", -7)))
+        .put("pubKeyCredParams", org.json.JSONArray(algorithms.map { JSONObject().put("type", "public-key").put("alg", it) }))
         .put("excludeCredentials", org.json.JSONArray(exclude.map { JSONObject().put("type", "public-key").put("id", it) }))
         .toString()
 
@@ -117,17 +124,22 @@ class PasskeyModelTest {
 
     private fun run(env: Env, task: PasskeyTask): PasskeyModel = PasskeyModel(env, task).also { it.start() }
 
-    /** Creates a passkey for `user` as the app and answers its registration. */
-    private fun register(env: Env, user: String = "alice"): JSONObject {
-        run(env, PasskeyTask.Create(null, options(user), app))
+    /** Creates a passkey for `user` as the app, for a relying party listing `algorithms`, and answers its registration. */
+    private fun register(env: Env, user: String = "alice", algorithms: List<Int> = listOf(ES256)): JSONObject {
+        run(env, PasskeyTask.Create(null, options(user, algorithms = algorithms), app))
         return JSONObject(requireNotNull(env.registration) { "no registration: ${env.failure}" })
     }
 
     private fun flags(authenticatorData: ByteArray) = authenticatorData[32].toInt() and 0xff
 
-    private fun verifies(publicKey: ByteArray, authenticatorData: ByteArray, clientDataHash: ByteArray, signature: ByteArray): Boolean {
-        val key = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(publicKey))
-        return Signature.getInstance("SHA256withECDSA").run {
+    private fun verifies(publicKey: ByteArray, authenticatorData: ByteArray, clientDataHash: ByteArray, signature: ByteArray, algorithm: Int = ES256): Boolean {
+        val (keys, signatures) = when (algorithm) {
+            ML_DSA_87 -> "ML-DSA-87" to "ML-DSA-87"
+            ML_DSA_65 -> "ML-DSA-65" to "ML-DSA-65"
+            else -> "EC" to "SHA256withECDSA"
+        }
+        val key = KeyFactory.getInstance(keys).generatePublic(X509EncodedKeySpec(publicKey))
+        return Signature.getInstance(signatures).run {
             initVerify(key)
             update(authenticatorData + clientDataHash)
             verify(signature)
@@ -175,6 +187,35 @@ class PasskeyModelTest {
         assertEquals("alice", String(unb64(response.getString("userHandle"))))
         assertEquals(2, env.verifications)
     }
+
+    /** Registers with a relying party listing `algorithms`, expects a passkey of the first one, and signs in with it. */
+    private fun registersAndSignsInWithTheFirstOf(vararg algorithms: Int) {
+        val env = env()
+        val registered = register(env, algorithms = algorithms.toList()).getJSONObject("response")
+        val algorithm = algorithms.first()
+        assertEquals(algorithm, registered.getInt("publicKeyAlgorithm"))
+        run(env, PasskeyTask.Get(file.id, rp, confirm = false, request = request(), requester = app))
+
+        val response = JSONObject(requireNotNull(env.assertion) { "no assertion: ${env.failure}" }).getJSONObject("response")
+        assertTrue(
+            verifies(
+                unb64(registered.getString("publicKey")),
+                unb64(response.getString("authenticatorData")),
+                sha256(unb64(response.getString("clientDataJSON"))),
+                unb64(response.getString("signature")),
+                algorithm,
+            ),
+        )
+    }
+
+    @Test
+    fun aRelyingPartyThatPrefersMlDsa87GetsSuchAPasskey() = registersAndSignsInWithTheFirstOf(ML_DSA_87, ML_DSA_65, ES256)
+
+    @Test
+    fun aRelyingPartyThatPrefersMlDsa65GetsSuchAPasskey() = registersAndSignsInWithTheFirstOf(ML_DSA_65, ML_DSA_87, ES256)
+
+    @Test
+    fun aRelyingPartyThatPrefersEs256GetsSuchAPasskey() = registersAndSignsInWithTheFirstOf(ES256, ML_DSA_87)
 
     @Test
     fun aBrowserSignsInOverTheHashOfTheClientDataItBuilt() {

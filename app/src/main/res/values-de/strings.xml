@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">Diese Website darf die Passkeys der genannten vertrauenden Partei nicht verwenden.</string>
     <string name="passkey_excluded">Ein Speicher enthält bereits einen Passkey dieses Kontos.</string>
     <string name="passkey_not_offered">pasejo bietet diesen Passkey hier nicht an.</string>
+    <string name="passkey_verification_required">Der Passkey braucht deine Bestätigung auf diesem Telefon, und pasejo hat sie nicht erhalten.</string>
     <string name="provider_service">pasejo-Passkeys</string>
     <string name="provider_sign_in_subtitle">Mit einem Passkey anmelden</string>
     <string name="provider_create_subtitle">Einen Passkey erstellen</string>

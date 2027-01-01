@@ -21,7 +21,6 @@ import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
-import wtf.metio.pasejo.core.TotpCode
 import wtf.metio.pasejo.core.TransferEntry
 import wtf.metio.pasejo.core.TransferMode
 import wtf.metio.pasejo.core.TransferRefusal
@@ -416,7 +415,7 @@ data class MainUi(
     val lockStatus: LockStatus? = null,
     val value: Shown = Shown.Hidden,
     val code: Shown = Shown.Hidden,
-    val liveCode: TotpCode? = null,
+    val liveCode: OtpCode? = null,
     /** Changes with every code fetched, so a countdown restarts even for an equal code. */
     val codeGeneration: Int = 0,
     /** A notice the person acknowledges once, over whatever screen is shown; see [MainModel.dismissNotice]. */

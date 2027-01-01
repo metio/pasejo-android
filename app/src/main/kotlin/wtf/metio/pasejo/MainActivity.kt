@@ -498,7 +498,7 @@ class MainActivity : ComponentActivity() {
         override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)
 
         override fun passwordDefaults() = wtf.metio.pasejo.core.passwordDefaults()
-        override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options)
+        override fun generatePassword(options: PasswordOptions) = wtf.metio.pasejo.core.generatePassword(options).takeText()
 
         override val deployKeys: DeployKeys get() = app.deployKeys
         override val pendingRepositories: PendingRepositories get() = app.pendingRepositories

@@ -170,7 +170,7 @@ class SavesTest {
         assertTrue(found.matches.single().exact)
         val credential = core.fill(request, "s", "bank.example")
         assertEquals("me", credential.username)
-        assertEquals("pw", credential.password)
+        assertEquals("pw", String(credential.password))
     }
 
     @Test
@@ -182,7 +182,7 @@ class SavesTest {
         assertThrows(MobileException.NotFound::class.java) { core.fill(plain, "s", "bank.example") }
         val unknown = Requests.build(chrome.copy(webScheme = null), browser = true) { true }!!
         assertEquals(listOf("bank.example"), core.query(unknown, null).matches.map { it.name })
-        assertEquals("pw", core.fill(unknown, "s", "bank.example").password)
+        assertEquals("pw", String(core.fill(unknown, "s", "bank.example").password))
     }
 
     @Test
@@ -193,7 +193,7 @@ class SavesTest {
         for (caller in listOf(plainChrome, chrome)) {
             val request = Requests.build(caller, browser = true) { true }!!
             assertEquals(listOf("bank.example"), core.query(request, null).matches.map { it.name })
-            assertEquals("pw", core.fill(request, "s", "bank.example").password)
+            assertEquals("pw", String(core.fill(request, "s", "bank.example").password))
         }
     }
 
@@ -203,7 +203,7 @@ class SavesTest {
         val core = store(draft.name, Saves.text(draft))
         val signed = FillRequest(emptyList(), null, AppRequest("com.example.mail", listOf(cert)))
         assertEquals(listOf("com.example.mail"), core.query(signed, null).matches.map { it.name })
-        assertEquals("pw", core.fill(signed, "s", "com.example.mail").password)
+        assertEquals("pw", String(core.fill(signed, "s", "com.example.mail").password))
         val other = FillRequest(emptyList(), null, AppRequest("com.example.mail", listOf("cd".repeat(32))))
         assertEquals(emptyList<String>(), core.query(other, null).matches.map { it.name })
     }

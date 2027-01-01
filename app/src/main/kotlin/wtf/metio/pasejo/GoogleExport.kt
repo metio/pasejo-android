@@ -3,7 +3,6 @@
 
 package wtf.metio.pasejo
 
-import wtf.metio.pasejo.core.CsvExport
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
 
@@ -17,8 +16,18 @@ sealed interface ExportUi {
     /** The open store files, the chosen one, and why the last export wrote nothing. */
     data class Form(val stores: List<StoreView>, val store: String, val problem: String? = null) : ExportUi
 
-    /** The file is written; [export] names what it leaves out. */
-    data class Done(val label: String, val rows: Int, val export: CsvExport) : ExportUi
+    /**
+     * The file is written. [withoutUrl] names the entries Google skips for
+     * want of an address, [withoutPassword] and [oneTimePasswords] the
+     * ones the file leaves out.
+     */
+    data class Done(
+        val label: String,
+        val rows: Int,
+        val withoutUrl: List<String>,
+        val withoutPassword: List<String>,
+        val oneTimePasswords: List<String>,
+    ) : ExportUi
 }
 
 /** What the export needs beyond [Platform]. */
@@ -92,7 +101,12 @@ class ExportModel(private val env: ExportEnvironment, private val changed: (Expo
         ui = ExportUi.Busy(env.text(R.string.export_writing))
         env.background({
             val export = editor(store).exportGoogleCsv(store)
-            env.writeDocument(uri, export.csv.toByteArray())
+            // The bytes hold every password of the store, so they are cleared even when the write fails.
+            try {
+                env.writeDocument(uri, export.csv)
+            } finally {
+                export.csv.fill(0)
+            }
             export
         }) { result ->
             result.onFailure { ui = form.copy(problem = env.text(R.string.export_failed, env.describe(it))) }
@@ -100,7 +114,7 @@ class ExportModel(private val env: ExportEnvironment, private val changed: (Expo
                 val view = env.vault.files.stores().firstOrNull { it.id == store }
                 // Every secret with a password is one row; a note can span lines, so lines do not count rows.
                 val rows = (view?.secrets?.size ?: 0) - export.withoutPassword.size
-                ui = ExportUi.Done(view?.label ?: store, rows.coerceAtLeast(0), export)
+                ui = ExportUi.Done(view?.label ?: store, rows.coerceAtLeast(0), export.withoutUrl, export.withoutPassword, export.oneTimePasswords)
             }
         }
     }
