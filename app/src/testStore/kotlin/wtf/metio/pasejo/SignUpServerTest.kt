@@ -391,7 +391,17 @@ class SignUpServerTest {
         model.finish()
         val codes = model.ui as? SignUpUi.RecoveryCodes ?: throw AssertionError(model.ui.toString())
         assertEquals(10, codes.codes.size)
-        assertTrue(requireNotNull(restarted.device).signedIn())
+        val signedUp = requireNotNull(restarted.device)
+        assertTrue(signedUp.signedIn())
+
+        // The ML-DSA-87 passkey in the file signs the device in again after the session ended.
+        signedUp.signOut()
+        assertFalse(signedUp.signedIn())
+        restarted.vault.files.open(Identities(restarted.identity), restarted.vault.files.fetch())
+        assertEquals(registration.getString("id"), storePasskeys(restarted).single().credentialId)
+        val passkey = accountPasskeys(signedUp.serverUrl(), restarted.vault.files.passkeys()).single()
+        signedUp.signInWithPasskey(restarted.passkeyClient(verified = true), restarted.vault.files.passkeyStores, passkey.store, passkey.name)
+        assertTrue(signedUp.signedIn())
     }
 
     @Test
