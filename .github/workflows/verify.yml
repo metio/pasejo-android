@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: 0BSD
 
 # `Verify` is the one required check and passes only when every other job
-# succeeded or was skipped.
+# succeeded or was skipped. The builds and tests run once per change, in the
+# merge group: on a pull request they are skipped, because the change passed
+# the full local gate before it was pushed.
 
 name: Verify
 on:
@@ -15,6 +17,7 @@ permissions:
 jobs:
   test:
     name: Build and JVM tests
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # quint looks for its Rust evaluator in
@@ -39,19 +42,13 @@ jobs:
       - name: Read the pasejo revision
         id: pasejo
         # pasejo.ref names the core commit for this workflow and the release
-        # workflow alike. A pull request may point it at a core commit that
-        # is not merged yet; the merge queue admits only commits on pasejo's
+        # workflow alike. The merge queue admits only commits on pasejo's
         # main, so main always names a core commit a release can ship.
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = merge_group ]; then
-            ref=$(dev/pasejo-ref.sh --on-main)
-          else
-            ref=$(dev/pasejo-ref.sh)
-          fi
+          ref=$(dev/pasejo-ref.sh --on-main)
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Checkout pasejo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -155,6 +152,7 @@ jobs:
           path: app/build/reports/tests
   instrumented:
     name: Instrumented tests
+    if: github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -167,14 +165,9 @@ jobs:
         # As in the test job.
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [ "$EVENT" = merge_group ]; then
-            ref=$(dev/pasejo-ref.sh --on-main)
-          else
-            ref=$(dev/pasejo-ref.sh)
-          fi
+          ref=$(dev/pasejo-ref.sh --on-main)
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - name: Checkout pasejo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
