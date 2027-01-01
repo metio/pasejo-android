@@ -208,6 +208,8 @@
     <string name="refusal_not_last_save">書き込まれたファイルは前回の保存ではありません。</string>
     <string name="refusal_not_a_store_file">このファイルにはストアが含まれていません。</string>
     <string name="refusal_encryption_failed">ストアを暗号化できませんでした。</string>
+    <string name="refusal_store_changed">ストアファイルが、この電話では説明できない形で変更されています。何も書き込まれていません。</string>
+    <string name="refusal_pin_unreadable">ストアファイルについてこの電話が記録した内容を読み取れません。</string>
     <string name="refusal_hotp_not_written">このコードは、進めたカウンターが保存されると表示されます。保存は待機中です。書き込まれたらもう一度要求してください。</string>
     <string name="refusal_hotp_not_advanced">別のデバイスがこのカウンターをさらに進めたため、このコードは表示されません。次のコードを要求してください。</string>
     <string name="action_generate">生成</string>
@@ -516,6 +518,8 @@
     <string name="passkey_excluded">このアカウントのパスキーはすでにストアにあります。</string>
     <string name="passkey_not_offered">pasejo はここではこのパスキーを提供しません。</string>
     <string name="passkey_verification_required">このパスキーにはこの電話での本人確認が必要ですが、pasejo は確認を受け取っていません。</string>
+    <string name="passkey_prf_not_supported">パスキーの拡張機能 prf が、パスキーでサポートされていない形で要求されました。</string>
+    <string name="passkey_prf_syntax">パスキーの拡張機能 prf の要求が、許可していないパスキーを指定しています。</string>
     <string name="provider_service">pasejo パスキー</string>
     <string name="provider_sign_in_subtitle">パスキーでログイン</string>
     <string name="provider_create_subtitle">パスキーを作成</string>
@@ -552,6 +556,13 @@
     <string name="organization_classic">従来の鍵</string>
     <string name="organization_paper">紙の鍵</string>
     <string name="organization_requested">申請日時 %1$s</string>
+    <string name="organization_trust_domains">信頼する SPIFFE ドメイン</string>
+    <string name="organization_workloads">マシン ID</string>
+    <string name="organization_spiffe_id">SPIFFE ID: %1$s</string>
+    <string name="organization_no_spiffe_id">SPIFFE ID なし</string>
+    <string name="organization_listed_devices">登録されたデバイス</string>
+    <string name="organization_listed_waiting">承認待ち</string>
+    <string name="organization_listed_inactive">有効ではありません</string>
     <string name="organization_grant_until">%1$s まで</string>
     <string name="organization_grant_expired">%1$s に期限切れ</string>
     <string name="organization_grant_team">チーム %1$s</string>
@@ -685,6 +696,7 @@
     <string name="change_lose_controls_later">2 人目の管理者が連署すると、この端末では組織を変更できなくなります。</string>
     <string name="change_remove_effect">この人は組織から外れます。チームへの所属と本人のストア権限は終了します。</string>
     <string name="change_remove_devices">この人のすべての端末が無効になります。すでに取得した内容は端末に残る場合があります。</string>
+    <string name="change_remove_record">このマシンの登録も一緒に削除されます。再び参加を認められた場合、管理者が登録し直すまでは通常のメンバーになります。</string>
     <string name="change_remove_directory">会社のディレクトリにこの人がまだ載っている場合は、そこからも削除してください。削除しないと再び参加できてしまいます。</string>
     <string name="change_create_effect">新しいチームにはメンバーがなく、どのストアも開けません。</string>
     <string name="change_add_no_stores">このチームには現在ストアの権限がありません。</string>

@@ -85,6 +85,7 @@ fun reviewSentences(review: ChangeReview, waiting: Int?, twoAdmin: Boolean): Lis
             if (to == null) {
                 say(R.string.change_remove_effect)
                 say(R.string.change_remove_devices)
+                if (review.dropsRecord) say(R.string.change_remove_record)
                 say(R.string.change_remove_directory)
             } else if (from != null) {
                 say(R.string.change_role_from_to, Phrase(roleText(from)), Phrase(roleText(to)))

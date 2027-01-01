@@ -22,13 +22,14 @@ import wtf.metio.pasejo.core.RoleChoice
 import wtf.metio.pasejo.core.StoreGrants
 import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.TeamView
+import wtf.metio.pasejo.core.WorkloadView
 
 /** What a change of roles and teams does, as the person reads it before and after. */
 class OrgMembershipTest {
     private val now = 600L
 
     private fun member(user: String, role: OrgRole = OrgRole.MEMBER) =
-        MemberView("user-$user", role, "$user@example.com", user, machine = false, devices = listOf("$user-1"), teams = emptyList())
+        MemberView("user-$user", role, "$user@example.com", user, machine = false, devices = listOf("$user-1"), teams = emptyList(), workload = null)
 
     private fun device(user: String, postQuantum: Boolean = true, paper: Boolean = false) =
         DeviceView(if (user == "alice") "device-1" else "$user-1", "user-$user", "$user's", "AAAA", postQuantum, paper, attestation = null)
@@ -122,6 +123,17 @@ class OrgMembershipTest {
             listOf(R.string.change_remove_effect, R.string.change_remove_devices, R.string.change_remove_directory),
             texts(view(own("alice", StoreRoleKind.ADMIN), own("bob", StoreRoleKind.READER)), remove),
         )
+    }
+
+    @Test
+    fun aRecordedMachineGetsNoOtherRoleAndLosesItsRecordWithItsRemoval() {
+        // The record may have lost its SPIFFE ID, and the server need not call the user a machine.
+        val machine = member("bob", OrgRole.MEMBER).copy(workload = WorkloadView(null, emptyList(), boundSeq = null))
+        val recorded = view(members = listOf(member("alice", OrgRole.ADMIN), machine))
+        val org = shaped(recorded)
+        assertEquals(emptyList<RoleChoice>(), org.rolesFor(org.members[1]))
+        assertTrue(org.changeable(org.members[1]))
+        assertTrue(R.string.change_remove_record in texts(recorded, remove))
     }
 
     @Test

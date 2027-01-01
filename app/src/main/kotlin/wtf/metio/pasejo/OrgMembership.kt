@@ -58,6 +58,8 @@ data class ChangeReview(
     val withoutAccess: List<String> = emptyList(),
     /** Whether a recovery recipient still opens the stores of [withoutAccess]. */
     val recovery: Boolean = false,
+    /** Whether the log's record of the person as a machine ends with their removal. */
+    val dropsRecord: Boolean = false,
     val coSigner: CoSigner = CoSigner.NOT_NEEDED,
 ) {
     /** Whether the change waits for a second admin before it takes effect. */
@@ -82,12 +84,17 @@ fun RoleChoice.role(): OrgRole? = when (this) {
 /**
  * The roles the viewer may give `member`, without the one held already,
  * which the log would record as a new entry. The viewer lowers their own
- * role only while another admin can sign.
+ * role only while another admin can sign, and the log refuses a recorded
+ * machine every role but member.
  */
 fun Organization.rolesFor(member: OrgMember): List<RoleChoice> {
     if (member.you && signingAdmins.none { it != member.user }) return emptyList()
+    if (recorded(member)) return emptyList()
     return RoleChoice.entries.filter { it != RoleChoice.REMOVE && it.role() != member.role }
 }
+
+/** Whether the log records `member` as a machine. */
+private fun Organization.recorded(member: OrgMember) = workloads.any { it.user == member.user }
 
 /** The people who can be added to `team`: everybody who is not in it, since the log would record a second membership. */
 fun Organization.candidatesFor(team: OrgTeam): List<OrgMember> = members.filter { it.user !in team.memberIds }
@@ -131,6 +138,7 @@ private fun roleReview(org: Organization, change: OrgChange.SetRole, member: Org
             (others - member.user).isEmpty() -> CoSigner.ONLY_THE_PERSON
             else -> CoSigner.ANOTHER
         },
+        dropsRecord = to == null && org.recorded(member),
     )
     return if (to == null) review.losing(org, org.without(member), now) else review
 }

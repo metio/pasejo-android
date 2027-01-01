@@ -10,6 +10,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.AppRequest
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
@@ -174,6 +175,21 @@ class StoresTest {
         assertEquals(SaveResult.NeedsIdentity, files.save("file-1", null))
         assertEquals(emptyList<String>(), docs.writes)
         assertEquals("mail=pw\nshop=other device", documents[personal.uri])
+    }
+
+    @Test
+    fun aDocumentTheCoreNoLongerTrustsIsNotWrittenOverAndKeepsTheEdit() {
+        list.add(personal)
+        documents[personal.uri] = "mail=pw"
+        files.open(Identities(unusedIdentity))
+        core.setSecret("file-1", "bank", "1234")
+        documents[personal.uri] = "mail=forged"
+        core.storeChange = storeChange
+        val refused = assertThrows(MobileException.File::class.java) { files.save("file-1", Identities(unusedIdentity)) }
+        assertEquals(FileRefusal.STORE_CHANGED, refused.refusal)
+        assertEquals(emptyList<String>(), docs.writes)
+        assertEquals("mail=forged", documents[personal.uri])
+        assertTrue(files.edited("file-1"))
     }
 
     @Test

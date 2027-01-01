@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import java.security.MessageDigest
 import java.util.Base64
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FileStoresInterface
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.MobileException
@@ -209,6 +210,7 @@ class FileStoreMerge(
                 unwritable = outcome.recipient
                 MergeOutcome.Unwritable
             }
+            is SaveOutcome.StoreChanged -> throw MobileException.File(FileRefusal.STORE_CHANGED)
         }
     }
 

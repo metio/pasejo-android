@@ -20,6 +20,9 @@ data class Organization(
     val devices: List<OrgDevice>,
     /** The waiting devices the server lists to this phone, which may be only its own or none at all. */
     val pending: List<OrgPending>,
+    /** The SPIFFE trust domains the verified log names, as the core spells them. */
+    val trustDomains: List<String>,
+    val workloads: List<OrgWorkload>,
     val teams: List<OrgTeam>,
     val stores: List<OrgStore>,
     /** The organization's own settings, whatever a stricter policy makes of them on this phone. */
@@ -39,7 +42,11 @@ data class Organization(
     val admin: Boolean get() = role == OrgRole.ADMIN
 }
 
-/** A member with its display [name], its devices' labels and its teams' names; [you] marks this phone's user. */
+/**
+ * A member with its display [name], its devices' labels and its teams'
+ * names; [you] marks this phone's user. [machine] is the server's claim,
+ * while [spiffeId] comes from the verified log.
+ */
 data class OrgMember(
     val user: String,
     val name: String,
@@ -49,6 +56,7 @@ data class OrgMember(
     val you: Boolean,
     val devices: List<String>,
     val teams: List<String>,
+    val spiffeId: String?,
 )
 
 /** An active device with its owner's display name, the owner's ID [user] and the fingerprint as the core formats it. */
@@ -72,6 +80,25 @@ data class OrgPending(
     val requested: Long,
     val thisPhone: Boolean,
 )
+
+/**
+ * A member the verified log records as a machine. [spiffeId] is null while
+ * none is bound; the record then keeps its [devices]. [machine] is the
+ * server's own claim about the user and may differ.
+ */
+data class OrgWorkload(
+    val user: String,
+    val name: String,
+    val machine: Boolean,
+    val spiffeId: String?,
+    val devices: List<OrgWorkloadDevice>,
+)
+
+/** A device a machine may use, by the [digest] the log lists; [label] is known for a device this phone is shown. */
+data class OrgWorkloadDevice(val digest: String, val label: String?, val state: ListedDevice)
+
+/** What this phone knows of a listed device. The server may keep other people's waiting devices from it, so [NOT_ACTIVE] covers those too. */
+enum class ListedDevice { ACTIVE, WAITING, NOT_ACTIVE }
 
 /** A team with its members' display names and, in the same order, their IDs; [you] when this phone's user belongs to it. */
 data class OrgTeam(val team: String, val name: String, val members: List<String>, val you: Boolean, val memberIds: List<String>)
@@ -113,6 +140,13 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
     val me = view.devices.firstOrNull { it.device == self }?.user ?: view.pending.firstOrNull { it.device == self }?.user
     val myTeams = view.teams.filter { me != null && me in it.members }.map { it.team }.toSet()
     val teamNames = view.teams.associate { it.team to it.name.ifEmpty { shortId(it.team) } }
+    fun listed(user: String, digest: String): OrgWorkloadDevice {
+        view.devices.firstOrNull { it.user == user && it.digest == digest }
+            ?.let { return OrgWorkloadDevice(digest, deviceLabels.getValue(it.device), ListedDevice.ACTIVE) }
+        view.pending.firstOrNull { it.user == user && it.digest == digest }
+            ?.let { return OrgWorkloadDevice(digest, it.label.ifEmpty { shortId(it.device) }, ListedDevice.WAITING) }
+        return OrgWorkloadDevice(digest, null, ListedDevice.NOT_ACTIVE)
+    }
     val admins = view.members.filter { it.role == OrgRole.ADMIN }.map { it.user }.toSet()
     return Organization(
         name = view.name,
@@ -126,6 +160,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 you = it.user == me,
                 devices = it.devices.map { device -> deviceLabels[device] ?: shortId(device) },
                 teams = it.teams,
+                spiffeId = it.workload?.spiffeId,
             )
         },
         devices = view.devices.map {
@@ -140,6 +175,12 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 requested = it.requested.millis(),
                 thisPhone = it.device == self,
             )
+        },
+        trustDomains = view.trustDomains,
+        workloads = view.members.mapNotNull { member ->
+            member.workload?.let { record ->
+                OrgWorkload(member.user, userName(member.user), member.machine, record.spiffeId, record.devices.map { listed(member.user, it) })
+            }
         },
         teams = view.teams.map { OrgTeam(it.team, teamNames.getValue(it.team), it.members.map(::userName), it.team in myTeams, it.members) },
         stores = view.stores.map { store ->

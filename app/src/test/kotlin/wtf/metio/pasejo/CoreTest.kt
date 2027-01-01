@@ -10,13 +10,16 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.json.JSONObject
 import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.EcdsaSigner
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasswordRefusal
+import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.generatePassword
 import wtf.metio.pasejo.core.generateEcdsaScalar
 import wtf.metio.pasejo.core.generateSecret
@@ -50,6 +53,26 @@ class CoreTest {
         }
         source.setPolicy(null)
         core.create("work", "Work", "test", identity)
+    }
+
+    @Test
+    fun aPasskeyForTheRandomFunctionIsEnabledAndRefusesInputsNamingCredentials() {
+        val core = wtf.metio.pasejo.core.FileStores()
+        val identity = pqIdentity()
+        val bytes = core.create("work", "Work", "test", identity)
+        val caller = requireNotNull(Passkeys.caller(Requester.App("com.example.app", listOf("AB:CD"), appOriginOf("certificate".toByteArray()))))
+        fun options(prf: String) =
+            """{"rp":{"id":"example.com"},"user":{"id":"YWxpY2U","name":"alice"},"challenge":"Yw","pubKeyCredParams":[{"type":"public-key","alg":-7}],"extensions":{"prf":$prf}}"""
+        try {
+            core.createPasskey("work", "refused", options("""{"evalByCredential":{"BQ":{"first":"AQ"}}}"""), caller, true, bytes, null)
+            fail("created a passkey with inputs for other credentials")
+        } catch (error: MobileException.Passkey) {
+            assertEquals(PasskeyRefusal.PRF_NOT_SUPPORTED, error.refusal)
+        }
+        val saved = core.createPasskey("work", "example.com", options("{}"), caller, true, bytes, null) as SaveOutcome.Write
+        core.committed("work", saved.bytes)
+        val results = JSONObject(core.passkeyRegistration("work", "example.com")).getJSONObject("clientExtensionResults")
+        assertTrue(results.getJSONObject("prf").getBoolean("enabled"))
     }
 
     @Test

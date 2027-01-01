@@ -111,6 +111,8 @@ fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
     PasskeyRefusal.EXCLUDED -> R.string.passkey_excluded
     PasskeyRefusal.NOT_OFFERED -> R.string.passkey_not_offered
     PasskeyRefusal.VERIFICATION_REQUIRED -> R.string.passkey_verification_required
+    PasskeyRefusal.PRF_NOT_SUPPORTED -> R.string.passkey_prf_not_supported
+    PasskeyRefusal.PRF_SYNTAX -> R.string.passkey_prf_syntax
 }
 
 /** Why a request for early access was refused. */
@@ -170,8 +172,8 @@ fun invalidText(reason: InvalidReason): Int = when (reason) {
     InvalidReason.NOT_SHARED -> R.string.invalid_store_not_shared
     InvalidReason.EPOCH_KEYS -> R.string.invalid_store_epoch_keys
     InvalidReason.APP_LINKS, InvalidReason.NOT_A_HOST_NAME -> R.string.invalid_app_links
-    // The core never refuses a request of this app for these reasons: it asks for nothing unsupported and redeems no invitation.
-    InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE -> R.string.error_unexpected
+    // The core never refuses a request of this app for these reasons: it asks for nothing unsupported, redeems no invitation and sets no recovery recipient.
+    InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.NOT_A_RECIPIENT_KEY -> R.string.error_unexpected
 }
 
 /**

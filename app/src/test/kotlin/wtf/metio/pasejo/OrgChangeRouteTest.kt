@@ -180,7 +180,7 @@ class OrgChangeRouteTest {
         outdated(delete) { adminView = adminView.copy(stores = emptyList()) }
         outdated(create) { adminView = adminView.with(create) }
         outdated(promote) { adminView = adminView.with(OrgChange.SetRole("user-alice", RoleChoice.MEMBER)) }
-        outdated(remove, ::twoAdmins) { adminView = adminView.copy(members = adminView.members + MemberView("user-carol", OrgRole.ADMIN, "", "", false, emptyList(), emptyList()), devices = adminView.devices + adminView.devices.last().copy(device = "device-9", user = "user-carol")) }
+        outdated(remove, ::twoAdmins) { adminView = adminView.copy(members = adminView.members + MemberView("user-carol", OrgRole.ADMIN, "", "", false, emptyList(), emptyList(), null), devices = adminView.devices + adminView.devices.last().copy(device = "device-9", user = "user-carol")) }
     }
 
     @Test

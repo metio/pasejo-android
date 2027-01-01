@@ -34,6 +34,12 @@ enum class PasskeyFailure {
     /** A store already holds a credential the relying party excluded. */
     EXCLUDED,
 
+    /** The request uses the `prf` extension where WebAuthn does not support it. */
+    NOT_SUPPORTED,
+
+    /** The `prf` extension's input names a credential the request does not allow. */
+    SYNTAX,
+
     /** Anything else. */
     UNKNOWN,
 }
@@ -273,6 +279,8 @@ class PasskeyModel(
         val failure = when ((error as? MobileException.Passkey)?.refusal) {
             PasskeyRefusal.EXCLUDED -> PasskeyFailure.EXCLUDED
             PasskeyRefusal.NOT_OFFERED -> PasskeyFailure.NO_CREDENTIAL
+            PasskeyRefusal.PRF_NOT_SUPPORTED -> PasskeyFailure.NOT_SUPPORTED
+            PasskeyRefusal.PRF_SYNTAX -> PasskeyFailure.SYNTAX
             else -> PasskeyFailure.UNKNOWN
         }
         message(env.describe(error), failure)
