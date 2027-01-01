@@ -140,7 +140,7 @@ class OrganizationChangesServerTest {
     @Test
     fun aRemovedMembersPhoneLosesTheStoreAndTheStoreWaitsForNewKeys() {
         val screen = Screen()
-        assertEquals("hunter2", bobsPhone.device.reveal(bobsPhone.device.stores().single().id, "mail").trimEnd())
+        assertEquals("hunter2", bobsPhone.device.reveal(bobsPhone.device.stores().single().id, "mail").takeText().trimEnd())
         val left = screen.recorded(OrgChange.SetRole(screen.user(BOB), RoleChoice.REMOVE))
         assertEquals(listOf("team"), left.newKeys)
         assertFalse(left.returns)
