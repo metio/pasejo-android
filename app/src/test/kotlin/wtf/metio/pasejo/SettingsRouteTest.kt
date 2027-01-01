@@ -60,7 +60,7 @@ class SettingsRouteTest {
         model.render()
         model.openOrganization()
         env.finishAll()
-        assertEquals(0, device.proposalsAsked)
+        assertEquals(1, device.proposalsAsked)
         val saves = env.saves
         device.waiting = listOf(ProposalView("p1", "org.settings", "device-1", "Pixel", 50u))
         env.policy = device.policy
@@ -68,7 +68,7 @@ class SettingsRouteTest {
         assertTrue(settings().loading)
         env.finishAll()
         assertEquals(2, device.adminViews)
-        assertEquals(1, device.proposalsAsked)
+        assertEquals(2, device.proposalsAsked)
         assertEquals(saves + 1, env.saves)
         assertTrue(device.outsideCalls.isEmpty())
         val shown = settings()

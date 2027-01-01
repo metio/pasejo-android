@@ -70,7 +70,7 @@ class OrganizationRouteTest {
         assertEquals(saves + 1, env.saves)
         val shown = model.org()
         assertFalse(shown.loading)
-        assertEquals(organizationOf(orgView(), mapOf(teamStore.id to teamStore.label), "device-1", 600), shown.org)
+        assertEquals(organizationOf(orgView(), mapOf(teamStore.id to teamStore.label), "device-1", 600).copy(waitingProposals = 0), shown.org)
         assertTrue(model.ui.navigable)
         model.render()
         assertTrue(env.queue.isEmpty())

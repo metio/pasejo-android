@@ -139,11 +139,14 @@ class OrganizationTest {
     }
 
     @Test
-    fun onlyAnAdminOfTheViewCountsAsOne() {
+    fun theViewersRoleIsTheOneOfThisPhonesUser() {
+        assertEquals(OrgRole.ADMIN, shaped().role)
         assertTrue(shaped().admin)
-        // device-2 is Bob's, who is a member, and the view lists no device-9.
+        assertEquals(OrgRole.MEMBER, shaped(self = "device-2").role)
         assertFalse(shaped(self = "device-2").admin)
-        assertFalse(shaped(self = "device-9").admin)
+        val unknown = shaped(self = "device-unknown")
+        assertEquals(null, unknown.role)
+        assertFalse(unknown.admin)
     }
 
     @Test
@@ -152,7 +155,7 @@ class OrganizationTest {
         val phone = orgView().devices.first()
         fun count(vararg devices: wtf.metio.pasejo.core.DeviceView) = shaped(
             orgView().copy(members = listOf(admin("user-alice"), admin("user-carol")) + orgView().members.last(), devices = devices.toList()),
-        ).signingAdmins
+        ).signingAdmins.size
         assertEquals(1, count(phone))
         assertEquals("a second device of the same admin", 1, count(phone, phone.copy(device = "device-9")))
         assertEquals("a paper device", 1, count(phone, phone.copy(user = "user-carol", paper = true)))
@@ -166,6 +169,18 @@ class OrganizationTest {
         assertFalse(shaped(orgView().copy(recovery = "age1pq1qqqq")).classicRecovery)
         assertTrue(shaped(orgView().copy(recovery = "age1qqqq")).classicRecovery)
         assertEquals(orgView().settings, shaped().settings)
+    }
+
+    @Test
+    fun idsStandBesideTheNamesAndTheSettingsAreKept() {
+        val view = orgView().let { it.copy(settings = it.settings.copy(twoAdmin = true), recovery = "age1x") }
+        val org = shaped(view)
+        assertEquals(listOf("user-alice", "user-bob"), org.devices.map { it.user })
+        assertEquals(listOf("user-alice"), org.teams.single().memberIds)
+        assertTrue(org.settings.twoAdmin)
+        assertTrue(org.recovery)
+        assertFalse(shaped(view.copy(recovery = null)).recovery)
+        assertEquals(null, org.waitingProposals)
     }
 
     private val bound = WorkloadView("spiffe://example.org/ci/build", listOf("digest-2", "digest-3", "digest-gone"), boundSeq = 7u)

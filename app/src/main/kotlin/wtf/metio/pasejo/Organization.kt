@@ -27,16 +27,20 @@ data class Organization(
     val stores: List<OrgStore>,
     /** The organization's own settings, whatever a stricter policy makes of them on this phone. */
     val settings: OrgSettings,
-    /** Whether this phone's user is an admin, who alone may change the settings. */
-    val admin: Boolean,
-    /**
-     * How many admins can sign a change: those with an active device that is
-     * no paper device. A change that needs a second admin needs two of them.
-     */
-    val signingAdmins: Int,
+    /** The role of this phone's user, or `null` while the user is no member. */
+    val role: OrgRole?,
+    /** Whether a recovery recipient also receives the keys of every store. */
+    val recovery: Boolean,
     /** Whether the recovery recipient is a classic key, with which the log refuses post-quantum wrappings. */
     val classicRecovery: Boolean,
-)
+    /** The IDs of the admins who can sign a change: those owning an active device that is no paper device. */
+    val signingAdmins: Set<String>,
+    /** How many changes wait for a second admin; `null` while that is unknown. */
+    val waitingProposals: Int? = null,
+) {
+    /** Whether this phone's user is an admin, who alone changes the organization. */
+    val admin: Boolean get() = role == OrgRole.ADMIN
+}
 
 /**
  * A member with its display [name], its devices' labels and its teams'
@@ -55,7 +59,7 @@ data class OrgMember(
     val spiffeId: String?,
 )
 
-/** An active device with its owner's display name and the fingerprint as the core formats it. */
+/** An active device with its owner's display name, the owner's ID [user] and the fingerprint as the core formats it. */
 data class OrgDevice(
     val device: String,
     val label: String,
@@ -64,6 +68,7 @@ data class OrgDevice(
     val postQuantum: Boolean,
     val paper: Boolean,
     val thisPhone: Boolean,
+    val user: String,
 )
 
 /** A device waiting for approval, requested at [requested] in milliseconds since the epoch. */
@@ -95,8 +100,8 @@ data class OrgWorkloadDevice(val digest: String, val label: String?, val state: 
 /** What this phone knows of a listed device. The server may keep other people's waiting devices from it, so [NOT_ACTIVE] covers those too. */
 enum class ListedDevice { ACTIVE, WAITING, NOT_ACTIVE }
 
-/** A team with its members' display names; [you] when this phone's user belongs to it. */
-data class OrgTeam(val team: String, val name: String, val members: List<String>, val you: Boolean)
+/** A team with its members' display names and, in the same order, their IDs; [you] when this phone's user belongs to it. */
+data class OrgTeam(val team: String, val name: String, val members: List<String>, val you: Boolean, val memberIds: List<String>)
 
 /** A store with its label, or its short ID while the phone holds no keys to it ([open] false). */
 data class OrgStore(val store: String, val label: String, val open: Boolean, val grants: List<OrgGrant>)
@@ -159,7 +164,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
             )
         },
         devices = view.devices.map {
-            OrgDevice(it.device, deviceLabels.getValue(it.device), userName(it.user), it.fingerprint, it.postQuantum, it.paper, it.device == self)
+            OrgDevice(it.device, deviceLabels.getValue(it.device), userName(it.user), it.fingerprint, it.postQuantum, it.paper, it.device == self, it.user)
         },
         pending = view.pending.map {
             OrgPending(
@@ -177,7 +182,7 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
                 OrgWorkload(member.user, userName(member.user), member.machine, record.spiffeId, record.devices.map { listed(member.user, it) })
             }
         },
-        teams = view.teams.map { OrgTeam(it.team, teamNames.getValue(it.team), it.members.map(::userName), it.team in myTeams) },
+        teams = view.teams.map { OrgTeam(it.team, teamNames.getValue(it.team), it.members.map(::userName), it.team in myTeams, it.members) },
         stores = view.stores.map { store ->
             val label = labels[store.store]
             OrgStore(
@@ -202,9 +207,9 @@ fun organizationOf(view: OrgAdminView, labels: Map<String, String>, self: String
             )
         },
         settings = view.settings,
-        admin = me != null && me in admins,
-        signingAdmins = view.devices.filter { !it.paper && it.user in admins }.distinctBy { it.user }.size,
+        role = view.members.firstOrNull { it.user == me }?.role,
+        recovery = view.recovery != null,
         classicRecovery = view.recovery?.let { !postQuantumRecipient(it) } == true,
+        signingAdmins = view.devices.filter { !it.paper && it.user in admins }.map { it.user }.toSet(),
     )
 }
-

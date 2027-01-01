@@ -6,6 +6,7 @@ package wtf.metio.pasejo
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -38,6 +39,9 @@ class MainActivity : ComponentActivity() {
 
     /** What the Chrome channels answered when the app last came to the front; read on the main thread only. */
     private var chrome: List<ChromeReading> = emptyList()
+
+    /** The authentication prompt [confirm] shows, or showed last; closing one that was answered does nothing. */
+    private var prompt: CancellationSignal? = null
 
     // The picker grants access to the one document chosen; keeping it lets
     // the app read the document again at every unlock.
@@ -108,6 +112,22 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         app.onChange = null
         model.hide()
+    }
+
+    /**
+     * Asks the person to authenticate for the change `subtitle` names. An
+     * activity destroyed meanwhile closes the prompt and gives no answer, so
+     * nothing is signed for a screen that is gone.
+     */
+    internal fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) {
+        prompt = Unlocker.authenticate(this, cipher = null, subtitle = subtitle) { answer ->
+            if (!isDestroyed) done(answer.map { })
+        }
+    }
+
+    override fun onDestroy() {
+        prompt?.cancel()
+        super.onDestroy()
     }
 
     @Composable
@@ -221,6 +241,8 @@ class MainActivity : ComponentActivity() {
                 onImport = model::importCsv,
                 onExport = model::exportCsv,
                 onOrganization = if (current.organization) model::openOrganization else null,
+                report = current.report,
+                onDismissReport = model::dismissReport,
             )
             is Route.ThisPhone -> ThisPhoneScreen(
                 current.recipient,
@@ -246,6 +268,20 @@ class MainActivity : ComponentActivity() {
                 onRefresh = model::refreshOrganization,
                 onBack = model::back,
                 onSettings = model::openSettings,
+                controls = current.controls,
+                report = current.report,
+                onReview = model::review,
+                onChange = model::changeOrg,
+                onTeam = model::openTeam,
+                onDismissReport = model::dismissReport,
+            )
+            is Route.OrgTeam -> OrgTeamScreen(
+                current,
+                onReview = model::review,
+                onChange = model::changeOrg,
+                onRefresh = model::refreshOrganization,
+                onDismissReport = model::dismissReport,
+                onBack = model::back,
             )
             is Route.OrganizationSettings -> OrganizationSettingsScreen(
                 current,
@@ -414,6 +450,12 @@ class MainActivity : ComponentActivity() {
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
+        override fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) = this@MainActivity.confirm(subtitle, done)
+        override var orgReport: OrgChangeReport?
+            get() = app.orgReport
+            set(report) {
+                app.orgReport = report
+            }
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()
         override fun requestKeyRotation() = app.keys.fileKeys.request()

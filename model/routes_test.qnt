@@ -7,14 +7,14 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "",
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false,
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
-    imports: 0, exports: 0,
+    imports: 0, exports: 0, teams: 1,
     transfer: "", fileEdited: false,
   }
 
@@ -175,6 +175,20 @@ module routes_test {
       .then(does("lock"))
       .then(all { assert(route == "Locked"), assert(s.settingsStep == ""), does("unlock") })
       .then(all { assert(route == "OrganizationSettings"), assert(s.settingsStep == ""), unchanged_all })
+
+  /** A team opens from the organization and goes back to it; a lock closes it, and deleting it leads back too. */
+  run aTeamGoesBackToTheOrganizationTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openOrg"))
+      .then(does("openTeam"))
+      .then(all { assert(route == "OrgTeam"), does("changeTeam") })
+      .then(all { assert(route == "OrgTeam"), does("back") })
+      .then(all { assert(route == "Organization"), does("openTeam") })
+      .then(all { assert(route == "OrgTeam"), does("lock") })
+      .then(all { assert(route == "Locked"), does("unlock") })
+      .then(all { assert(route == "Organization"), does("openTeam") })
+      .then(all { assert(route == "OrgTeam"), does("deleteTeam") })
+      .then(all { assert(route == "Organization"), assert(not(offered(route, s).contains("openTeam"))), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 

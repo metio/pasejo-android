@@ -3,6 +3,8 @@
 
 package wtf.metio.pasejo
 
+import android.os.CancellationSignal
+import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -124,6 +126,64 @@ class BiometricTest {
             Device.create("https://pasejo.example", "phone", keys.signer(), keys.enrollmentIdentity(), emptyList())
             keys.destroy()
         }
+    }
+
+    /** What [MainActivity.confirm] answers while the activity goes through `then`, or `null` for no answer within `seconds`. */
+    private fun confirmed(seconds: Long, then: (ActivityScenario<MainActivity>) -> Unit): Result<Unit>? {
+        val done = CountDownLatch(1)
+        var outcome: Result<Unit>? = null
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.confirm(R.string.change_confirm_subtitle) {
+                    outcome = it
+                    done.countDown()
+                }
+            }
+            then(scenario)
+            done.await(seconds, TimeUnit.SECONDS)
+        }
+        return outcome
+    }
+
+    @Test
+    fun aChangeIsConfirmedByAnAuthentication() {
+        assertTrue(confirmed(PROMPT_SECONDS) {}?.isSuccess == true)
+    }
+
+    private fun awaitFocus(scenario: ActivityScenario<MainActivity>, focused: Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(PROMPT_SECONDS)
+        var current = !focused
+        while (current != focused && SystemClock.elapsedRealtime() < deadline) {
+            scenario.onActivity { current = it.hasWindowFocus() }
+            if (current != focused) SystemClock.sleep(200)
+        }
+        assertEquals("window focus", focused, current)
+    }
+
+    @Test
+    fun aClosedPromptIsACancel() {
+        val done = CountDownLatch(1)
+        var outcome: Result<Cipher?>? = null
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            awaitFocus(scenario, focused = true)
+            lateinit var prompt: CancellationSignal
+            scenario.onActivity { activity ->
+                prompt = Unlocker.authenticate(activity, cipher = null) {
+                    outcome = it
+                    done.countDown()
+                }
+            }
+            // Android loses a cancel that comes before it opened the prompt, which then takes the focus.
+            awaitFocus(scenario, focused = false)
+            prompt.cancel()
+            assertTrue("no answer", done.await(PROMPT_SECONDS, TimeUnit.SECONDS))
+        }
+        assertTrue("$outcome", outcome?.exceptionOrNull() is AuthenticationCancelled)
+    }
+
+    @Test
+    fun aRecreatedActivityGetsNoAnswer() {
+        assertNull(confirmed(5) { it.recreate() })
     }
 
     private companion object {

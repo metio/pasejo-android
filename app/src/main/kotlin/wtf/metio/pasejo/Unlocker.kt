@@ -11,6 +11,9 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 
+/** The authentication prompt was closed without an answer: nobody was refused, and nothing went wrong. */
+class AuthenticationCancelled(message: String) : SecurityException(message)
+
 /**
  * Asks the person to authenticate for the age identity. The sealed tier
  * binds the prompt to the cipher that unseals the identity; the hardware
@@ -80,7 +83,9 @@ object Unlocker {
 
     /**
      * Shows the system's authentication prompt, bound to `cipher` when there
-     * is one, and hands back the cipher the authentication unlocked.
+     * is one, and hands back the cipher the authentication unlocked. A prompt
+     * the person or the system closed fails with [AuthenticationCancelled].
+     * The signal returned closes it.
      */
     fun authenticate(
         activity: Activity,
@@ -88,7 +93,7 @@ object Unlocker {
         subtitle: Int = R.string.unlock_subtitle,
         description: Int? = null,
         done: (Result<Cipher?>) -> Unit,
-    ) {
+    ): CancellationSignal {
         val prompt = BiometricPrompt.Builder(activity)
             .setTitle(activity.getString(R.string.unlock_title))
             .setSubtitle(activity.getString(subtitle))
@@ -101,7 +106,8 @@ object Unlocker {
             }
 
             override fun onAuthenticationError(code: Int, message: CharSequence) {
-                done(Result.failure(SecurityException(message.toString())))
+                val cancelled = code == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED || code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+                done(Result.failure(if (cancelled) AuthenticationCancelled(message.toString()) else SecurityException(message.toString())))
             }
         }
         val cancel = CancellationSignal()
@@ -110,6 +116,7 @@ object Unlocker {
         } else {
             prompt.authenticate(cancel, activity.mainExecutor, callback)
         }
+        return cancel
     }
 
     /** How long key creation waits for the person to answer its prompt. */

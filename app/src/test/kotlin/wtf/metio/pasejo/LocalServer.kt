@@ -58,6 +58,19 @@ fun request(url: String, form: Map<String, String>? = null): Reply {
     return Reply(status, connection.getHeaderField("Location"), body)
 }
 
+/** Posts `body` as JSON with a bearer `token`, as a company directory does. */
+fun postJson(url: String, token: String, body: JSONObject): Reply {
+    val connection = URI(url).toURL().openConnection() as HttpURLConnection
+    connection.requestMethod = "POST"
+    connection.doOutput = true
+    connection.setRequestProperty("Content-Type", "application/scim+json")
+    connection.setRequestProperty("Authorization", "Bearer $token")
+    connection.outputStream.use { it.write(body.toString().toByteArray()) }
+    val status = connection.responseCode
+    val stream = if (status >= 400) connection.errorStream else connection.inputStream
+    return Reply(status, null, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+}
+
 /**
  * An OpenID Connect provider that signs in whoever [subject] names at
  * once, as `<subject>@example.com`, with Ed25519-signed ID tokens. It

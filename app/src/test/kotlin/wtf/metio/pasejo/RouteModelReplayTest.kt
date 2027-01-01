@@ -11,6 +11,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.OrgChange
+import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.RoleChoice
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TransferMode
 import wtf.metio.pasejo.core.WriteRefusal
@@ -154,6 +157,16 @@ private class Replay(private val trace: String, private val states: JSONArray) {
                 env.finishAll()
                 fake.administerError = null
             }
+            "openTeam" -> model.openTeam(fake.adminView.teams.first().team)
+            "changeMember" -> {
+                val bob = fake.adminView.members.first { it.user == "user-bob" }
+                change(OrgChange.SetRole(bob.user, if (bob.role == OrgRole.MEMBER) RoleChoice.APPROVER else RoleChoice.MEMBER))
+            }
+            "changeTeam" -> {
+                val team = (model.ui.route as Route.OrgTeam).team
+                change(OrgChange.SetTeamMember(team.team, "user-bob", member = "user-bob" !in team.memberIds))
+            }
+            "deleteTeam" -> change(OrgChange.DeleteTeam((model.ui.route as Route.OrgTeam).team.team))
             "openSync" -> if (model.ui.route is Route.Entries) model.openSync() else model.openSync(REPOSITORY)
             "removeFile" -> model.removeFile(row(fileId))
             "removeRepo" -> model.removeFile(row(REPOSITORY))
@@ -226,6 +239,13 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         model.runTransfer(replace = false)
     }
 
+    /** Confirms `change` as the dialog does; what became of it is the next screen's matter. */
+    private fun change(change: OrgChange) {
+        model.changeOrg(requireNotNull(model.review(change)) { "$trace: $change cannot be made" })
+        env.finishAll()
+        assertTrue("$trace: ${env.orgReport}", env.orgReport?.result is ChangeResult.Recorded)
+    }
+
     private fun compare(index: Int) {
         val state = states.getJSONObject(index)
         val s = state.getJSONObject("s")
@@ -235,6 +255,8 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         assertEquals("$step: back arrow", route in NAVIGABLE, model.ui.navigable)
         assertEquals("$step: imports", counter(s, "imports"), env.importsStarted)
         assertEquals("$step: exports", counter(s, "exports"), env.exportsStarted)
+        // Traces written before the model had teams hold no field, as if none was open.
+        assertEquals("$step: team", s.optBoolean("teamOpen", false), model.ui.route is Route.OrgTeam)
         val store = s.getString("store")
         if (route == "OrganizationSettings") {
             val draft = (model.ui.route as Route.OrganizationSettings).draft
@@ -270,7 +292,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
     companion object {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
-            "AddRecipient", "ThisPhone", "Organization", "OrganizationSettings", "SettingsReview",
+            "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
             "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")

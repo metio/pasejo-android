@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -54,10 +55,12 @@ import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.DeviceApproval
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.OrgRole
 import wtf.metio.pasejo.core.OrgSettings
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
+import wtf.metio.pasejo.core.RoleChoice
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.StoreRoleKind
@@ -1111,13 +1114,13 @@ class ScreensUiTest {
             OrgMember("user-bob", "bob@example.com", "bob@example.com", OrgRole.MEMBER, machine = false, you = false, devices = emptyList(), teams = emptyList(), spiffeId = null),
         ),
         devices = listOf(
-            OrgDevice("device-1", "Pixel", "Alice", "AAAA BBBB", postQuantum = true, paper = false, thisPhone = true),
-            OrgDevice("device-2", "device-2", "bob@example.com", "CCCC DDDD", postQuantum = false, paper = true, thisPhone = false),
+            OrgDevice("device-1", "Pixel", "Alice", "AAAA BBBB", postQuantum = true, paper = false, thisPhone = true, user = "user-alice"),
+            OrgDevice("device-2", "device-2", "bob@example.com", "CCCC DDDD", postQuantum = false, paper = true, thisPhone = false, user = "user-bob"),
         ),
         pending = listOf(OrgPending("device-3", "Laptop", "bob@example.com", "EEEE FFFF", 700, thisPhone = false)),
         trustDomains = emptyList(),
         workloads = emptyList(),
-        teams = listOf(OrgTeam("team-ops", "Ops", listOf("Alice"), you = true)),
+        teams = listOf(OrgTeam("team-ops", "Ops", listOf("Alice"), you = true, memberIds = listOf("user-alice"))),
         stores = listOf(
             OrgStore(
                 "s1",
@@ -1131,10 +1134,177 @@ class ScreensUiTest {
             OrgStore("s2", "s2", open = false, grants = emptyList()),
         ),
         settings = OrgSettings(DeviceApproval.MANUAL, twoAdmin = false, autoJoin = false, offlineReads = true, pqWrappings = false),
-        admin = true,
-        signingAdmins = 1,
+        role = OrgRole.ADMIN,
+        recovery = false,
         classicRecovery = false,
+        signingAdmins = setOf("user-alice"),
+        waitingProposals = 0,
     )
+
+    private val recorded = OrgChangeReport(ChangeReview(OrgChange.CreateTeam("Dev"), team = "Dev"), ChangeResult.Recorded(FollowUp()))
+
+    /** The organization screen of an admin, whose confirmed changes land in `changed`. */
+    private fun adminScreen(org: Organization, changed: MutableList<OrgChange>, onTeam: (String) -> Unit = {}) = compose.setContent {
+        PasejoTheme {
+            OrganizationScreen(
+                org, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}, controls = true,
+                onReview = { reviewOf(org, it, 600) }, onChange = { changed += it.change }, onTeam = onTeam,
+            )
+        }
+    }
+
+    @Test
+    fun anAdminChangesAMemberAfterReadingWhatItDoes() {
+        val changed = mutableListOf<OrgChange>()
+        adminScreen(organization, changed)
+        compose.onNodeWithTag("org-member-user-bob").performScrollTo().performClick()
+        compose.onNodeWithTag("org-role-member").assertDoesNotExist()
+        compose.onNodeWithTag("org-role-auditor").performClick()
+        compose.onNodeWithText(text(R.string.change_names_gained)).assertExists()
+        compose.onNodeWithTag("org-confirm").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<OrgChange>(OrgChange.SetRole("user-bob", RoleChoice.AUDITOR)), changed)
+        compose.onNodeWithTag("org-review").assertDoesNotExist()
+    }
+
+    @Test
+    fun anAdminRemovesAnotherMember() {
+        val changed = mutableListOf<OrgChange>()
+        adminScreen(organization, changed)
+        compose.onNodeWithTag("org-member-user-bob").performScrollTo().performClick()
+        compose.onNodeWithTag("org-remove").performScrollTo().performClick()
+        compose.onNodeWithTag("org-confirm").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<OrgChange>(OrgChange.SetRole("user-bob", RoleChoice.REMOVE)), changed)
+    }
+
+    @Test
+    fun aMemberSeesNoControls() {
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("team-new").assertDoesNotExist()
+        compose.onNodeWithContentDescription(text(R.string.change_member)).assertDoesNotExist()
+        compose.onNodeWithTag("org-member-user-bob").assertHasNoClickAction()
+        compose.onNodeWithTag("org-team-team-ops").assertHasNoClickAction()
+    }
+
+    @Test
+    fun theOwnRowOffersNoRemovalAndNothingWithoutAnotherAdmin() {
+        var org by mutableStateOf(organization.copy(signingAdmins = setOf("user-alice", "user-bob")))
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(org, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}, controls = true) }
+        }
+        compose.onNodeWithTag("org-member-user-alice").performScrollTo().performClick()
+        compose.onNodeWithTag("org-role-member").assertExists()
+        compose.onNodeWithTag("org-remove").assertDoesNotExist()
+        org = organization
+        compose.waitForIdle()
+        compose.onNodeWithTag("org-role-member").assertDoesNotExist()
+    }
+
+    @Test
+    fun aChangeNobodyCanCoSignCannotBeConfirmed() {
+        val changed = mutableListOf<OrgChange>()
+        adminScreen(organization.copy(settings = organization.settings.copy(twoAdmin = true)), changed)
+        compose.onNodeWithTag("org-member-user-bob").performScrollTo().performClick()
+        compose.onNodeWithTag("org-role-admin").performClick()
+        compose.onNodeWithText(text(R.string.change_cosign_nobody)).assertExists()
+        compose.onNodeWithTag("org-confirm").assertIsNotEnabled()
+        assertEquals(emptyList<OrgChange>(), changed)
+    }
+
+    @Test
+    fun aLongReviewScrollsAndKeepsItsButtons() {
+        val stores = (1..60).map { StoreAccess("s$it", "Store $it", StoreRoleKind.READER) }
+        val review = ChangeReview(OrgChange.DeleteTeam("team-ops"), team = "Ops", access = stores)
+        compose.setContent { PasejoTheme { ReviewDialog(review, organization, onChange = {}, onDismiss = {}) } }
+        compose.onNodeWithTag("org-confirm").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.change_delete_directory)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("org-confirm").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewTeamNeedsAnAllowedName() {
+        val changed = mutableListOf<OrgChange>()
+        adminScreen(organization, changed)
+        compose.onNodeWithTag("team-new").performScrollTo().performClick()
+        compose.onNodeWithTag("team-create").assertIsNotEnabled()
+        compose.onNodeWithTag("team-name").performTextInput("ops")
+        compose.onNodeWithText(text(R.string.team_name_taken)).assertExists()
+        compose.onNodeWithTag("team-create").assertIsNotEnabled()
+        compose.onNodeWithTag("team-name").performTextClearance()
+        compose.onNodeWithTag("team-name").performTextInput(" Dev ")
+        compose.onNodeWithTag("team-create").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<OrgChange>(OrgChange.CreateTeam("Dev")), changed)
+    }
+
+    @Test
+    fun aTeamOpensAndItsMembersAreTakenOutAndAdded() {
+        var opened = ""
+        val changed = mutableListOf<OrgChange>()
+        var team by mutableStateOf(false)
+        val route = Route.OrgTeam(
+            organization, organization.teams.single(), organization.candidatesFor(organization.teams.single()),
+            loading = false, problem = null, controls = true, report = recorded,
+        )
+        compose.setContent {
+            PasejoTheme {
+                if (team) {
+                    OrgTeamScreen(route, onReview = { reviewOf(organization, it, 600) }, onChange = { changed += it.change }, onRefresh = {}, onDismissReport = {}, onBack = {})
+                } else {
+                    OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}, controls = true, onTeam = { opened = it })
+                }
+            }
+        }
+        compose.onNodeWithTag("org-team-team-ops").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("team-ops", opened)
+        team = true
+        compose.onNodeWithTag("org-report").assertExists()
+        compose.onNodeWithTag("team-take-out-user-alice").performScrollTo().performClick()
+        compose.onNodeWithTag("org-confirm").performClick()
+        compose.onNodeWithTag("team-add").performScrollTo().performClick()
+        compose.onNodeWithTag("team-candidate-user-bob").performClick()
+        compose.onNodeWithTag("org-confirm").performClick()
+        compose.onNodeWithTag("team-delete").performScrollTo().performClick()
+        compose.onNodeWithTag("org-confirm").performClick()
+        compose.waitForIdle()
+        assertEquals(
+            listOf(OrgChange.SetTeamMember("team-ops", "user-alice", false), OrgChange.SetTeamMember("team-ops", "user-bob", true), OrgChange.DeleteTeam("team-ops")),
+            changed,
+        )
+    }
+
+    @Test
+    fun theReportStaysUntilItIsPutAwayAndAnOpenOneCannotBe() {
+        var report by mutableStateOf<OrgChangeReport?>(recorded)
+        var stores by mutableStateOf(false)
+        compose.setContent {
+            PasejoTheme {
+                if (stores) {
+                    StoresScreen(
+                        emptyList(), offline = false, autofill = null,
+                        unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                        onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                        report = report, onDismissReport = { report = null },
+                    )
+                } else {
+                    OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}, report = report, onDismissReport = { report = null })
+                }
+            }
+        }
+        compose.onNodeWithText(text(R.string.change_recorded)).assertExists()
+        stores = true
+        compose.onNodeWithText(text(R.string.change_recorded)).assertExists()
+        compose.onNodeWithTag("org-report-dismiss").performScrollTo().performClick()
+        compose.onNodeWithTag("org-report").assertDoesNotExist()
+        report = recorded.copy(result = ChangeResult.Unknown)
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.change_unknown)).assertExists()
+        compose.onNodeWithTag("org-report-dismiss").assertDoesNotExist()
+    }
 
     @Test
     fun theOrganizationShowsEverySectionAndMarksThisPhoneItsUserAndExpiredGrants() {
@@ -1251,7 +1421,7 @@ class ScreensUiTest {
     @Test
     fun aMemberReadsTheSettingsWithoutControls() {
         compose.setContent {
-            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(admin = false)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
+            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(role = OrgRole.MEMBER)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
         }
         compose.onNodeWithText(text(R.string.settings_admins_only)).assertIsDisplayed()
         listOf("device-approval", "two-admin", "auto-join", "offline-reads", "pq-wrappings").forEach { compose.onNodeWithTag("setting-value-$it").assertExists() }
@@ -1262,7 +1432,7 @@ class ScreensUiTest {
     @Test
     fun offlineReadsShowAsTheOrganizationSetsThemAndAsTheyApplyHere() {
         compose.setContent {
-            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(admin = false)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
+            PasejoTheme { OrganizationSettingsScreen(settingsRoute(organization.copy(role = OrgRole.MEMBER)), onEdit = {}, onReview = {}, onRefresh = {}, onBack = {}) }
         }
         compose.onNodeWithTag("setting-value-offline-reads").performScrollTo().assertTextContains(text(R.string.settings_on))
         compose.onNodeWithTag("policy-offline_reads").performScrollTo()

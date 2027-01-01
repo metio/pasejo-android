@@ -31,8 +31,9 @@ open class AppPlatform(private val activity: Activity, private val moveKeys: Boo
     override fun authenticate(done: (Result<() -> Identities>) -> Unit) = Unlocker.identities(activity, moveKeys, done)
 
     /** Asks the person to authenticate, with `subtitle` saying for what, without opening the identities. */
-    fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) =
+    open fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) {
         Unlocker.authenticate(activity, cipher = null, subtitle = subtitle) { done(it.map { }) }
+    }
 
     /**
      * Opens `url` in a Custom Tab, or in the browser where none supports
