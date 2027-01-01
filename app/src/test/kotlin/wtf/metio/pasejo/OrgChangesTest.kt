@@ -65,9 +65,9 @@ class OrgChangesTest {
 
     @Test
     fun withoutTheProposalsTheChangeStaysUnknown() {
-        val refusal = Phrase(R.string.admin_refused)
-        assertEquals(ChangeResult.Unknown, resolve(report(changes[1], CoSigner.ANOTHER), org(), "device-1", null))
-        assertEquals("a clear refusal", ChangeResult.Failed(refusal), resolve(report(changes[1], CoSigner.ANOTHER, refusal = refusal), org(), "device-1", null))
+        for (refusal in listOf(null, Phrase(R.string.admin_refused))) {
+            assertEquals("$refusal", ChangeResult.Unknown, resolve(report(changes[1], CoSigner.ANOTHER, refusal = refusal), org(), "device-1", null))
+        }
     }
 
     @Test

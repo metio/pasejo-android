@@ -21,10 +21,10 @@ sealed interface ChangeResult {
     /** The organization differs from the one the change was confirmed for, so nothing was signed. */
     data object Stale : ChangeResult
 
-    /** The answer was lost and nothing read since says whether the change was made. */
+    /** No answer proved what became of the change, and nothing read since says whether it was made. */
     data object Unknown : ChangeResult
 
-    /** The answer was lost, and the organization shows that the change was not made. */
+    /** The organization shows that the change was not made, and no refusal says why. */
     data object NotMade : ChangeResult
 
     /** The change was refused or never sent, for [reason]. */
@@ -42,7 +42,10 @@ data class OrgChangeReport(
     val result: ChangeResult,
     /** The proposals that waited before the change was sent, which are not this change. */
     val proposals: Set<String> = emptySet(),
-    /** Why the change was refused, while a lost earlier answer may still have made it. */
+    /**
+     * The refusal that answered the change. It does not prove that nothing
+     * was recorded: the core reports a proxy's error page as a refusal too.
+     */
     val refusal: Phrase? = null,
 ) {
     /** Whether the change may or may not have been made, so no other one is offered. */
@@ -69,7 +72,7 @@ fun reached(change: OrgChange, org: Organization): Boolean = when (change) {
  */
 fun resolve(report: OrgChangeReport, org: Organization, device: String, proposals: List<ProposalView>?): ChangeResult = when {
     reached(report.review.change, org) -> ChangeResult.Recorded(null)
-    report.review.needsSecondAdmin && proposals == null && report.refusal == null -> ChangeResult.Unknown
+    report.review.needsSecondAdmin && proposals == null -> ChangeResult.Unknown
     report.review.needsSecondAdmin && proposals.orEmpty().any { it.kind == ROLE_PROPOSAL && it.author == device && it.proposal !in report.proposals } ->
         ChangeResult.Proposed
     report.refusal != null -> ChangeResult.Failed(report.refusal)

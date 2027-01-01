@@ -709,8 +709,8 @@
     <string name="change_recorded">Done. The organization recorded the change.</string>
     <string name="change_proposed">Nothing has changed yet. A second admin has to co-sign with the command line or the console, before any other change is made.</string>
     <string name="change_stale">Nothing was changed. The organization is different from what you confirmed; look at it again.</string>
-    <string name="change_unknown">The answer was lost, so the change may have been made. Refresh the organization to find out; until then nothing else can be changed.</string>
-    <string name="change_not_made">The change was not made. The connection failed before the organization recorded it.</string>
+    <string name="change_unknown">It is not certain whether the change was made. Refresh the organization to find out; until then nothing else can be changed.</string>
+    <string name="change_not_made">The change was not made.</string>
     <string name="change_returns">The company directory still lists this person. Remove them there before anybody runs the pending actions, which would make them a member again.</string>
     <string name="change_directory_undoes">The company directory manages this team, and its next synchronization undoes the change. Change the members there.</string>
     <string name="change_directory_deleted">The company directory manages this team. Its synchronization keeps failing until the team is deleted there.</string>

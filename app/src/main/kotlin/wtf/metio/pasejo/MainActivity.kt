@@ -114,7 +114,6 @@ class MainActivity : ComponentActivity() {
         model.hide()
     }
 
-    /** Closes the prompt with the activity, so its answer never signs a change for a screen that is gone. */
     /**
      * Asks the person to authenticate for the change `subtitle` names. An
      * activity destroyed meanwhile closes the prompt and gives no answer, so

@@ -707,8 +707,8 @@
     <string name="change_recorded">完了しました。組織が変更を記録しました。</string>
     <string name="change_proposed">まだ何も変わっていません。他の変更が行われる前に、2 人目の管理者がコマンドラインまたはコンソールで連署する必要があります。</string>
     <string name="change_stale">何も変更されませんでした。組織が確認した内容と異なっています。もう一度確認してください。</string>
-    <string name="change_unknown">応答が失われたため、変更は行われた可能性があります。組織を更新して確かめてください。それまで他の変更はできません。</string>
-    <string name="change_not_made">変更は行われませんでした。組織が記録する前に接続が失敗しました。</string>
+    <string name="change_unknown">変更が行われたかどうかは確かではありません。組織を更新して確かめてください。それまで他の変更はできません。</string>
+    <string name="change_not_made">変更は行われませんでした。</string>
     <string name="change_returns">会社のディレクトリにこの人がまだ載っています。誰かが保留中の操作を実行する前に、そこから削除してください。実行すると再びメンバーになります。</string>
     <string name="change_directory_undoes">会社のディレクトリがこのチームを管理しており、次の同期でこの変更は元に戻ります。メンバーはディレクトリで変更してください。</string>
     <string name="change_directory_deleted">会社のディレクトリがこのチームを管理しています。そこでチームが削除されるまで、同期は失敗し続けます。</string>

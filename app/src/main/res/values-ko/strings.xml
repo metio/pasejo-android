@@ -707,8 +707,8 @@
     <string name="change_recorded">완료되었습니다. 조직이 변경을 기록했습니다.</string>
     <string name="change_proposed">아직 아무것도 바뀌지 않았습니다. 다른 변경이 이루어지기 전에 두 번째 관리자가 명령줄이나 콘솔에서 공동 서명해야 합니다.</string>
     <string name="change_stale">아무것도 변경되지 않았습니다. 조직이 확인한 내용과 다릅니다. 다시 살펴보세요.</string>
-    <string name="change_unknown">응답을 받지 못해 변경이 이루어졌을 수도 있습니다. 조직을 새로 고쳐 확인하세요. 그때까지 다른 변경은 할 수 없습니다.</string>
-    <string name="change_not_made">변경이 이루어지지 않았습니다. 조직이 기록하기 전에 연결이 실패했습니다.</string>
+    <string name="change_unknown">변경이 이루어졌는지 확실하지 않습니다. 조직을 새로 고쳐 확인하세요. 그때까지 다른 변경은 할 수 없습니다.</string>
+    <string name="change_not_made">변경이 이루어지지 않았습니다.</string>
     <string name="change_returns">회사 디렉터리에 이 사람이 아직 있습니다. 누군가 대기 중인 작업을 실행하기 전에 거기에서 제거하세요. 실행하면 다시 구성원이 됩니다.</string>
     <string name="change_directory_undoes">회사 디렉터리가 이 팀을 관리하며 다음 동기화에서 이 변경이 취소됩니다. 구성원은 디렉터리에서 변경하세요.</string>
     <string name="change_directory_deleted">회사 디렉터리가 이 팀을 관리합니다. 거기에서 팀이 삭제될 때까지 동기화가 계속 실패합니다.</string>

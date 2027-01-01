@@ -707,8 +707,8 @@
     <string name="change_recorded">Fertig. Die Organisation hat die Änderung aufgezeichnet.</string>
     <string name="change_proposed">Noch hat sich nichts geändert. Eine zweite Admin-Person muss über die Kommandozeile oder die Konsole mitsignieren, bevor etwas anderes geändert wird.</string>
     <string name="change_stale">Es wurde nichts geändert. Die Organisation ist anders als von dir bestätigt; sieh sie dir noch einmal an.</string>
-    <string name="change_unknown">Die Antwort ging verloren, die Änderung wurde also vielleicht vorgenommen. Aktualisiere die Organisation, um es herauszufinden; bis dahin lässt sich nichts anderes ändern.</string>
-    <string name="change_not_made">Die Änderung wurde nicht vorgenommen. Die Verbindung brach ab, bevor die Organisation sie aufgezeichnet hat.</string>
+    <string name="change_unknown">Es ist nicht sicher, ob die Änderung vorgenommen wurde. Aktualisiere die Organisation, um es herauszufinden; bis dahin lässt sich nichts anderes ändern.</string>
+    <string name="change_not_made">Die Änderung wurde nicht vorgenommen.</string>
     <string name="change_returns">Das Firmenverzeichnis führt diese Person noch. Entferne sie dort, bevor jemand die offenen Aktionen ausführt, denn diese würden sie wieder zum Mitglied machen.</string>
     <string name="change_directory_undoes">Das Firmenverzeichnis verwaltet dieses Team, und der nächste Abgleich macht die Änderung rückgängig. Ändere die Mitglieder dort.</string>
     <string name="change_directory_deleted">Das Firmenverzeichnis verwaltet dieses Team. Der Abgleich schlägt fehl, bis das Team dort gelöscht ist.</string>

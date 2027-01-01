@@ -1129,10 +1129,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             {
                 val refusal = changeErrorText(it).takeIf { _ -> refuses(it) }
                 val unsettled = OrgChangeReport(review, ChangeResult.Unknown, waiting.map { proposal -> proposal.proposal }.toSet(), refusal)
-                after.fold(
-                    { reading -> settle(device, unsettled, reading) },
-                    { if (refusal != null) unsettled.copy(result = ChangeResult.Failed(refusal)) else unsettled },
-                )
+                after.fold({ reading -> settle(device, unsettled, reading) }, { unsettled })
             },
         )
         return Made(report, after)

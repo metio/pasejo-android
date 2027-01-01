@@ -707,8 +707,8 @@
     <string name="change_recorded">Fatto. L’organizzazione ha registrato la modifica.</string>
     <string name="change_proposed">Non è ancora cambiato nulla. Un secondo amministratore deve cofirmare dalla riga di comando o dalla console prima di qualsiasi altra modifica.</string>
     <string name="change_stale">Non è stato modificato nulla. L’organizzazione è diversa da ciò che hai confermato; guardala di nuovo.</string>
-    <string name="change_unknown">La risposta è andata persa, quindi la modifica potrebbe essere stata fatta. Aggiorna l’organizzazione per scoprirlo; fino ad allora non si può modificare altro.</string>
-    <string name="change_not_made">La modifica non è stata fatta. La connessione si è interrotta prima che l’organizzazione la registrasse.</string>
+    <string name="change_unknown">Non è certo che la modifica sia stata fatta. Aggiorna l’organizzazione per scoprirlo; fino ad allora non si può modificare altro.</string>
+    <string name="change_not_made">La modifica non è stata fatta.</string>
     <string name="change_returns">La directory aziendale elenca ancora questa persona. Rimuovila lì prima che qualcuno esegua le azioni in sospeso, che la renderebbero di nuovo membro.</string>
     <string name="change_directory_undoes">La directory aziendale gestisce questo team e la prossima sincronizzazione annulla la modifica. Cambia i membri lì.</string>
     <string name="change_directory_deleted">La directory aziendale gestisce questo team. La sincronizzazione continuerà a fallire finché il team non viene eliminato lì.</string>

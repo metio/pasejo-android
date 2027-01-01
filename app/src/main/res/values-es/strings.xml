@@ -707,8 +707,8 @@
     <string name="change_recorded">Listo. La organización registró el cambio.</string>
     <string name="change_proposed">Aún no ha cambiado nada. Un segundo administrador debe firmar con la línea de comandos o la consola antes de que se haga cualquier otro cambio.</string>
     <string name="change_stale">No se cambió nada. La organización es distinta de la que confirmaste; revísala de nuevo.</string>
-    <string name="change_unknown">La respuesta se perdió, así que el cambio puede haberse hecho. Actualiza la organización para saberlo; hasta entonces no se puede cambiar nada más.</string>
-    <string name="change_not_made">El cambio no se hizo. La conexión falló antes de que la organización lo registrara.</string>
+    <string name="change_unknown">No es seguro que el cambio se haya hecho. Actualiza la organización para saberlo; hasta entonces no se puede cambiar nada más.</string>
+    <string name="change_not_made">El cambio no se hizo.</string>
     <string name="change_returns">El directorio de la empresa aún incluye a esta persona. Quítala allí antes de que alguien ejecute las acciones pendientes, que la harían miembro de nuevo.</string>
     <string name="change_directory_undoes">El directorio de la empresa gestiona este equipo y su próxima sincronización deshace el cambio. Cambia los miembros allí.</string>
     <string name="change_directory_deleted">El directorio de la empresa gestiona este equipo. Su sincronización seguirá fallando hasta que se elimine allí el equipo.</string>

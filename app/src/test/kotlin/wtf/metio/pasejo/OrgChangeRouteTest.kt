@@ -309,6 +309,49 @@ class OrgChangeRouteTest {
     }
 
     @Test
+    fun aRefusalStaysUnknownUntilALoadSettlesIt() {
+        val reason = ChangeResult.Failed(Phrase(R.string.change_refused, listOf("502 Bad Gateway")))
+        for (made in listOf(true, false)) {
+            val screen = screen { administerError = MobileException.Refused("502 Bad Gateway"); answerLost = made }
+            screen.device.onAdminister = { screen.device.adminViewError = MobileException.Network("down") }
+            screen.change(remove)
+            screen.env.finishAll()
+            assertEquals(ChangeResult.Unknown, screen.result)
+            assertFalse(screen.org.controls)
+
+            screen.device.adminViewError = null
+            screen.device.actions = listOf(PendingAction.WrapKeys("s1", 1u, listOf("device-1")))
+            screen.model.refreshOrganization()
+            screen.env.finishAll()
+            assertEquals(if (made) ChangeResult.Recorded(FollowUp(handOut = listOf("Team"))) else reason, screen.org.report?.result)
+            assertTrue(screen.org.controls)
+            assertEquals(1, screen.device.orgChanges.size)
+        }
+    }
+
+    @Test
+    fun aRefusalThatNeedsASecondAdminStaysUnknownWithoutTheProposals() {
+        val reason = ChangeResult.Failed(Phrase(R.string.change_refused, listOf("504 Gateway Timeout")))
+        for (made in listOf(true, false)) {
+            val screen = screen(::twoAdmins)
+            screen.device.changeOutcome = ChangeOutcome.Proposed("p-new")
+            screen.device.administerError = MobileException.Refused("504 Gateway Timeout")
+            screen.device.answerLost = made
+            screen.device.onAdminister = { screen.device.proposalsError = MobileException.Network("down") }
+            screen.change(remove)
+            screen.env.finishAll()
+            assertEquals(ChangeResult.Unknown, screen.result)
+            assertFalse(screen.org.controls)
+
+            screen.device.proposalsError = null
+            screen.model.refreshOrganization()
+            screen.env.finishAll()
+            assertEquals(if (made) ChangeResult.Proposed else reason, screen.result)
+            assertEquals(1, screen.device.orgChanges.size)
+        }
+    }
+
+    @Test
     fun aFollowUpTheServerDoesNotGiveIsUnknownAndTheChangeRecorded() {
         val screen = screen { actionsError = MobileException.Network("down") }
         screen.change(remove)

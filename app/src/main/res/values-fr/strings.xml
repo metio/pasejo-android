@@ -707,8 +707,8 @@
     <string name="change_recorded">Terminé. L’organisation a enregistré la modification.</string>
     <string name="change_proposed">Rien n’a encore changé. Un second admin doit cosigner en ligne de commande ou dans la console avant toute autre modification.</string>
     <string name="change_stale">Rien n’a été modifié. L’organisation diffère de ce que vous avez confirmé ; regardez-la à nouveau.</string>
-    <string name="change_unknown">La réponse s’est perdue, la modification a donc peut-être été faite. Actualisez l’organisation pour le savoir ; d’ici là, rien d’autre ne peut être modifié.</string>
-    <string name="change_not_made">La modification n’a pas été faite. La connexion a échoué avant que l’organisation ne l’enregistre.</string>
+    <string name="change_unknown">Il n’est pas certain que la modification ait été faite. Actualisez l’organisation pour le savoir ; d’ici là, rien d’autre ne peut être modifié.</string>
+    <string name="change_not_made">La modification n’a pas été faite.</string>
     <string name="change_returns">L’annuaire de l’entreprise mentionne encore cette personne. Retirez-la de l’annuaire avant que quelqu’un n’exécute les actions en attente, qui la rendraient de nouveau membre.</string>
     <string name="change_directory_undoes">L’annuaire de l’entreprise gère cette équipe et sa prochaine synchronisation annule la modification. Modifiez les membres dans l’annuaire.</string>
     <string name="change_directory_deleted">L’annuaire de l’entreprise gère cette équipe. Sa synchronisation échouera tant que l’équipe n’y sera pas supprimée.</string>

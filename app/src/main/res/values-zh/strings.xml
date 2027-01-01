@@ -707,8 +707,8 @@
     <string name="change_recorded">完成。组织已记录这项更改。</string>
     <string name="change_proposed">尚未发生任何改变。在进行任何其他更改之前，第二位管理员必须通过命令行或控制台联署。</string>
     <string name="change_stale">没有更改任何内容。组织与你确认时不同；请重新查看。</string>
-    <string name="change_unknown">答复丢失，因此更改可能已经完成。请刷新组织以查明；在此之前不能进行其他更改。</string>
-    <string name="change_not_made">更改没有完成。在组织记录之前连接失败。</string>
+    <string name="change_unknown">尚不确定更改是否已完成。请刷新组织以查明；在此之前不能进行其他更改。</string>
+    <string name="change_not_made">更改没有完成。</string>
     <string name="change_returns">公司目录中仍有此人。请在任何人运行待处理操作之前在那里将其移除，否则这些操作会使其再次成为成员。</string>
     <string name="change_directory_undoes">此团队由公司目录管理，下次同步会撤销这项更改。请在那里更改成员。</string>
     <string name="change_directory_deleted">此团队由公司目录管理。在那里删除该团队之前，同步会一直失败。</string>

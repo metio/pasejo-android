@@ -1166,6 +1166,17 @@ class ScreensUiTest {
     }
 
     @Test
+    fun anAdminRemovesAnotherMember() {
+        val changed = mutableListOf<OrgChange>()
+        adminScreen(organization, changed)
+        compose.onNodeWithTag("org-member-user-bob").performScrollTo().performClick()
+        compose.onNodeWithTag("org-remove").performScrollTo().performClick()
+        compose.onNodeWithTag("org-confirm").assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<OrgChange>(OrgChange.SetRole("user-bob", RoleChoice.REMOVE)), changed)
+    }
+
+    @Test
     fun aMemberSeesNoControls() {
         compose.setContent {
             PasejoTheme { OrganizationScreen(organization, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}) }
