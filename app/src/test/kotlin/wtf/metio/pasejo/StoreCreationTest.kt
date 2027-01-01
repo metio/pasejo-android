@@ -7,6 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.FileStores
+import wtf.metio.pasejo.core.SaveOutcome
 
 class StoreCreationTest {
     private val created = "content://created"
@@ -90,6 +92,49 @@ class StoreCreationTest {
         assertEquals(Route.CreateFile("Personal", "text ${R.string.error_unexpected} []"), model.ui.route)
         model.back()
         assertEquals(Route.Welcome, model.ui.route)
+    }
+
+    @Test
+    fun aStoreThatDoesNotOpenAgainIsClosedAndNeitherWrittenNorListed() {
+        val (model, env) = model()
+        env.core.refused += "!Pixel 9a=$PHONE_KEY;"
+        model.named(env)
+        model.documentCreated(created, "Personal.age")
+        env.finishAll()
+        assertEquals(listOf("Pixel 9a"), env.core.created)
+        assertFalse(env.core.unlocked())
+        assertEquals(emptyList<String>(), env.docs.writes)
+        assertEquals(emptyList<StoreFile>(), env.fileList.files)
+        assertEquals(listOf(created), env.docs.deleted)
+        assertEquals(Route.CreateFile("Personal", "text ${R.string.error_not_a_recipient} []"), model.ui.route)
+    }
+
+    /** Against the real core, whose files are binary. */
+    @Test
+    fun aCreatedStoreTakesASaveAfterAnotherClientAddedARecipient() {
+        val documents = object : StoreDocuments {
+            var bytes = ByteArray(0)
+            override fun read(uri: String) = bytes
+            override fun write(uri: String, bytes: ByteArray) {
+                this.bytes = bytes
+            }
+            override fun release(uri: String) = Unit
+            override fun delete(uri: String) = Unit
+        }
+        val identity = pqIdentity()
+        val files = FileSource(FileStores(), FakeStoreFileList(), documents)
+        files.create(personal, "Pixel", identity)
+
+        val laptop = FileStores()
+        laptop.open(personal.id, personal.label, documents.bytes, identity)
+        laptop.addRecipient(personal.id, "Laptop", pqIdentity().recipient())
+        val changed = (laptop.save(personal.id, documents.bytes, null) as SaveOutcome.Write).bytes
+        documents.bytes = changed
+
+        files.setSecret(personal.id, "mail", "hunter2")
+        assertEquals(SaveResult.Saved, files.save(personal.id, Identities(identity)))
+        assertFalse(changed.contentEquals(documents.bytes))
+        assertEquals(listOf("Pixel", "Laptop"), files.recipients(personal.id).map { it.name })
     }
 
     @Test

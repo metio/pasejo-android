@@ -182,6 +182,8 @@ fun refusalText(refusal: FileRefusal): Int = when (refusal) {
     FileRefusal.NOT_LAST_SAVE -> R.string.refusal_not_last_save
     FileRefusal.NOT_A_STORE_FILE -> R.string.refusal_not_a_store_file
     FileRefusal.ENCRYPTION_FAILED -> R.string.refusal_encryption_failed
+    FileRefusal.STORE_CHANGED -> R.string.refusal_store_changed
+    FileRefusal.PIN_UNREADABLE -> R.string.refusal_pin_unreadable
 }
 
 /** The text saying why the password options generated nothing. */

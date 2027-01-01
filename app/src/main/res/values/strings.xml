@@ -210,6 +210,8 @@
     <string name="refusal_not_last_save">The written file is not the last save.</string>
     <string name="refusal_not_a_store_file">The file holds no store.</string>
     <string name="refusal_encryption_failed">The store could not be encrypted.</string>
+    <string name="refusal_store_changed">The store file changed in a way this phone cannot account for. Nothing was written.</string>
+    <string name="refusal_pin_unreadable">What this phone remembers about the store file cannot be read.</string>
     <string name="refusal_hotp_not_written">This code shows once its advanced counter is saved. The save is waiting; ask again once it is written.</string>
     <string name="refusal_hotp_not_advanced">Another device advanced this counter further, so this code is not shown. Ask for the next code.</string>
     <string name="action_generate">Generate</string>
@@ -518,6 +520,8 @@
     <string name="passkey_excluded">A store already holds a passkey of this account.</string>
     <string name="passkey_not_offered">pasejo does not offer this passkey here.</string>
     <string name="passkey_verification_required">The passkey needs your confirmation on this phone, and pasejo did not get it.</string>
+    <string name="passkey_prf_not_supported">The passkey extension prf was requested in a way that passkeys do not support.</string>
+    <string name="passkey_prf_syntax">The request for the passkey extension prf names a passkey that it does not allow.</string>
     <string name="provider_service">pasejo passkeys</string>
     <string name="provider_sign_in_subtitle">Sign in with a passkey</string>
     <string name="provider_create_subtitle">Create a passkey</string>

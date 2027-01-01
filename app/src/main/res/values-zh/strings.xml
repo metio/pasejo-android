@@ -208,6 +208,8 @@
     <string name="refusal_not_last_save">写入的文件不是上次保存的内容。</string>
     <string name="refusal_not_a_store_file">该文件不包含存储库。</string>
     <string name="refusal_encryption_failed">无法加密存储库。</string>
+    <string name="refusal_store_changed">存储库文件发生了此手机无法解释的更改。未写入任何内容。</string>
+    <string name="refusal_pin_unreadable">无法读取此手机记录的存储库文件信息。</string>
     <string name="refusal_hotp_not_written">计数器前进后的值保存后才会显示此验证码。保存正在等待；写入后请再次请求。</string>
     <string name="refusal_hotp_not_advanced">另一台设备已将此计数器推进得更远，因此不显示此验证码。请请求下一个验证码。</string>
     <string name="action_generate">生成</string>
@@ -516,6 +518,8 @@
     <string name="passkey_excluded">存储库中已有此账号的通行密钥。</string>
     <string name="passkey_not_offered">pasejo 不在此处提供此通行密钥。</string>
     <string name="passkey_verification_required">此通行密钥需要你在此手机上确认身份，但 pasejo 没有收到确认。</string>
+    <string name="passkey_prf_not_supported">请求通行密钥扩展 prf 的方式不受通行密钥支持。</string>
+    <string name="passkey_prf_syntax">通行密钥扩展 prf 的请求指定了它不允许的通行密钥。</string>
     <string name="provider_service">pasejo 通行密钥</string>
     <string name="provider_sign_in_subtitle">使用通行密钥登录</string>
     <string name="provider_create_subtitle">创建通行密钥</string>

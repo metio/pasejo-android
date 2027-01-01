@@ -26,9 +26,9 @@ class OrganizationTest {
     @Test
     fun namesFallBackFromNameToEmailToShortId() {
         val view = orgView().copy(
-            members = orgView().members + MemberView("user-machine-123456", OrgRole.MEMBER, "", "", machine = true, devices = emptyList(), teams = emptyList()),
+            members = orgView().members + MemberView("user-machine-123456", OrgRole.MEMBER, "", "", machine = true, devices = emptyList(), teams = emptyList(), workload = null),
             teams = listOf(TeamView("team-ops", "Ops", listOf("user-alice", "user-bob", "user-gone-123456")), TeamView("team-unnamed-1", "", emptyList())),
-            pending = listOf(PendingDevice("device-3", "user-new-1234567", "", "", "", "EEEE", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)),
+            pending = listOf(PendingDevice("device-3", "user-new-1234567", "", "", "", "EEEE", digest = "digest-3", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)),
         )
         val org = shaped(view)
         assertEquals(listOf("Alice", "bob@example.com", "user-mac"), org.members.map { it.name })
@@ -44,14 +44,14 @@ class OrganizationTest {
     @Test
     fun pendingOwnersFallBackFromNameToEmailToShortId() {
         fun pending(name: String, email: String) =
-            PendingDevice("device-3", "user-new-1234567", email, name, "Laptop", "EEEE", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)
+            PendingDevice("device-3", "user-new-1234567", email, name, "Laptop", "EEEE", digest = "digest-3", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)
         val view = orgView().copy(pending = listOf(pending("Carol", "carol@example.com"), pending("", "carol@example.com"), pending("", "")))
         assertEquals(listOf("Carol", "carol@example.com", "user-new"), shaped(view).pending.map { it.owner })
     }
 
     @Test
     fun ownersAndHoldersWithoutANameShowTheirShortId() {
-        val nameless = MemberView("user-nameless-1", OrgRole.MEMBER, "", "", machine = false, devices = emptyList(), teams = emptyList())
+        val nameless = MemberView("user-nameless-1", OrgRole.MEMBER, "", "", machine = false, devices = emptyList(), teams = emptyList(), workload = null)
         val device = orgView().devices.first()
         val users = listOf("user-alice", "user-bob", "user-nameless-1", "user-gone-123456")
         val view = orgView().copy(
@@ -125,7 +125,7 @@ class OrganizationTest {
     @Test
     fun memberDevicesResolveThroughTheActiveDevices() {
         val view = orgView().copy(
-            members = listOf(MemberView("user-alice", OrgRole.ADMIN, "", "Alice", false, listOf("device-1", "device-revoked-1"), listOf("Ops"))),
+            members = listOf(MemberView("user-alice", OrgRole.ADMIN, "", "Alice", false, listOf("device-1", "device-revoked-1"), listOf("Ops"), workload = null)),
         )
         val member = shaped(view).members.single()
         assertEquals(listOf("Pixel", "device-r"), member.devices)
@@ -147,7 +147,7 @@ class OrganizationTest {
 
     @Test
     fun signingAdminsAreTheAdminsWithADeviceThatIsNoPaperDevice() {
-        fun admin(user: String) = MemberView(user, OrgRole.ADMIN, "", user, machine = false, devices = emptyList(), teams = emptyList())
+        fun admin(user: String) = MemberView(user, OrgRole.ADMIN, "", user, machine = false, devices = emptyList(), teams = emptyList(), workload = null)
         val phone = orgView().devices.first()
         fun count(vararg devices: wtf.metio.pasejo.core.DeviceView) = shaped(
             orgView().copy(members = listOf(admin("user-alice"), admin("user-carol")) + orgView().members.last(), devices = devices.toList()),

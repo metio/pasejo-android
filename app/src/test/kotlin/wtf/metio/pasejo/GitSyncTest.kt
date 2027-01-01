@@ -232,6 +232,22 @@ class GitSyncTest {
     }
 
     @Test
+    fun aRepositoryFileTheCoreNoLongerTrustsIsNotWrittenOverAndKeepsTheEdit() {
+        val (platform, files, host) = opened("mail=pw")
+        host.bytes = "mail=forged;"
+        platform.core.storeChange = storeChange
+        files.setSecret("git-1", "mail", "phone")
+        try {
+            files.save("git-1", Identities(unusedIdentity))
+            fail("the file was written over")
+        } catch (error: wtf.metio.pasejo.core.MobileException.File) {
+            assertEquals(wtf.metio.pasejo.core.FileRefusal.STORE_CHANGED, error.refusal)
+        }
+        assertEquals("mail=forged;", host.bytes)
+        assertTrue(files.edited("git-1"))
+    }
+
+    @Test
     fun aRefusalOfTheStoreReachesTheCallerAsItself() {
         val (platform, files, _) = opened("mail=pw")
         files.setSecret("git-1", "mail", "new")
