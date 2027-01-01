@@ -556,6 +556,13 @@
     <string name="organization_classic">기존 키</string>
     <string name="organization_paper">종이 키</string>
     <string name="organization_requested">요청: %1$s</string>
+    <string name="organization_trust_domains">신뢰하는 SPIFFE 도메인</string>
+    <string name="organization_workloads">머신 ID</string>
+    <string name="organization_spiffe_id">SPIFFE ID: %1$s</string>
+    <string name="organization_no_spiffe_id">SPIFFE ID 없음</string>
+    <string name="organization_listed_devices">등록된 기기</string>
+    <string name="organization_listed_waiting">승인 대기 중</string>
+    <string name="organization_listed_inactive">활성 상태 아님</string>
     <string name="organization_grant_until">%1$s까지</string>
     <string name="organization_grant_expired">%1$s에 만료됨</string>
     <string name="organization_grant_team">팀 %1$s</string>

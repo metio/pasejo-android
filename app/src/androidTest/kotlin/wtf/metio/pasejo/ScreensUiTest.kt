@@ -1153,7 +1153,48 @@ class ScreensUiTest {
         compose.onNodeWithTag("org-expired", useUnmergedTree = true).assertTextContains(text(R.string.organization_grant_expired, dateTime(500)))
         compose.onNodeWithText(text(R.string.organization_pending_note)).assertExists()
         compose.onNodeWithText(text(R.string.organization_store_unopened), useUnmergedTree = true).assertExists()
+        listOf(R.string.organization_trust_domains, R.string.organization_workloads).forEach {
+            compose.onNodeWithText(text(it), substring = true).assertDoesNotExist()
+        }
         compose.onNodeWithTag("organization-refresh").assertIsEnabled()
+    }
+
+    @Test
+    fun trustedDomainsAndMachineIdentitiesAreShownInFull() {
+        val id = "spiffe://example.org/" + List(40) { "segment$it" }.joinToString("/")
+        val digests = listOf("a", "b", "c").map { it.repeat(64) }
+        val bob = OrgWorkload(
+            "user-bob",
+            "bob@example.com",
+            machine = true,
+            spiffeId = id,
+            devices = listOf(
+                OrgWorkloadDevice(digests[0], "Runner", ListedDevice.ACTIVE),
+                OrgWorkloadDevice(digests[1], "Laptop", ListedDevice.WAITING),
+                OrgWorkloadDevice(digests[2], null, ListedDevice.NOT_ACTIVE),
+            ),
+        )
+        val org = organization.copy(
+            members = organization.members.map { if (it.user == "user-bob") it.copy(spiffeId = id) else it },
+            trustDomains = listOf("example.org"),
+            workloads = listOf(bob, OrgWorkload("user-carol", "Carol", machine = false, spiffeId = null, devices = emptyList())),
+        )
+        compose.setContent {
+            PasejoTheme { OrganizationScreen(org, loading = false, problem = null, onRefresh = {}, onSettings = {}, onBack = {}) }
+        }
+        compose.onNodeWithTag("org-trust-domain-example.org").assertTextContains("example.org")
+        compose.onNodeWithTag("org-member-spiffe-user-bob", useUnmergedTree = true).assertTextEquals(text(R.string.organization_spiffe_id, id))
+        compose.onNodeWithTag("org-member-spiffe-user-alice", useUnmergedTree = true).assertDoesNotExist()
+        val machine = compose.onNodeWithTag("org-workload-user-bob")
+        listOf(
+            id, "bob@example.com", text(R.string.organization_machine), digests[0], "Runner", digests[1],
+            "Laptop · " + text(R.string.organization_listed_waiting), digests[2], text(R.string.organization_listed_inactive),
+        ).forEach { machine.assertTextContains(it) }
+        compose.onNodeWithTag("org-workload-user-carol")
+            .assertTextContains(text(R.string.organization_no_spiffe_id))
+            .assertTextContains("Carol")
+        compose.onNode(hasText(text(R.string.organization_machine)) and hasAnyAncestor(hasTestTag("org-workload-user-carol")), useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 
     @Test

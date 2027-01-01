@@ -558,6 +558,13 @@
     <string name="organization_classic">Classic keys</string>
     <string name="organization_paper">Paper key</string>
     <string name="organization_requested">Requested %1$s</string>
+    <string name="organization_trust_domains">Trusted SPIFFE domains</string>
+    <string name="organization_workloads">Machine identities</string>
+    <string name="organization_spiffe_id">SPIFFE ID: %1$s</string>
+    <string name="organization_no_spiffe_id">No SPIFFE ID</string>
+    <string name="organization_listed_devices">Listed devices</string>
+    <string name="organization_listed_waiting">waiting for approval</string>
+    <string name="organization_listed_inactive">not active</string>
     <string name="organization_grant_until">Until %1$s</string>
     <string name="organization_grant_expired">Expired %1$s</string>
     <string name="organization_grant_team">Team %1$s</string>

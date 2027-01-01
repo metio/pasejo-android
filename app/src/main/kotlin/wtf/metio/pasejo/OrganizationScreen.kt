@@ -31,8 +31,9 @@ import wtf.metio.pasejo.core.StoreRoleKind
 
 /**
  * The organization of the server device: its members, active devices, the
- * waiting devices the server lists to this phone, teams and stores with
- * their grants, all read-only, and the way to its settings. [org] is what
+ * waiting devices the server lists to this phone, trusted SPIFFE domains,
+ * machine identities, teams and stores with their grants, all read-only,
+ * and the way to its settings. [org] is what
  * the last load left, shown beside a [problem] of a later one; Refresh
  * reads it again.
  */
@@ -96,6 +97,13 @@ private fun Sections(org: Organization) {
                     if (member.email.isNotEmpty() && member.email != member.name) Text(member.email)
                     if (member.devices.isNotEmpty()) Text(stringResource(R.string.organization_member_devices, member.devices.joinToString(", ")))
                     if (member.teams.isNotEmpty()) Text(stringResource(R.string.organization_member_teams, member.teams.joinToString(", ")))
+                    member.spiffeId?.let {
+                        Text(
+                            stringResource(R.string.organization_spiffe_id, it),
+                            fontFamily = FontFamily.Monospace,
+                            modifier = Modifier.testTag("org-member-spiffe-${member.user}"),
+                        )
+                    }
                     Marks(you = member.you, machine = member.machine)
                 }
             },
@@ -143,6 +151,19 @@ private fun Sections(org: Organization) {
             )
         }
     }
+    if (org.trustDomains.isNotEmpty()) {
+        Section(stringResource(R.string.organization_trust_domains), org.trustDomains.size)
+        Rows(org.trustDomains, empty = null) { domain ->
+            ListItem(
+                headlineContent = { Text(domain, fontFamily = FontFamily.Monospace) },
+                modifier = Modifier.testTag("org-trust-domain-$domain"),
+            )
+        }
+    }
+    if (org.workloads.isNotEmpty()) {
+        Section(stringResource(R.string.organization_workloads), org.workloads.size)
+        Rows(org.workloads, empty = null) { Workload(it) }
+    }
     Section(stringResource(R.string.organization_teams), org.teams.size)
     Rows(org.teams, empty = R.string.organization_no_teams) { team ->
         ListItem(
@@ -176,6 +197,32 @@ private fun Sections(org: Organization) {
         }
     }
 }
+
+/** A machine's record: its SPIFFE ID in full, its member and the devices the log lists for it. */
+@Composable
+private fun Workload(workload: OrgWorkload) = ListItem(
+    headlineContent = {
+        val id = workload.spiffeId
+        if (id != null) Text(id, fontFamily = FontFamily.Monospace) else Text(stringResource(R.string.organization_no_spiffe_id))
+    },
+    overlineContent = { Text(workload.name) },
+    supportingContent = {
+        Column {
+            Marks(machine = workload.machine)
+            if (workload.devices.isNotEmpty()) Text(stringResource(R.string.organization_listed_devices), style = MaterialTheme.typography.labelMedium)
+            workload.devices.forEach { device ->
+                Text(device.digest, fontFamily = FontFamily.Monospace)
+                val state = when (device.state) {
+                    ListedDevice.ACTIVE -> null
+                    ListedDevice.WAITING -> stringResource(R.string.organization_listed_waiting)
+                    ListedDevice.NOT_ACTIVE -> stringResource(R.string.organization_listed_inactive)
+                }
+                Text(listOfNotNull(device.label, state).joinToString(" · "))
+            }
+        }
+    },
+    modifier = Modifier.testTag("org-workload-${workload.user}"),
+)
 
 @Composable
 private fun Grant(store: String, grant: OrgGrant) = ListItem(

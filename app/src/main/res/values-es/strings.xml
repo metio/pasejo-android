@@ -556,6 +556,13 @@
     <string name="organization_classic">Claves clásicas</string>
     <string name="organization_paper">Clave en papel</string>
     <string name="organization_requested">Solicitado %1$s</string>
+    <string name="organization_trust_domains">Dominios SPIFFE de confianza</string>
+    <string name="organization_workloads">Identidades de máquina</string>
+    <string name="organization_spiffe_id">ID de SPIFFE: %1$s</string>
+    <string name="organization_no_spiffe_id">Sin ID de SPIFFE</string>
+    <string name="organization_listed_devices">Dispositivos registrados</string>
+    <string name="organization_listed_waiting">esperando aprobación</string>
+    <string name="organization_listed_inactive">no activo</string>
     <string name="organization_grant_until">Hasta %1$s</string>
     <string name="organization_grant_expired">Caducado %1$s</string>
     <string name="organization_grant_team">Equipo %1$s</string>

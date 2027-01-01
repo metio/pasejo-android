@@ -556,6 +556,13 @@
     <string name="organization_classic">经典密钥</string>
     <string name="organization_paper">纸质密钥</string>
     <string name="organization_requested">请求于 %1$s</string>
+    <string name="organization_trust_domains">受信任的 SPIFFE 域</string>
+    <string name="organization_workloads">机器身份</string>
+    <string name="organization_spiffe_id">SPIFFE ID：%1$s</string>
+    <string name="organization_no_spiffe_id">无 SPIFFE ID</string>
+    <string name="organization_listed_devices">已登记的设备</string>
+    <string name="organization_listed_waiting">等待批准</string>
+    <string name="organization_listed_inactive">未激活</string>
     <string name="organization_grant_until">至 %1$s</string>
     <string name="organization_grant_expired">已于 %1$s 过期</string>
     <string name="organization_grant_team">团队 %1$s</string>

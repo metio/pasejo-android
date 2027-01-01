@@ -556,6 +556,13 @@
     <string name="organization_classic">従来の鍵</string>
     <string name="organization_paper">紙の鍵</string>
     <string name="organization_requested">申請日時 %1$s</string>
+    <string name="organization_trust_domains">信頼する SPIFFE ドメイン</string>
+    <string name="organization_workloads">マシン ID</string>
+    <string name="organization_spiffe_id">SPIFFE ID: %1$s</string>
+    <string name="organization_no_spiffe_id">SPIFFE ID なし</string>
+    <string name="organization_listed_devices">登録されたデバイス</string>
+    <string name="organization_listed_waiting">承認待ち</string>
+    <string name="organization_listed_inactive">有効ではありません</string>
     <string name="organization_grant_until">%1$s まで</string>
     <string name="organization_grant_expired">%1$s に期限切れ</string>
     <string name="organization_grant_team">チーム %1$s</string>
