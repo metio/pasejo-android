@@ -1107,14 +1107,16 @@ class ScreensUiTest {
     private val organization = Organization(
         name = "Acme",
         members = listOf(
-            OrgMember("user-alice", "Alice", "alice@example.com", OrgRole.ADMIN, machine = false, you = true, devices = listOf("Pixel"), teams = listOf("Ops")),
-            OrgMember("user-bob", "bob@example.com", "bob@example.com", OrgRole.MEMBER, machine = false, you = false, devices = emptyList(), teams = emptyList()),
+            OrgMember("user-alice", "Alice", "alice@example.com", OrgRole.ADMIN, machine = false, you = true, devices = listOf("Pixel"), teams = listOf("Ops"), spiffeId = null),
+            OrgMember("user-bob", "bob@example.com", "bob@example.com", OrgRole.MEMBER, machine = false, you = false, devices = emptyList(), teams = emptyList(), spiffeId = null),
         ),
         devices = listOf(
             OrgDevice("device-1", "Pixel", "Alice", "AAAA BBBB", postQuantum = true, paper = false, thisPhone = true),
             OrgDevice("device-2", "device-2", "bob@example.com", "CCCC DDDD", postQuantum = false, paper = true, thisPhone = false),
         ),
         pending = listOf(OrgPending("device-3", "Laptop", "bob@example.com", "EEEE FFFF", 700, thisPhone = false)),
+        trustDomains = emptyList(),
+        workloads = emptyList(),
         teams = listOf(OrgTeam("team-ops", "Ops", listOf("Alice"), you = true)),
         stores = listOf(
             OrgStore(

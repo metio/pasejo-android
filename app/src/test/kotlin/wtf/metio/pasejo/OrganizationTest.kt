@@ -15,6 +15,7 @@ import wtf.metio.pasejo.core.PendingDevice
 import wtf.metio.pasejo.core.StoreGrants
 import wtf.metio.pasejo.core.StoreRoleKind
 import wtf.metio.pasejo.core.TeamView
+import wtf.metio.pasejo.core.WorkloadView
 
 /** How the organization screen names and marks what the core's view carries. */
 class OrganizationTest {
@@ -165,5 +166,72 @@ class OrganizationTest {
         assertFalse(shaped(orgView().copy(recovery = "age1pq1qqqq")).classicRecovery)
         assertTrue(shaped(orgView().copy(recovery = "age1qqqq")).classicRecovery)
         assertEquals(orgView().settings, shaped().settings)
+    }
+
+    private val bound = WorkloadView("spiffe://example.org/ci/build", listOf("digest-2", "digest-3", "digest-gone"), boundSeq = 7u)
+
+    /** The view with `record` as what the log holds about Bob. */
+    private fun recorded(record: WorkloadView) =
+        orgView().let { view -> view.copy(members = view.members.map { if (it.user == "user-bob") it.copy(workload = record) else it }) }
+
+    @Test
+    fun aBoundMemberShowsItsIdAndWhatIsKnownOfItsListedDevices() {
+        val org = shaped(recorded(bound).copy(trustDomains = listOf("example.org", "example.com")))
+        assertEquals(listOf("example.org", "example.com"), org.trustDomains)
+        assertEquals(
+            OrgWorkload(
+                "user-bob",
+                "bob@example.com",
+                machine = false,
+                spiffeId = "spiffe://example.org/ci/build",
+                devices = listOf(
+                    OrgWorkloadDevice("digest-2", "device-2", ListedDevice.ACTIVE),
+                    OrgWorkloadDevice("digest-3", "Laptop", ListedDevice.WAITING),
+                    OrgWorkloadDevice("digest-gone", null, ListedDevice.NOT_ACTIVE),
+                ),
+            ),
+            org.workloads.single(),
+        )
+        assertEquals(listOf(null, "spiffe://example.org/ci/build"), org.members.map { it.spiffeId })
+    }
+
+    @Test
+    fun aDigestOfAnotherUsersDeviceIsNotMatched() {
+        val org = shaped(recorded(bound.copy(devices = listOf("digest-1"))))
+        assertEquals(listOf(OrgWorkloadDevice("digest-1", null, ListedDevice.NOT_ACTIVE)), org.workloads.single().devices)
+    }
+
+    @Test
+    fun aRecordWithoutAnIdKeepsItsDevices() {
+        val org = shaped(recorded(WorkloadView(null, listOf("digest-2"), boundSeq = null)))
+        val record = org.workloads.single()
+        assertEquals(null, record.spiffeId)
+        assertEquals(listOf("digest-2"), record.devices.map { it.digest })
+        assertTrue(org.members.all { it.spiffeId == null })
+        assertTrue(org.trustDomains.isEmpty())
+    }
+
+    @Test
+    fun aRecordedMemberTheServerDidNotListShowsItsShortIdAndNoMachineMark() {
+        val unlisted = MemberView("user-unlisted-1", OrgRole.MEMBER, "", "", machine = false, devices = emptyList(), teams = emptyList(), workload = bound)
+        val record = shaped(orgView().copy(members = orgView().members + unlisted)).workloads.single()
+        assertEquals("user-unl", record.name)
+        assertFalse(record.machine)
+    }
+
+    @Test
+    fun aMachineOfTheServerWithoutARecordGetsNoIdentity() {
+        val view = orgView().let { it.copy(members = it.members.map { member -> member.copy(machine = true) }, trustDomains = listOf("example.org")) }
+        val org = shaped(view)
+        assertTrue(org.workloads.isEmpty())
+        assertEquals(listOf("example.org"), org.trustDomains)
+        assertTrue(org.members.all { it.machine && it.spiffeId == null })
+    }
+
+    @Test
+    fun anOrganizationWithoutDomainsAndRecordsShapesNeither() {
+        val org = shaped()
+        assertTrue(org.trustDomains.isEmpty())
+        assertTrue(org.workloads.isEmpty())
     }
 }
