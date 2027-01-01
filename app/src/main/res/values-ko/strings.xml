@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">이 사이트는 지정한 신뢰 당사자의 패스키를 사용할 수 없습니다.</string>
     <string name="passkey_excluded">이 계정의 패스키가 이미 저장소에 있습니다.</string>
     <string name="passkey_not_offered">pasejo는 여기에서 이 패스키를 제공하지 않습니다.</string>
+    <string name="passkey_verification_required">이 패스키를 쓰려면 이 휴대전화에서 본인 확인이 필요하지만 pasejo가 확인을 받지 못했습니다.</string>
     <string name="provider_service">pasejo 패스키</string>
     <string name="provider_sign_in_subtitle">패스키로 로그인</string>
     <string name="provider_create_subtitle">패스키 만들기</string>

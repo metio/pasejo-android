@@ -19,7 +19,7 @@ import wtf.metio.pasejo.core.WriteRefusal
 class ErrorsTest {
     @Test
     fun everyReasonThisAppCanMeetHasATextOfItsOwn() {
-        for (reason in InvalidReason.entries - InvalidReason.UNSUPPORTED) {
+        for (reason in InvalidReason.entries - setOf(InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE)) {
             assertNotEquals(reason.name, R.string.error_unexpected, invalidText(reason))
         }
     }

@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import java.io.File
 import java.io.FileNotFoundException
+import org.json.JSONObject
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -375,6 +376,9 @@ class SignUpServerTest {
             device.beginPasskeySignUp(phone.passkeyClient(true), "Alice", stores, file.id, "127.0.0.1", current, null).save
         }, persist = phone::save)
         assertEquals(SaveResult.Saved, saved)
+        // The server lists ML-DSA-87 (COSE -50) first. The kept state holds the registration, which names the algorithm.
+        val registration = JSONObject(JSONObject(requireNotNull(phone.saved)).getJSONObject("sign_up").getString("credential"))
+        assertEquals(-50, registration.getJSONObject("response").getInt("publicKeyAlgorithm"))
 
         // The app ends: a new process restores the device from the kept state, with the file as written.
         val restarted = Phone(open.url, phone.identity, phone.signer)
@@ -387,7 +391,17 @@ class SignUpServerTest {
         model.finish()
         val codes = model.ui as? SignUpUi.RecoveryCodes ?: throw AssertionError(model.ui.toString())
         assertEquals(10, codes.codes.size)
-        assertTrue(requireNotNull(restarted.device).signedIn())
+        val signedUp = requireNotNull(restarted.device)
+        assertTrue(signedUp.signedIn())
+
+        // The ML-DSA-87 passkey in the file signs the device in again after the session ended.
+        signedUp.signOut()
+        assertFalse(signedUp.signedIn())
+        restarted.vault.files.open(Identities(restarted.identity), restarted.vault.files.fetch())
+        assertEquals(registration.getString("id"), storePasskeys(restarted).single().credentialId)
+        val passkey = accountPasskeys(signedUp.serverUrl(), restarted.vault.files.passkeys()).single()
+        signedUp.signInWithPasskey(restarted.passkeyClient(verified = true), restarted.vault.files.passkeyStores, passkey.store, passkey.name)
+        assertTrue(signedUp.signedIn())
     }
 
     @Test

@@ -120,6 +120,6 @@ class SaveConflictTest {
 
         val reader = FileStores()
         reader.open(file.id, file.label, documents.bytes.getValue(file.uri), identity)
-        assertEquals("hunter2\nusername: me\nurl: https://bank.example", reader.reveal(file.id, "bank.example"))
+        assertEquals("hunter2\nusername: me\nurl: https://bank.example", String(reader.reveal(file.id, "bank.example")))
     }
 }

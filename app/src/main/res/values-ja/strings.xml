@@ -515,6 +515,7 @@
     <string name="passkey_origin_mismatch">このサイトは、指定した依拠当事者のパスキーを使用できません。</string>
     <string name="passkey_excluded">このアカウントのパスキーはすでにストアにあります。</string>
     <string name="passkey_not_offered">pasejo はここではこのパスキーを提供しません。</string>
+    <string name="passkey_verification_required">このパスキーにはこの電話での本人確認が必要ですが、pasejo は確認を受け取っていません。</string>
     <string name="provider_service">pasejo パスキー</string>
     <string name="provider_sign_in_subtitle">パスキーでログイン</string>
     <string name="provider_create_subtitle">パスキーを作成</string>

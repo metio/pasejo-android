@@ -185,7 +185,7 @@ class FileEditingTest {
         env.finishAll()
         assertEquals(before + 1, env.authentications)
         assertFalse(env.core.edited("file-1"))
-        assertEquals("laptop", env.core.reveal("file-1", "mail"))
+        assertEquals("laptop", String(env.core.reveal("file-1", "mail")))
         assertEquals("mail", model.entry().name)
     }
 
@@ -347,7 +347,7 @@ class FileEditingTest {
         assertEquals(Route.FilesLocked(Tier.HARDWARE), model.ui.route)
         model.unlock()
         env.finishAll()
-        assertEquals("old", env.core.reveal("file-1", "mail"))
+        assertEquals("old", String(env.core.reveal("file-1", "mail")))
         assertFalse(env.core.edited("file-1"))
         val route = model.ui.route as Route.Entries
         assertEquals(listOf("mail"), route.store.secrets)
@@ -388,7 +388,7 @@ class FileEditingTest {
         assertEquals(listOf("Personal"), route.stores.map { it.label })
         assertEquals(listOf(personal), env.fileList.files)
         assertEquals(emptyList<String>(), env.docs.released)
-        assertEquals("pw", env.core.reveal("file-1", "mail"))
+        assertEquals("pw", String(env.core.reveal("file-1", "mail")))
     }
 
     @Test

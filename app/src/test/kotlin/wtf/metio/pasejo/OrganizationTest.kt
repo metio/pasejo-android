@@ -28,7 +28,7 @@ class OrganizationTest {
         val view = orgView().copy(
             members = orgView().members + MemberView("user-machine-123456", OrgRole.MEMBER, "", "", machine = true, devices = emptyList(), teams = emptyList()),
             teams = listOf(TeamView("team-ops", "Ops", listOf("user-alice", "user-bob", "user-gone-123456")), TeamView("team-unnamed-1", "", emptyList())),
-            pending = listOf(PendingDevice("device-3", "user-new-1234567", "", "", "", "EEEE", member = false, requested = 700u, attestation = null)),
+            pending = listOf(PendingDevice("device-3", "user-new-1234567", "", "", "", "EEEE", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)),
         )
         val org = shaped(view)
         assertEquals(listOf("Alice", "bob@example.com", "user-mac"), org.members.map { it.name })
@@ -44,7 +44,7 @@ class OrganizationTest {
     @Test
     fun pendingOwnersFallBackFromNameToEmailToShortId() {
         fun pending(name: String, email: String) =
-            PendingDevice("device-3", "user-new-1234567", email, name, "Laptop", "EEEE", member = false, requested = 700u, attestation = null)
+            PendingDevice("device-3", "user-new-1234567", email, name, "Laptop", "EEEE", approvalCode = "", member = false, requested = 700u, attestation = null, automatic = false)
         val view = orgView().copy(pending = listOf(pending("Carol", "carol@example.com"), pending("", "carol@example.com"), pending("", "")))
         assertEquals(listOf("Carol", "carol@example.com", "user-new"), shaped(view).pending.map { it.owner })
     }

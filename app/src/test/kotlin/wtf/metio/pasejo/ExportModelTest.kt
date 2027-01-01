@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,12 +13,18 @@ class ExportModelTest {
         override var exportForbidden = false
         val requested = mutableListOf<String>()
         val written = mutableMapOf<String, String>()
+
+        /** The array each write got, which the model still holds. */
+        val arrays = mutableListOf<ByteArray>()
+        var writeError: Throwable? = null
         var closed = false
 
         override fun createFile(name: String) {
             requested += name
         }
         override fun writeDocument(uri: String, bytes: ByteArray) {
+            arrays += bytes
+            writeError?.let { throw it }
             written[uri] = String(bytes)
         }
         override fun close() {
@@ -53,8 +60,28 @@ class ExportModelTest {
         val done = model.ui as ExportUi.Done
         assertEquals("Personal", done.label)
         assertEquals(1, done.rows)
-        assertEquals(listOf("bank"), done.export.withoutUrl)
-        assertEquals(listOf("code"), done.export.oneTimePasswords)
+        assertEquals(listOf("bank"), done.withoutUrl)
+        assertEquals(listOf("code"), done.oneTimePasswords)
+        assertCleared(env.arrays.single())
+    }
+
+    private fun assertCleared(bytes: ByteArray) {
+        assertTrue(bytes.isNotEmpty())
+        assertArrayEquals(ByteArray(bytes.size), bytes)
+    }
+
+    @Test
+    fun aFailedWriteKeepsTheFormAndClearsTheBytesToo() {
+        val (model, env) = model(personal)
+        model.start()
+        env.finishAll()
+        env.writeError = java.io.IOException("no space left")
+        model.export()
+        model.created("content://export.csv")
+        env.finishAll()
+        assertEquals("text ${R.string.export_failed} [text ${R.string.error_unexpected} []]", (model.ui as ExportUi.Form).problem)
+        assertTrue(env.written.isEmpty())
+        assertCleared(env.arrays.single())
     }
 
     @Test

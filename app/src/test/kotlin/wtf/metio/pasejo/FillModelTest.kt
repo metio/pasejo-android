@@ -9,7 +9,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileRefusal
-import wtf.metio.pasejo.core.FillCredential
 import wtf.metio.pasejo.core.FillMatch
 import wtf.metio.pasejo.core.MobileException
 
@@ -154,7 +153,7 @@ class FillModelTest {
     @Test
     fun aCredentialWithNothingForTheFormSaysSo() {
         val (model, env) = model()
-        env.fake.credential = FillCredential("", "", null, null)
+        env.fake.credential = Credential("", "", null, null)
         model.start()
         env.finishAll()
         model.choose(match("mail"))
@@ -178,7 +177,7 @@ class FillModelTest {
     fun valuesGoOnlyToFieldsTheFormHas() =
         assertEquals(
             listOf("p" to "hunter2"),
-            fillValues(Targets(null, "p", "o"), FillCredential("me", "hunter2", null, null)),
+            fillValues(Targets(null, "p", "o"), Credential("me", "hunter2", null, null)),
         )
 
     private val personal = StoreFile("file-1", "content://personal", "Personal")
@@ -306,7 +305,7 @@ class FillModelTest {
     @Test
     fun aFormWithOnlyACodeFieldAndNoCodeSaysTheEntryHasNoValue() {
         val (model, env) = model(targets = codeOnly)
-        env.fake.credential = FillCredential("me", "hunter2", null, null)
+        env.fake.credential = Credential("me", "hunter2", null, null)
         model.start()
         env.finishAll()
         model.choose(match("mail"))

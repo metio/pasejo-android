@@ -266,16 +266,15 @@ fun ExportFormScreen(
 /** The file is written: how many logins, what it leaves out, and how Google imports it. */
 @Composable
 fun ExportDoneScreen(ui: ExportUi.Done, onClose: () -> Unit) = Page(title = null) {
-    val export = ui.export
     Hero(stringResource(R.string.export_done_title), stringResource(R.string.export_done, ui.rows, ui.label))
-    if (export.withoutUrl.isNotEmpty()) {
-        Text(stringResource(R.string.export_without_url, export.withoutUrl.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
+    if (ui.withoutUrl.isNotEmpty()) {
+        Text(stringResource(R.string.export_without_url, ui.withoutUrl.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
     }
-    if (export.withoutPassword.isNotEmpty()) {
-        Text(stringResource(R.string.export_without_password, export.withoutPassword.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
+    if (ui.withoutPassword.isNotEmpty()) {
+        Text(stringResource(R.string.export_without_password, ui.withoutPassword.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
     }
-    if (export.oneTimePasswords.isNotEmpty()) {
-        Text(stringResource(R.string.export_without_otp, export.oneTimePasswords.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
+    if (ui.oneTimePasswords.isNotEmpty()) {
+        Text(stringResource(R.string.export_without_otp, ui.oneTimePasswords.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
     }
     Notice(stringResource(R.string.export_next), Tone.WARNING, Icons.Filled.Warning)
     Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_done)) }
