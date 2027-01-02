@@ -757,6 +757,7 @@
     <string name="approve_title">批准设备</string>
     <string name="approve_explanation">在新设备上打开 pasejo。扫描它显示的二维码，或在此输入它的批准码或完整指纹。只批准就在你面前的设备。</string>
     <string name="approve_field">批准码或指纹</string>
+    <string name="approve_confirm_subtitle">批准你的新设备</string>
     <string name="action_scan">扫描二维码</string>
     <string name="scan_description">正在寻找新设备二维码的相机</string>
     <string name="scan_camera_denied">pasejo 无法使用相机。也可以输入批准码。</string>

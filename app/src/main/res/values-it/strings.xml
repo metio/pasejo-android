@@ -757,6 +757,7 @@
     <string name="approve_title">Approva dispositivo</string>
     <string name="approve_explanation">Apri pasejo sul nuovo dispositivo. Scansiona il codice QR che mostra, oppure digita qui il suo codice di approvazione o l’impronta completa. Approva solo un dispositivo che hai davanti a te.</string>
     <string name="approve_field">Codice di approvazione o impronta</string>
+    <string name="approve_confirm_subtitle">Approva il tuo nuovo dispositivo</string>
     <string name="action_scan">Scansiona codice QR</string>
     <string name="scan_description">Fotocamera che cerca il codice QR del nuovo dispositivo</string>
     <string name="scan_camera_denied">pasejo non può usare la fotocamera. Puoi anche digitare il codice di approvazione.</string>

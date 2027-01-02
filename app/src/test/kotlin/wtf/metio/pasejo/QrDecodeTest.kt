@@ -3,6 +3,7 @@
 
 package wtf.metio.pasejo
 
+import androidx.camera.core.CameraState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -23,6 +24,16 @@ class QrDecodeTest {
             frame[y * stride + x] = if (dark) 20 else 230.toByte()
         }
         assertEquals(link, decodeQr(frame, side, side, stride))
+    }
+
+    @Test
+    fun aCameraThatStaysClosedEndsTheScan() {
+        val closed = listOf(
+            CameraState.ERROR_CAMERA_DISABLED, CameraState.ERROR_CAMERA_FATAL_ERROR, CameraState.ERROR_STREAM_CONFIG,
+            CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED, CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE,
+        )
+        for (code in closed) assertEquals("$code", true, keepsCameraClosed(CameraState.StateError.create(code)))
+        assertEquals(false, keepsCameraClosed(CameraState.StateError.create(CameraState.ERROR_OTHER_RECOVERABLE_ERROR)))
     }
 
     @Test

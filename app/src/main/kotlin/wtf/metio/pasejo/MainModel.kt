@@ -664,12 +664,32 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     private var accountPage: AccountPage? = null
 
-    /** The approval of the pending device [row], which belongs to the unlock after the [locks]th lock and goes with the next one. */
-    private data class Approval(val locks: Int, val row: PendingRow, val typed: String = "", val step: ApprovalStep = ApprovalStep.Typing())
+    /**
+     * The approval of the pending device [row] by the phone's device
+     * [owner]. It belongs to the unlock after the [locks]th lock and goes
+     * with the next one.
+     */
+    private data class Approval(
+        val owner: DeviceInterface,
+        val locks: Int,
+        val row: PendingRow,
+        val typed: String = "",
+        val step: ApprovalStep = ApprovalStep.Typing(),
+    )
 
     private var approval: Approval? = null
     private val pendingDevices = PendingDevices(env::now)
-    private var approvalNotice: String? = null
+
+    /** The pending devices a decision is on its way for. */
+    private val deciding = mutableSetOf<String>()
+
+    /** What became of the last decision about a pending device, for the stores screen alone. */
+    private sealed interface Decided {
+        data class Done(val notice: String) : Decided
+        data class Failed(val problem: String) : Decided
+    }
+
+    private var decided: Decided? = null
 
     /** What the repository form holds while no deploy key exists, or while the person edits it. */
     private data class RepositoryDraft(val label: String, val url: String, val branch: String, val path: String)
@@ -744,7 +764,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             settingsEditing = null
             teamOpen = null
             approval = null
-            approvalNotice = null
+            decided = null
         }
         val device = env.device
         val error = env.restoreError
@@ -774,6 +794,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         // Asked only once the route is drawn, since the answer draws again.
         foundingToAsk?.let(::askFounding)
         if (route is Route.Stores) askPending()
+    }
+
+    /** The open approval, which closes with the unlock it was opened in and once its device cannot ask the server. */
+    private fun approvalRoute(device: DeviceInterface?): Route.ApproveDevice? {
+        val current = approval?.takeIf { it.locks == env.locks && it.owner === device && inOrganization(device) }
+        approval = current
+        return current?.run { Route.ApproveDevice(row.device, row.label, row.requested, typed, step, env.hasCamera) }
     }
 
     /** Whether the server can be asked about the organization: the device is signed in, joined and its stores are open. */
@@ -962,13 +989,6 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * its own, and shows what the previous load left meanwhile. A failed
      * load is not retried until asked.
      */
-    /** The open approval, which closes with the unlock it was opened in and once the server cannot be asked. */
-    private fun approvalRoute(device: DeviceInterface?): Route.ApproveDevice? {
-        val current = approval?.takeIf { it.locks == env.locks && inOrganization(device) }
-        approval = current
-        return current?.run { Route.ApproveDevice(row.device, row.label, row.requested, typed, step, env.hasCamera) }
-    }
-
     private fun orgRoute(device: DeviceInterface?): Route? {
         if (device == null || !inOrganization(device)) {
             closeOrganization()
@@ -1367,7 +1387,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             unlockSeconds = env.unlockSeconds(),
             // A new device would replace the saved one that failed to restore.
             canConnect = device == null && restoreError == null,
-            problem = saveProblem,
+            problem = saveProblem ?: (decided as? Decided.Failed)?.problem,
             signIn = signIn,
             restoreFailed = restoreError != null,
             join = joinProblem != null,
@@ -1376,7 +1396,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             organization = inOrganization(device),
             report = env.orgReport,
             pending = if (inOrganization(device)) pendingDevices.rows(env.locks) else emptyList(),
-            approvalNotice = approvalNotice,
+            approvalNotice = (decided as? Decided.Done)?.notice,
         )
     }
 
@@ -1507,62 +1527,71 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         transferred = null
         saveProblem = null
-        approvalNotice = null
         render()
     }
 
     /** Opens the approval of a listed pending device; one the organization approves by itself needs none. */
     fun openPending(device: String) {
+        val owner = env.device ?: return
         val listed = (ui.route as? Route.Stores)?.pending ?: return
-        val row = listed.firstOrNull { it.device == device && !it.automatic } ?: return
-        approval = Approval(env.locks, row)
-        approvalNotice = null
+        val row = listed.firstOrNull { it.device == device && !it.automatic && it.device !in deciding } ?: return
+        approval = Approval(owner, env.locks, row)
+        decided = null
         saveProblem = null
         render()
     }
 
     /** Keeps what the person typed of the new device's code; typing puts the last problem away. */
-    fun typeApproval(text: String) = approving<ApprovalStep.Typing> { it.copy(typed = text, step = ApprovalStep.Typing()) }
+    fun typeApproval(text: String) {
+        approving<ApprovalStep.Typing> { it.copy(typed = text, step = ApprovalStep.Typing()) }
+    }
 
     fun startScan() {
         if (env.hasCamera) approving<ApprovalStep.Typing> { it.copy(step = ApprovalStep.Scanning) }
     }
 
-    fun stopScan() = approving<ApprovalStep.Scanning> { it.copy(step = ApprovalStep.Typing()) }
+    fun stopScan() {
+        approving<ApprovalStep.Scanning> { it.copy(step = ApprovalStep.Typing()) }
+    }
 
     /** The person did not allow the camera, or none opens. */
     fun cameraUnavailable() {
-        val refused = ApprovalStep.Typing(env.text(R.string.scan_camera_denied))
-        approving<ApprovalStep> { if (it.step == ApprovalStep.Sending) it else it.copy(step = refused) }
+        val unavailable = ApprovalStep.Typing(env.text(R.string.scan_camera_denied))
+        when (approval?.step) {
+            is ApprovalStep.Typing -> approving<ApprovalStep.Typing> { it.copy(step = unavailable) }
+            ApprovalStep.Scanning -> approving<ApprovalStep.Scanning> { it.copy(step = unavailable) }
+            ApprovalStep.Confirming, ApprovalStep.Sending, null -> Unit
+        }
     }
 
-    /** Changes the open approval while it stands at the step `S`. */
-    private inline fun <reified S : ApprovalStep> approving(change: (Approval) -> Approval) {
-        val current = approval?.takeIf { it.step is S } ?: return
-        val changed = change(current)
+    /** Changes the open approval while it stands at the step `S`, and returns what it became. */
+    private inline fun <reified S : ApprovalStep> approving(change: (Approval) -> Approval): Approval? {
+        val changed = change(approval?.takeIf { it.step is S } ?: return null)
         approval = changed
         val shown = ui.route as? Route.ApproveDevice
         // Drawn at once, since a typed letter must not wait for a request; after a lock the route closes instead.
         if (shown != null && env.locks == changed.locks) ui = ui.copy(route = shown.copy(typed = changed.typed, step = changed.step)) else render()
+        return changed
     }
 
     /**
      * Takes the text of a QR code the camera read and says whether the
-     * camera is done: a link of the chosen device is sent for approval at
-     * once, and one of another device or organization approves nothing.
+     * camera is done: a link of the chosen device asks the person to
+     * authenticate for the approval, and one of another device or
+     * organization approves nothing.
      */
     fun scanned(text: String): Boolean {
         val current = approval?.takeIf { it.step == ApprovalStep.Scanning } ?: return true
         // The device must not be read while a request holds it; the next frame tries again.
         if (working) return false
-        val problem = when (checkScan(approvalLinkOf(text), env.device?.organization(), current.row.device)) {
+        val problem = when (checkScan(approvalLinkOf(text), current.owner.organization(), current.row.device)) {
             ScanCheck.NotALink -> return false
             ScanCheck.Matches -> null
             ScanCheck.OtherDevice -> R.string.scan_other_device
             ScanCheck.OtherOrganization -> R.string.scan_other_organization
         }
         if (problem == null) {
-            approve(current, text)
+            approve(approving<ApprovalStep.Scanning> { it.copy(step = ApprovalStep.Confirming) }, text)
         } else {
             approving<ApprovalStep.Scanning> { it.copy(step = ApprovalStep.Typing(env.text(problem))) }
         }
@@ -1571,60 +1600,91 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** Approves the device whose code or fingerprint the person typed. */
     fun approveTyped() {
-        val current = approval?.takeIf { it.step is ApprovalStep.Typing && it.typed.isNotBlank() } ?: return
-        approve(current, current.typed)
+        val typed = approval?.typed?.takeIf { it.isNotBlank() } ?: return
+        approve(approving<ApprovalStep.Typing> { it.copy(step = ApprovalStep.Confirming) }, typed)
     }
 
-    /** Has the core compare `proof` with the keys the server lists for the device and sign its approval. */
-    private fun approve(current: Approval, proof: String) = decide(current.row.device, { device ->
-        device.administerOrg(OrgChange.ApproveDevice(current.row.device, proof))
-    }) { outcome ->
-        when (outcome) {
-            ChangeOutcome.Recorded -> R.string.approved_notice
-            is ChangeOutcome.Proposed -> R.string.approval_proposed
+    /**
+     * Authenticates, since the device key signs without asking while the
+     * stores are open and the approved device gets lasting access, and has
+     * the core compare `proof` with the keys the server lists for the
+     * device and sign its approval. Nothing is signed when the approval the
+     * prompt was opened for is no longer the one in front: after a lock,
+     * Back or another device in the app.
+     */
+    private fun approve(confirming: Approval?, proof: String) {
+        if (confirming?.step != ApprovalStep.Confirming) return
+        env.confirm(R.string.approve_confirm_subtitle) { answer ->
+            if (approval !== confirming || env.locks != confirming.locks || env.device !== confirming.owner) return@confirm
+            answer.onFailure { error ->
+                val problem = if (error is AuthenticationCancelled) null else env.describe(error)
+                approving<ApprovalStep.Confirming> { it.copy(step = ApprovalStep.Typing(problem)) }
+            }
+            answer.onSuccess {
+                approving<ApprovalStep.Confirming> { it.copy(step = ApprovalStep.Sending) }
+                decide(confirming.owner, confirming.row.device) { device ->
+                    when (device.administerOrg(OrgChange.ApproveDevice(confirming.row.device, proof))) {
+                        ChangeOutcome.Recorded -> R.string.approved_notice
+                        is ChangeOutcome.Proposed -> R.string.approval_proposed
+                    }
+                }
+            }
         }
     }
 
-    /** Refuses a pending device the person does not recognize, from the stores screen or from its approval. */
-    fun refuse(device: String) = decide(device, { it.refuseDevice(device) }) { R.string.refused_notice }
+    /**
+     * Refuses a pending device the person does not recognize, from the
+     * stores screen or from its approval. It gives nobody access, so it
+     * asks for no authentication.
+     */
+    fun refuse(device: String) {
+        val owner = env.device ?: return
+        if (device in deciding) return
+        if (approval != null) approving<ApprovalStep.Typing> { it.copy(step = ApprovalStep.Sending) } ?: return
+        decide(owner, device) {
+            it.refuseDevice(device)
+            R.string.refused_notice
+        }
+    }
 
     /**
-     * Runs `task`, which decides about the pending device `pending`, as one
-     * request. The stores screen shows the `notice` of a success; a failure
-     * shows on the screen the decision was made on. A lock meanwhile wins:
-     * the answer is dropped, and the next unlock reads the list afresh.
+     * Runs `task`, which decides about the pending device `pending` and
+     * answers with the notice of its success, as a request that waits for
+     * the ones before it. Nothing is decided once the stores locked. The
+     * stores screen shows what became of it, and the approval screen the
+     * failure of a decision made there. A lock while it runs wins: the
+     * answer is dropped, and the next unlock reads the list afresh.
      */
-    private fun <T : Any> decide(pending: String, task: (DeviceInterface) -> T, notice: (T) -> Int) {
-        if (working) return
-        val device = env.device
-        if (device == null || !env.unlocked()) return render()
+    private fun decide(owner: DeviceInterface, pending: String, task: (DeviceInterface) -> Int) {
         val locks = env.locks
-        approval = approval?.copy(step = ApprovalStep.Sending)
-        approvalNotice = null
+        val sending = approval
+        deciding += pending
+        decided = null
         saveProblem = null
-        // Drawn without render(), which could ask for the list ahead of the decision.
-        approvalRoute(device)?.let { ui = MainUi(route = it) }
         work({
-            var decided: T? = null
+            if (env.locks != locks || !owner.unlocked()) throw MobileException.Locked()
+            var notice: Int? = null
             try {
-                env.persisting { task(device).also { decided = it } }
+                env.persisting { task(owner).also { notice = it } }
             } catch (error: Exception) {
                 // Only the save failed: the server took the decision.
-                decided ?: throw error
+                notice ?: throw error
             }
         }) { result ->
-            if (env.locks != locks || env.device !== device) return@work render()
+            deciding -= pending
+            if (env.locks != locks || env.device !== owner) return@work render()
+            pendingDevices.expire(locks, settled = pending.takeIf { result.isSuccess })
+            val open = sending != null && approval === sending
             result.onSuccess {
-                pendingDevices.expire(locks, settled = pending)
-                approval = null
-                approvalNotice = env.text(notice(it))
+                if (open) approval = null
+                // The failure of another decision stays until it was seen.
+                if (decided !is Decided.Failed) decided = Decided.Done(env.text(it))
             }
             result.onFailure {
-                pendingDevices.expire(locks)
-                val open = approval
-                if (open == null) saveProblem = env.describe(it) else approval = open.copy(step = ApprovalStep.Typing(env.describe(it)))
+                if (open) approval = sending?.copy(step = ApprovalStep.Typing(env.describe(it))) else decided = Decided.Failed(env.describe(it))
             }
-            render()
+            // Any other screen may show a value that a redraw hides.
+            if (ui.route is Route.Stores || ui.route is Route.ApproveDevice) render()
         }
     }
 
@@ -2187,7 +2247,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     fun openStore(open: StoreView) {
         store = open
-        approvalNotice = null
+        decided = null
         recipientsOpen = false
         transfer = null
         transferred = null

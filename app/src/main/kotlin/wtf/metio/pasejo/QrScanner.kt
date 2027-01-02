@@ -4,6 +4,7 @@
 package wtf.metio.pasejo
 
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -24,6 +25,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -44,6 +47,14 @@ fun decodeQr(luminance: ByteArray, width: Int, height: Int, rowStride: Int): Str
 } catch (_: ReaderException) {
     null
 }
+
+/**
+ * Whether the camera stays dark after `error` until the person acts: a
+ * device policy or a fault keeps it closed, or another app holds it. CameraX
+ * opens it again by itself after any other error.
+ */
+fun keepsCameraClosed(error: CameraState.StateError): Boolean = error.type == CameraState.ErrorType.CRITICAL ||
+    error.code == CameraState.ERROR_CAMERA_IN_USE || error.code == CameraState.ERROR_MAX_CAMERAS_IN_USE
 
 /**
  * The camera's picture while it looks for a new device's approval link;
@@ -75,21 +86,34 @@ fun QrScanner(onLink: (String) -> Boolean, onUnavailable: () -> Unit) {
                 }
             }
         }
+        var state: LiveData<CameraState>? = null
+        var before: CameraState? = null
+        // A camera that cannot open says so here, after it was bound. The
+        // first state may still be the one an earlier scan ended with.
+        val observer = Observer<CameraState> { current ->
+            val error = current.error
+            if (searching && current !== before && error != null && keepsCameraClosed(error)) unavailable()
+        }
         val provider = ProcessCameraProvider.getInstance(context)
         provider.addListener({
             if (!searching) return@addListener
             try {
                 val cameras = provider.get()
                 val facing = listOf(CameraSelector.DEFAULT_BACK_CAMERA, CameraSelector.DEFAULT_FRONT_CAMERA).first(cameras::hasCamera)
+                val states = cameras.getCameraInfo(facing).cameraState
+                before = states.value
                 cameras.bindToLifecycle(owner, facing, preview, analysis)
+                states.observe(owner, observer)
+                state = states
             } catch (_: Exception) {
-                // No camera to open, or one a device policy turned off: the code can still be typed.
+                // No camera to bind: the code can still be typed.
                 unavailable()
             }
         }, main)
         onDispose {
             searching = false
             analysis.clearAnalyzer()
+            state?.removeObserver(observer)
             if (provider.isDone) runCatching { provider.get().unbind(preview, analysis) }
             worker.shutdown()
         }

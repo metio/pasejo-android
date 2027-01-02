@@ -759,6 +759,7 @@
     <string name="approve_title">Approve device</string>
     <string name="approve_explanation">Open pasejo on the new device. Scan the QR code it shows, or type its approval code or whole fingerprint here. Approve only a device you have in front of you.</string>
     <string name="approve_field">Approval code or fingerprint</string>
+    <string name="approve_confirm_subtitle">Approve your new device</string>
     <string name="action_scan">Scan QR code</string>
     <string name="scan_description">Camera looking for the new device\'s QR code</string>
     <string name="scan_camera_denied">pasejo cannot use the camera. Typing the approval code works too.</string>

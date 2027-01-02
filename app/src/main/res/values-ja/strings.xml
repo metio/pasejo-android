@@ -757,6 +757,7 @@
     <string name="approve_title">デバイスの承認</string>
     <string name="approve_explanation">新しいデバイスで pasejo を開きます。表示された QR コードを読み取るか、承認コードまたはフィンガープリント全体をここに入力してください。手元にあるデバイスだけを承認してください。</string>
     <string name="approve_field">承認コードまたはフィンガープリント</string>
+    <string name="approve_confirm_subtitle">新しいデバイスを承認します</string>
     <string name="action_scan">QR コードを読み取る</string>
     <string name="scan_description">新しいデバイスの QR コードを探しているカメラ</string>
     <string name="scan_camera_denied">pasejo はカメラを使用できません。承認コードを入力しても承認できます。</string>

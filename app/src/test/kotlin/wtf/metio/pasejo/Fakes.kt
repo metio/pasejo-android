@@ -1533,8 +1533,12 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     var confirmation: Result<Unit>? = Result.success(Unit)
     val prompts = ArrayDeque<(Result<Unit>) -> Unit>()
     var confirmations = 0
+
+    /** What the last authentication said it was for. */
+    var confirmedFor: Int? = null
     override fun confirm(subtitle: Int, done: (Result<Unit>) -> Unit) {
         confirmations++
+        confirmedFor = subtitle
         confirmation?.let(done) ?: prompts.addLast(done)
     }
 

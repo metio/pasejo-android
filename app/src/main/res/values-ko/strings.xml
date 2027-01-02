@@ -757,6 +757,7 @@
     <string name="approve_title">기기 승인</string>
     <string name="approve_explanation">새 기기에서 pasejo를 여세요. 표시된 QR 코드를 스캔하거나 승인 코드 또는 전체 지문을 여기에 입력하세요. 지금 앞에 있는 기기만 승인하세요.</string>
     <string name="approve_field">승인 코드 또는 지문</string>
+    <string name="approve_confirm_subtitle">새 기기를 승인합니다</string>
     <string name="action_scan">QR 코드 스캔</string>
     <string name="scan_description">새 기기의 QR 코드를 찾는 카메라</string>
     <string name="scan_camera_denied">pasejo가 카메라를 사용할 수 없습니다. 승인 코드를 입력해도 됩니다.</string>

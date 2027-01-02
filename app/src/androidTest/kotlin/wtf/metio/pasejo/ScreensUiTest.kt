@@ -930,9 +930,10 @@ class ScreensUiTest {
         route = route.copy(canScan = true, step = ApprovalStep.Typing("no match"))
         compose.onNodeWithTag("scan").assertExists()
         compose.onNodeWithText("no match").assertExists()
-        route = route.copy(step = ApprovalStep.Sending)
-        compose.onNodeWithTag("approve-typed").assertIsNotEnabled()
-        compose.onNodeWithTag("approval-field").assertIsNotEnabled()
+        for (step in listOf(ApprovalStep.Confirming, ApprovalStep.Sending)) {
+            route = route.copy(step = step)
+            for (tag in listOf("approve-typed", "approval-field", "scan", "refuse")) compose.onNodeWithTag(tag).assertIsNotEnabled()
+        }
     }
 
     @Test

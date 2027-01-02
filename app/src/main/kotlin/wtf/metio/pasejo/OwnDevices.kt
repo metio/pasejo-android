@@ -25,7 +25,10 @@ sealed interface ApprovalStep {
     /** The camera looks for the new device's QR code. */
     data object Scanning : ApprovalStep
 
-    /** The server is being asked. */
+    /** The person authenticates for the approval. */
+    data object Confirming : ApprovalStep
+
+    /** The decision is on its way to the server. */
     data object Sending : ApprovalStep
 }
 

@@ -757,6 +757,7 @@
     <string name="approve_title">Gerät freigeben</string>
     <string name="approve_explanation">Öffne pasejo auf dem neuen Gerät. Scanne den QR-Code, den es zeigt, oder gib hier seinen Freigabecode oder den ganzen Fingerabdruck ein. Gib nur ein Gerät frei, das du vor dir hast.</string>
     <string name="approve_field">Freigabecode oder Fingerabdruck</string>
+    <string name="approve_confirm_subtitle">Dein neues Gerät freigeben</string>
     <string name="action_scan">QR-Code scannen</string>
     <string name="scan_description">Kamera, die den QR-Code des neuen Geräts sucht</string>
     <string name="scan_camera_denied">pasejo kann die Kamera nicht verwenden. Den Freigabecode einzugeben funktioniert auch.</string>

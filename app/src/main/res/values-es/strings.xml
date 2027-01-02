@@ -757,6 +757,7 @@
     <string name="approve_title">Aprobar dispositivo</string>
     <string name="approve_explanation">Abre pasejo en el dispositivo nuevo. Escanea el código QR que muestra o escribe aquí su código de aprobación o su huella completa. Aprueba solo un dispositivo que tengas delante.</string>
     <string name="approve_field">Código de aprobación o huella</string>
+    <string name="approve_confirm_subtitle">Aprueba tu dispositivo nuevo</string>
     <string name="action_scan">Escanear código QR</string>
     <string name="scan_description">Cámara que busca el código QR del dispositivo nuevo</string>
     <string name="scan_camera_denied">pasejo no puede usar la cámara. También puedes escribir el código de aprobación.</string>

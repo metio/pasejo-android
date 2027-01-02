@@ -757,6 +757,7 @@
     <string name="approve_title">Approuver l’appareil</string>
     <string name="approve_explanation">Ouvrez pasejo sur le nouvel appareil. Scannez le code QR qu’il affiche, ou saisissez ici son code d’approbation ou son empreinte complète. N’approuvez qu’un appareil que vous avez devant vous.</string>
     <string name="approve_field">Code d’approbation ou empreinte</string>
+    <string name="approve_confirm_subtitle">Approuver votre nouvel appareil</string>
     <string name="action_scan">Scanner le code QR</string>
     <string name="scan_description">Caméra qui cherche le code QR du nouvel appareil</string>
     <string name="scan_camera_denied">pasejo ne peut pas utiliser la caméra. Vous pouvez aussi saisir le code d’approbation.</string>
