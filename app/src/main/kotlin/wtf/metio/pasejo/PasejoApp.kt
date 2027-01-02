@@ -69,8 +69,15 @@ class PasejoApp : Application() {
      */
     @Volatile
     var orgReport: OrgChangeReport? = null
+
+    /** What the verifications of the audit trails said, kept here since one outlives the activity that started it. */
+    @Volatile
+    var auditChecks: AuditChecks? = null
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
+
+    /** Verifies audit trails on a thread of its own, for as long as a long trail takes. */
+    val audits = AuditLane(Executors.newSingleThreadExecutor(), { main.post(it) }, ::save)
 
     /**
      * Called on the main thread when the stores locked or the managed
@@ -338,11 +345,16 @@ class PasejoApp : Application() {
     fun forgetServer() {
         lock()
         runCatching { device?.signOut() }
-        device = null
+        // A save beside this request, as after a verification, would write
+        // the forgotten state back after its file is gone.
+        synchronized(this) {
+            device = null
+            states.delete()
+        }
         orgReport = null
+        auditChecks = null
         policy = null
         restoreError = null
-        states.delete()
     }
 
     /**

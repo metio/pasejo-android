@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         prompt?.cancel()
+        model.leave()
         super.onDestroy()
     }
 
@@ -251,6 +252,7 @@ class MainActivity : ComponentActivity() {
                 approvalNotice = current.approvalNotice,
                 onApprovePending = model::openPending,
                 onRefusePending = model::refuse,
+                onAudit = if (current.audit) model::openAudit else null,
             )
             is Route.ApproveDevice -> ApproveDeviceScreen(
                 current,
@@ -313,6 +315,16 @@ class MainActivity : ComponentActivity() {
                 current.review,
                 current.sending,
                 onConfirm = model::confirmSettings,
+                onBack = model::back,
+            )
+            is Route.Audit -> AuditScreen(
+                current,
+                onTab = model::selectAudit,
+                onVerify = model::verifyAudit,
+                onMore = model::moreAudit,
+                onNewest = model::newestAudit,
+                onRefresh = model::refreshAudit,
+                onRetry = model::retryAudit,
                 onBack = model::back,
             )
             is Route.Entries -> EntriesScreen(
@@ -467,6 +479,7 @@ class MainActivity : ComponentActivity() {
             passkey.name,
         )
         override fun askServer(done: (Result<ServerInfo>) -> Unit) = app.askServer(done)
+        override val audits: AuditLane get() = app.audits
         override fun createDocument(name: String) = createFile.launch(name)
         override fun startImport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_IMPORT))
         override fun startExport() = startActivity(GoogleActivity.intent(this@MainActivity, GoogleActivity.MODE_EXPORT))
@@ -475,6 +488,12 @@ class MainActivity : ComponentActivity() {
             get() = app.orgReport
             set(report) {
                 app.orgReport = report
+            }
+        override fun phrase(error: Throwable) = phraseOf(error)
+        override var auditChecks: AuditChecks?
+            get() = app.auditChecks
+            set(checks) {
+                app.auditChecks = checks
             }
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()

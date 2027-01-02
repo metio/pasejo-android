@@ -135,7 +135,10 @@ private fun <F> Platform.prepared(fetch: () -> F, done: (Result<Unit>) -> Unit, 
  * start. A failing save is reported, behind the failure of `work` if both
  * fail.
  */
-fun <T> Platform.persisting(work: () -> T): T {
+fun <T> Platform.persisting(work: () -> T): T = saving(::save, work)
+
+/** Runs `work`, then `save` whatever the outcome; see [persisting]. */
+fun <T> saving(save: () -> Unit, work: () -> T): T {
     val outcome = runCatching(work)
     try {
         save()

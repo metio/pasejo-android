@@ -24,10 +24,16 @@ fun Activity.secure() {
     setRecentsScreenshotEnabled(false)
 }
 
-/** A message for an error, without the internals of unexpected ones; see [errorText]. */
-fun Activity.describe(error: Throwable): String {
+/** What to say about an error, without the internals of unexpected ones, which the log gets; see [errorText]. */
+fun phraseOf(error: Throwable): Phrase {
     val (text, args) = errorText(error)
     if (text == R.string.error_unexpected) Log.w("pasejo", "unexpected error", error)
+    return Phrase(text, args)
+}
+
+/** [phraseOf] an error as a message in the activity's language. */
+fun Activity.describe(error: Throwable): String {
+    val (text, args) = phraseOf(error)
     return getString(text, *args.map(::worded).toTypedArray())
 }
 

@@ -35,6 +35,8 @@ module routes {
     settingsStep: str,
     // a team of the organization, on top of its screen; it leaves with a lock
     teamOpen: bool,
+    // the audit screen, which needs the device joined and no open store
+    auditOpen: bool,
     // the approval of a pending device of the person, which leaves with a
     // lock: "" without one, "typing" or "scanning"
     approval: str,
@@ -79,7 +81,7 @@ module routes {
 
   pure val NAVIGABLE = Set(
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
-    "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
+    "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview", "Audit",
     "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
   )
 
@@ -132,12 +134,15 @@ module routes {
       // syncRoute forgets a Sync section whose store is no longer listed, and
       // orgRoute and approvalRoute close their screens once the server cannot answer for them
       val s1 = s0.with("syncStore", false)
-      val s = if (s1.phoneOpen or (s1.device == "joined" and opened(s1).contains("server"))) s1 else closeOrganization(s1).with("approval", "")
+      val s2 = if (s1.phoneOpen or (s1.device == "joined" and opened(s1).contains("server"))) s1 else closeOrganization(s1).with("approval", "")
+      // auditRoute closes its screen once nobody is signed in to ask for the trails
+      val s = if (s2.phoneOpen or s2.device == "joined") s2 else s2.with("auditOpen", false)
       if (s.phoneOpen) { s: s, route: "ThisPhone" }
       else if (s.orgOpen and s.device == "joined" and opened(s).contains("server")) {
         s: s,
         route: if (s.teamOpen) "OrgTeam" else if (not(s.settingsOpen)) "Organization" else if (s.settingsStep == "review") "SettingsReview" else "OrganizationSettings",
       }
+      else if (s.auditOpen) { s: s, route: "Audit" }
       else if (s.approval != "") { s: s, route: "ApproveDevice" }
       else if (s.store == "") { s: s, route: "Stores" }
       else if (not(opened(s).contains(s.store))) {
@@ -148,13 +153,13 @@ module routes {
       else if (s.recipientDraft) { s: s, route: "AddRecipient" }
       else {
         // a stored secret's draft leaves as soon as copying is forbidden
-        val s2 = if (s.draft == "edit" and not(s.allowCopy)) s.with("draft", "") else s
-        if (s2.draft != "") { s: s2, route: "EditSecret" }
-        else if (s2.recipientsOpen and editor(s2.store)) { s: s2, route: "Recipients" }
+        val s3 = if (s.draft == "edit" and not(s.allowCopy)) s.with("draft", "") else s
+        if (s3.draft != "") { s: s3, route: "EditSecret" }
+        else if (s3.recipientsOpen and editor(s3.store)) { s: s3, route: "Recipients" }
         // a transfer closes with its last target, and a move once its source takes no writes
-        else if (s2.transfer != "" and targets(s2) != Set() and (s2.transfer == "copy" or writable(s2, s2.store))) { s: s2, route: "Transfer" }
-        else if (s2.entry) { s: s2.with("transfer", ""), route: "Entry" }
-        else { s: s2, route: "Entries" }
+        else if (s3.transfer != "" and targets(s3) != Set() and (s3.transfer == "copy" or writable(s3, s3.store))) { s: s3, route: "Transfer" }
+        else if (s3.entry) { s: s3.with("transfer", ""), route: "Entry" }
+        else { s: s3, route: "Entries" }
       }
     }
 
@@ -205,6 +210,7 @@ module routes {
     else if (s.settingsStep == "review") s.with("settingsStep", "draft")
     else if (s.settingsOpen) s.with("settingsOpen", false).with("settingsStep", "")
     else if (s.orgOpen) closeOrganization(s)
+    else if (s.auditOpen) s.with("auditOpen", false)
     else if (s.approval != "") s.with("approval", "")
     else if (s.conflicts) s.with("conflicts", false)
     else if (s.transfer != "") s.with("transfer", "")
@@ -320,7 +326,7 @@ module routes {
       // reset() keeps the draft, the recipient draft and the conflicts;
       // the locked screen it is offered on forgot them already
       s.with("adding", false).with("creating", false).with("migrating", false).with("repositoryOpen", false).with("repositoryEditing", false)
-        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "").with("store", "")
+        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("auditOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "").with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
         .with("pending", false)
@@ -329,6 +335,7 @@ module routes {
     else if (a == "openFile") openStore(s, "file")
     else if (a == "openRepo") openStore(s, "repo")
     else if (a == "openPhone") s.with("phoneOpen", true)
+    else if (a == "openAudit") s.with("auditOpen", true)
     else if (ORGANIZATION_ACTIONS.contains(a)) organizationAct(a, s)
     else if (APPROVAL_ACTIONS.contains(a)) approvalAct(a, s)
     else if (a == "openSync") s.with("syncStore", true)
@@ -387,6 +394,7 @@ module routes {
       Set("lock", "addFile", "newFile", "openPhone", "addRepository", "importCsv", "exportCsv")
         .union(when(open.contains("server"), Set("openServer")))
         .union(when(s.device == "joined" and open.contains("server"), Set("openOrg")))
+        .union(when(s.device == "joined", Set("openAudit")))
         .union(when(s.device == "joined" and open.contains("server") and s.pendingDevices > 0, Set("openPending", "refuse")))
         .union(when(open.contains("file"), Set("openFile")))
         .union(when(open.contains("repo"), Set("openRepo")))
@@ -472,7 +480,7 @@ module routes {
     nondet pendingDevices = Set(0, 2).oneOf()
     begin({
       adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-      connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+      connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, auditOpen: false, approval: "",
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
       device: device, files: files, period: period,
@@ -511,7 +519,7 @@ module routes {
   val storesIsTheTop = route == "Stores" implies all {
     s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft), s.transfer == "",
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
-    not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), s.approval == "",
+    not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), not(s.auditOpen), s.approval == "",
   }
 
   /** The server's store holds no draft while its view says it takes no writes. */
@@ -524,7 +532,7 @@ module routes {
   pure val OPENERS = Set(
     "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openTeam", "openSettings", "reviewSettings", "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
-    "openCopy", "openMove", "openPending",
+    "openCopy", "openMove", "openPending", "openAudit",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
@@ -533,6 +541,9 @@ module routes {
 
   /** The organization's screens show only while the server device is joined and its stores are open. */
   val organizationNeedsServer = Set("Organization", "OrgTeam", "OrganizationSettings", "SettingsReview").contains(route) implies (s.device == "joined" and opened(s).contains("server"))
+
+  /** The audit screen shows only while the server device is joined, whichever stores are open. */
+  val auditNeedsServer = route == "Audit" implies s.device == "joined"
 
   /** No team is open while the stores are closed, or without the organization below it. */
   val noTeamWhileLocked = s.teamOpen implies (unlocked(s) and s.orgOpen)
@@ -554,6 +565,7 @@ module routes {
     storeScreensShowOpenStores,
     noServerDraftWithoutGrant,
     organizationNeedsServer,
+    auditNeedsServer,
     noTeamWhileLocked,
     approvalNeedsServer,
   }
@@ -585,6 +597,8 @@ module routes {
   val movedIntoServer = lastAction == "transferToServer" and route == "Entries"
   val movedIntoRepo = lastAction == "transferToRepo" and route == "Entries"
   val organizationAfterUnlock = lastAction == "unlock" and route == "Organization"
+  val auditShown = route == "Audit"
+  val auditAfterUnlock = lastAction == "unlock" and route == "Audit"
   val settingsReviewed = lastAction == "settingsRecorded" and previous == "SettingsReview" and route == "OrganizationSettings"
   val settingsAfterUnlock = lastAction == "unlock" and route == "OrganizationSettings" and s.settingsStep == ""
 }

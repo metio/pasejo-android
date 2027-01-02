@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.ArchiveExport
 import wtf.metio.pasejo.core.ArchiveSink
+import wtf.metio.pasejo.core.AuditEventView
 import wtf.metio.pasejo.core.AuditPageView
 import wtf.metio.pasejo.core.AuditVerification
 import wtf.metio.pasejo.core.InvitationToken
@@ -177,6 +178,20 @@ fun OrgAdminView.with(change: OrgChange): OrgAdminView = when (change) {
     else -> unused()
 }
 
+/** An audit trail of `count` events, numbered from 1. */
+fun trail(count: Int): List<AuditEventView> = (1..count).map { auditEvent(it.toULong()) }
+
+fun auditEvent(
+    seq: ULong,
+    actorUser: String? = "user-me",
+    actorName: String? = "Me",
+    actorDevice: String? = null,
+    action: String = "object.read",
+    outcome: String = "ok",
+    store: String? = null,
+    detail: String? = null,
+) = AuditEventView(seq, 1_000u + seq, actorUser, actorName, actorDevice, action, outcome, store, detail)
+
 /** A device of the phone's own person that waits for approval, as the server lists it. */
 fun ownPending(device: String, label: String = "Laptop", requested: ULong = 700u, automatic: Boolean = false) = PendingDevice(
     device, "user-me", "me@example.com", "", label, FAKE_FINGERPRINT, digest = "digest-$device",
@@ -272,6 +287,48 @@ class FakeDevice : DeviceInterface {
     private fun call(name: String) {
         if (held && !insideRequest) outsideCalls += name
     }
+
+    /** The audit trails the server keeps; [trail] makes one of a few events. */
+    val trails = mutableMapOf(AuditTab.ORGANIZATION to trail(3), AuditTab.ACCOUNT to trail(2))
+
+    /** What a page of each trail throws while it is set. */
+    val auditErrors = mutableMapOf<AuditTab, Throwable>()
+
+    /** The pages read, in order, by their trail and the event they start after. */
+    val auditReads = mutableListOf<Pair<AuditTab, Long>>()
+    var periods = listOf(OfflineReadPeriod(100u, 200u))
+    var periodReads = 0
+
+    /** What a verification of each trail answers; a success also changes [state], as the trust point does. */
+    val verifications = mutableMapOf(
+        AuditTab.ORGANIZATION to Result.success(AuditVerification(3u, 1u, 1u, 3u, 7u, 2u)),
+        AuditTab.ACCOUNT to Result.success(AuditVerification(2u, 1u, 0u, 2u, null, null)),
+    )
+    val verified = mutableListOf<AuditTab>()
+
+    private fun auditPage(tab: AuditTab, since: ULong, limit: UInt): AuditPageView {
+        call("auditPage")
+        auditReads += tab to since.toLong()
+        auditErrors[tab]?.let { throw it }
+        val after = trails.getValue(tab).filter { it.seq > since }
+        val page = after.take(limit.toInt())
+        return AuditPageView(page, page.lastOrNull()?.seq?.takeIf { after.size > page.size })
+    }
+    override fun orgAuditPage(since: ULong, limit: UInt) = auditPage(AuditTab.ORGANIZATION, since, limit)
+    override fun accountAuditPage(since: ULong, limit: UInt) = auditPage(AuditTab.ACCOUNT, since, limit)
+    override fun offlineReadPeriods(): List<OfflineReadPeriod> {
+        call("offlineReadPeriods")
+        periodReads++
+        return periods
+    }
+
+    // The core verifies beside its other calls, so these are no calls outside a request.
+    private fun verify(tab: AuditTab): AuditVerification {
+        verified += tab
+        return verifications.getValue(tab).getOrThrow().also { state = "{\"audit\":${verified.size}}" }
+    }
+    override fun verifyOrgAudit() = verify(AuditTab.ORGANIZATION)
+    override fun verifyAccountAudit() = verify(AuditTab.ACCOUNT)
 
     override fun connect(checkpointKey: String?): ServerInfo {
         call("connect")
@@ -486,7 +543,6 @@ class FakeDevice : DeviceInterface {
     override fun runOrgActions(): List<ActionOutcome> = unused()
 
     // The core offers the calls below, and the app makes none of them.
-    override fun accountAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
     override fun changeKeysAttested(identity: DecryptionIdentity, agreementChain: List<ByteArray>) = unused()
     override fun classicKeyExchange(): String? = unused()
     override fun createInvitation(): InvitationToken = unused()
@@ -497,9 +553,7 @@ class FakeDevice : DeviceInterface {
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
     override fun invitations(): List<InvitationView> = unused()
     override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
-    override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
     override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
-    override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
 
     override fun purgeStore(store: String, identity: DecryptionIdentity?): PurgeResult = unused()
 
@@ -514,8 +568,6 @@ class FakeDevice : DeviceInterface {
     override fun runStoreActions(store: String?, identity: DecryptionIdentity?): List<ActionOutcome> = unused()
     override fun scimTokens(): List<ScimTokenView> = unused()
     override fun setWebhook(url: String): WebhookSet = unused()
-    override fun verifyAccountAudit(): AuditVerification = unused()
-    override fun verifyOrgAudit(): AuditVerification = unused()
     override fun webhook(): WebhookView? = unused()
     override fun recoverOrg(identity: ByteArray): List<RecoveredStore> = unused()
     override fun workloadNotices(change: OrgChange): List<WorkloadNotice> = unused()
@@ -1404,6 +1456,14 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
 
 /** The main screen's environment over the shared fake app. */
 class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakePlatform(device, *files), MainEnvironment {
+    /** The verifications and the answers that wait for their turn, oldest first; they are no requests. */
+    val verifications = ArrayDeque<() -> Unit>()
+    override val audits = AuditLane({ verifications.addLast(it::run) }, { verifications.addLast(it::run) }, ::save)
+
+    fun finishVerifications() {
+        while (verifications.isNotEmpty()) verifications.removeFirst()()
+    }
+
     val copied = mutableListOf<String>()
     var createError: Throwable? = null
 
@@ -1528,6 +1588,14 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         if (request) requestsStarted++
     }
     override var orgReport: OrgChangeReport? = null
+    override var auditChecks: AuditChecks? = null
+
+    /** The errors worded by [phrase], which logs the unexpected ones in the app. */
+    val phrased = mutableListOf<Throwable>()
+    override fun phrase(error: Throwable): Phrase {
+        phrased += error
+        return errorText(error).let { (text, args) -> Phrase(text, args) }
+    }
 
     /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
     var confirmation: Result<Unit>? = Result.success(Unit)

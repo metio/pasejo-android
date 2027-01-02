@@ -4,6 +4,8 @@
 package wtf.metio.pasejo
 
 import wtf.metio.pasejo.core.AdminRefusal
+import wtf.metio.pasejo.core.AuditFailure
+import wtf.metio.pasejo.core.AuditRefusal
 import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.ImportRefusal
 import wtf.metio.pasejo.core.InvalidReason
@@ -51,6 +53,8 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Founding -> foundingRefusalText(error.refusal)
     is MobileException.Admin -> adminRefusalText(error.refusal) to emptyList()
     is MobileException.Transfer -> transferRefusalText(error.refusal) to emptyList()
+    is MobileException.Audit -> auditRefusalText(error.refusal) to emptyList()
+    is MobileException.AuditFailed -> R.string.audit_failed to listOf(Phrase(auditFailureText(error.failure)))
     is TargetRefusedException -> targetRefusalText(error.refusal) to emptyList()
     is InsecureKeyStoreException -> R.string.error_insecure_key_store to emptyList()
     is NoScreenLockException -> R.string.error_no_screen_lock to emptyList()
@@ -139,6 +143,20 @@ fun adminRefusalText(refusal: AdminRefusal): Int = when (refusal) {
     is AdminRefusal.NotMember -> R.string.admin_not_member
     is AdminRefusal.Attestation -> R.string.admin_attestation
     else -> R.string.admin_refused
+}
+
+/** Why the server shows this person no audit trail. */
+fun auditRefusalText(refusal: AuditRefusal): Int = when (refusal) {
+    AuditRefusal.NOT_PERMITTED -> R.string.audit_not_permitted
+    AuditRefusal.NOT_OFFERED -> R.string.audit_not_offered
+}
+
+/** Which check an audit trail failed; [R.string.audit_failed] follows it with the advice not to trust the server. */
+fun auditFailureText(failure: AuditFailure): Int = when (failure) {
+    AuditFailure.CHECKPOINT -> R.string.audit_failed_checkpoint
+    AuditFailure.COSIGNATURE -> R.string.audit_failed_cosignature
+    AuditFailure.CHAIN -> R.string.audit_failed_chain
+    AuditFailure.TREE -> R.string.audit_failed_tree
 }
 
 /** The text of a request the organization's plan refused. */

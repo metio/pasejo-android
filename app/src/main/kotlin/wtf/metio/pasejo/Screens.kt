@@ -815,6 +815,7 @@ fun StoresScreen(
     approvalNotice: String? = null,
     onApprovePending: (String) -> Unit = {},
     onRefusePending: (String) -> Unit = {},
+    onAudit: (() -> Unit)? = null,
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -849,6 +850,16 @@ fun StoresScreen(
                         },
                         modifier = Modifier.testTag("export-google"),
                     )
+                    if (onAudit != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.audit_title)) },
+                            onClick = {
+                                menu = false
+                                onAudit()
+                            },
+                            modifier = Modifier.testTag("audit-log"),
+                        )
+                    }
                 }
             }
         },

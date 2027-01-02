@@ -148,6 +148,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "openRepo" -> model.openStore(view(REPOSITORY))
             "openPhone" -> model.openPhone()
             "openOrg" -> model.openOrganization()
+            "openAudit" -> model.openAudit()
             "refreshOrg" -> model.refreshOrganization()
             "openSettings" -> model.openSettings()
             "editSettings" -> {
@@ -302,6 +303,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             assertEquals("$step: open stores", opened(s), open)
             val organization = s.getString("device") == "joined" && "server" in opened(s)
             assertEquals("$step: organization", organization, (model.ui.route as Route.Stores).organization)
+            assertEquals("$step: audit", s.getString("device") == "joined", (model.ui.route as Route.Stores).audit)
             val pending = if (organization) counter(s, "pendingDevices") else 0
             assertEquals("$step: pending devices", pending, (model.ui.route as Route.Stores).pending.size)
         }
@@ -324,7 +326,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
     companion object {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
-            "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
+            "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview", "Audit",
             "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")

@@ -202,11 +202,6 @@ private fun toneColours(tone: Tone): Pair<Color, Color> {
     }
 }
 
-/** `value` as text, a [Phrase] with its arguments worded first. */
-@Composable
-private fun worded(value: Any): String =
-    if (value is Phrase) stringResource(value.text, *value.args.map { if (it is Phrase) worded(it) else it }.toTypedArray()) else value.toString()
-
 /** Whether an admin can change anything about `member` from their row. */
 fun Organization.changeable(member: OrgMember): Boolean = !member.you || rolesFor(member).isNotEmpty()
 
