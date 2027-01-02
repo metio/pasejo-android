@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -41,11 +42,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -1304,6 +1309,42 @@ class ScreensUiTest {
         route = route.copy(copyAllowed = false)
         compose.onNodeWithTag("revealed-copy").assertDoesNotExist()
         compose.onNodeWithTag("revealed-no-copy").assertExists()
+    }
+
+    /** How many items the selection menu of the system shows within `millis`. */
+    private fun selectionMenu(millis: Long): Int {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val item = By.res("android", "floating_toolbar_menu_item_text")
+        device.wait(Until.hasObject(item), millis)
+        return device.findObjects(item).size
+    }
+
+    @Test
+    fun aSecretShownOnceOpensNoSelectionMenu() {
+        var selectable by mutableStateOf(false)
+        var route by mutableStateOf(Route.Revealed(SecretKind.SCIM_TOKEN, "pasejoscimsecret", "one", null, null, copyAllowed = true))
+        compose.setContent {
+            PasejoTheme {
+                if (selectable) {
+                    SelectionContainer { Text("selectable", Modifier.testTag("control")) }
+                } else {
+                    RevealedScreen(route, onCopy = {}, onShare = {}, onKept = {}, onBack = {})
+                }
+            }
+        }
+        for (allowed in listOf(true, false)) {
+            route = route.copy(copyAllowed = allowed)
+            compose.waitForIdle()
+            compose.onNodeWithTag("revealed-value").performTouchInput { longClick() }
+            compose.waitForIdle()
+            assertEquals("copyAllowed = $allowed", 0, selectionMenu(2_000))
+        }
+        // Selectable text opens the menu, so its absence above means something. It comes last, since the menu outlives the text.
+        selectable = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("control").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue("selectable text opened no menu", selectionMenu(5_000) > 0)
     }
 
     private val recorded = OrgChangeReport(ChangeReview(OrgChange.CreateTeam("Dev"), team = "Dev"), ChangeResult.Recorded(FollowUp()))

@@ -1397,10 +1397,10 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
 
     /** The device state the last save persisted. */
     var saved: String? = null
-    override var locks = 0
 
     /** What PasejoApp keeps for the whole app and tells of a lock. */
-    open val adminDesk = AdminDesk { locks }
+    val session = AppSession()
+    override val locks get() = session.locks
 
     /** Whether a request's work runs right now. */
     var inRequest = false
@@ -1411,8 +1411,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override fun unlocked() = storesOpen(periodOpen, device, vault.files::unlocked)
     override fun lock() {
         periodOpen = false
-        locks++
-        adminDesk.send(AdminEvent.Locked)
+        session.locked()
         device?.lock()
         vault.lock()
     }
@@ -1508,7 +1507,7 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
 
     override fun reset() {
         keysDeleted = true
-        adminDesk.send(AdminEvent.Forgotten)
+        session.forgotten()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
         vault.forget(pendingRepositories)
@@ -1536,7 +1535,7 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
     }
     override fun forgetServer() {
         resetInsideRequest = inRequest
-        adminDesk.send(AdminEvent.Forgotten)
+        session.forgotten()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
     }
@@ -1591,8 +1590,8 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
         signUpsStarted++
         if (request) requestsStarted++
     }
-    override var orgReport: OrgChangeReport? = null
-    override val adminDesk get() = super.adminDesk
+    override var orgReport: OrgChangeReport? by session::orgReport
+    override val adminDesk get() = session.adminDesk
 
     /** What was shared with another app, in order. */
     val shared = mutableListOf<String>()

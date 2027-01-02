@@ -82,6 +82,34 @@ class MainActivityTest {
         }
     }
 
+    /** A lock and a forgotten server reach a secret shown once although no screen is open. */
+    @Test
+    fun theAppTellsTheAdministrationOfALockAndAForgottenServer() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as PasejoApp
+        assertNull("the phone has a server device", app.device)
+        val desk = app.adminDesk
+        fun reveal(): ByteArray = byteArrayOf(1, 2, 3).also { bytes ->
+            desk.send(AdminEvent.Open(AdminSection.SCIM))
+            desk.send { AdminEvent.Ask(AdminAction.CreateScimToken, it) }
+            desk.send { AdminEvent.Answered(AdminAnswer.Secret(ShownSecret(SecretKind.SCIM_TOKEN, bytes, "t", copyAllowed = true)), it) }
+        }
+        instrumentation.runOnMainSync {
+            try {
+                val locked = reveal()
+                val before = app.locks
+                app.lock()
+                assertEquals(before + 1, app.locks)
+                assertEquals(listOf<Byte>(0, 0, 0), locked.toList())
+                assertEquals(AdminPhase.Listing(AdminSection.SCIM, LostSecret(SecretKind.SCIM_TOKEN, "t")), desk.phase)
+                app.forgetServer()
+                assertEquals(AdminPhase.Closed, desk.phase)
+            } finally {
+                desk.send(AdminEvent.Forgotten)
+            }
+        }
+    }
+
     @Test
     fun theFillActivityCannotBeStartedByOtherApps() {
         val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

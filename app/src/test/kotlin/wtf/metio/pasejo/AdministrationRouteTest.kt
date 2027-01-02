@@ -190,6 +190,27 @@ class AdministrationRouteTest {
     }
 
     @Test
+    fun anAnswerForAReplacedDeviceIsZeroedAndShownNowhere() {
+        val screen = screen()
+        screen.device.onAdmin = {
+            screen.env.forgetServer()
+            screen.env.device = FakeDevice()
+        }
+        screen.ask(AdminAction.CreateInvitation)
+        assertTrue(screen.zeroed)
+        assertEquals(AdminPhase.Closed, screen.env.adminDesk.phase)
+        assertFalse(screen.route is Route.Revealed)
+    }
+
+    @Test
+    fun theOrganizationShortensHowLongACopyStays() {
+        val screen = screen(AdminSection.SCIM) { policy = policy.copy(clipboardClearSeconds = 7u) }
+        screen.ask(AdminAction.CreateScimToken)
+        screen.model.copyRevealed()
+        assertEquals(listOf(7), screen.env.clearSeconds)
+    }
+
+    @Test
     fun aFailedSaveStillShowsTheSecret() {
         val device = FakeDevice()
         val env = object : FakeEnvironment(device) {

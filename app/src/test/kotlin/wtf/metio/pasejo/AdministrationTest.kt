@@ -176,8 +176,23 @@ class AdministrationTest {
         assertEquals(R.string.webhook_url_refused, adminActionRefusal(AdminAction.SetWebhook("u"), MobileException.Refused("no")))
         assertEquals(R.string.webhook_gone, adminActionRefusal(AdminAction.RotateWebhook, MobileException.NotFound()))
         assertEquals(R.string.webhook_gone, adminActionRefusal(AdminAction.RemoveWebhook, MobileException.NotFound()))
-        assertNull(adminActionRefusal(AdminAction.CreateScimToken, MobileException.NotFound()))
-        assertNull(adminActionRefusal(AdminAction.CreateInvitation, MobileException.Network("down")))
+    }
+
+    @Test
+    fun anyOtherErrorHasNoTextOfItsOwn() {
+        val network = MobileException.Network("down")
+        val refused = MobileException.Refused("no")
+        val gone = MobileException.NotFound()
+        val others = mapOf(
+            AdminAction.CreateInvitation to listOf(network, refused, gone),
+            AdminAction.CreateScimToken to listOf(network, refused, gone),
+            AdminAction.SetWebhook("u") to listOf(network, gone),
+            revoke to listOf(network, refused),
+            AdminAction.RevokeScimToken("t") to listOf(network, refused),
+            AdminAction.RotateWebhook to listOf(network, refused),
+            AdminAction.RemoveWebhook to listOf(network, refused),
+        )
+        for ((action, errors) in others) for (error in errors) assertNull("$action on $error", adminActionRefusal(action, error))
     }
 
     private val token = "pasejo-invite-" + "-_".repeat(21) + "x"

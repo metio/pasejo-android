@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -259,9 +258,8 @@ fun RevealedScreen(route: Route.Revealed, onCopy: () -> Unit, onShare: () -> Uni
         SecretKind.WEBHOOK_SECRET -> stringResource(R.string.revealed_webhook_intro)
     }
     Text(intro, style = MaterialTheme.typography.bodyMedium)
-    NoCopy(forbidden = !route.copyAllowed) {
-        SelectionContainer { Grouped(route.value, Modifier.testTag("revealed-value")) }
-    }
+    // Selectable text would leave through the selection menu, unmarked and never cleared, or to another app.
+    Grouped(route.value, Modifier.testTag("revealed-value"))
     if (route.copyAllowed) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onCopy, modifier = Modifier.testTag("revealed-copy")) { Text(stringResource(R.string.action_copy)) }
