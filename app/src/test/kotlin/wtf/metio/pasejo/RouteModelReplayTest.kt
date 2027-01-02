@@ -10,7 +10,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.AdminRefusal
+import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.FileConflict
+import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.OrgRole
@@ -50,6 +53,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         when (first.getString("device")) {
             "none" -> null
             "signedOut" -> FakeDevice().apply { signedIn = false }
+            "unjoined" -> FakeDevice().apply(::leave)
             else -> FakeDevice()
         },
     )
@@ -57,6 +61,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
 
     init {
         env.redraw = model::render
+        if (first.getString("device") == "unjoined") env.setup = env.setup.copy(org = "", genesis = "")
         // The document exists whether it is listed or not, so choosing it lists it.
         env.documents[DOCUMENT] = "mail=pw;"
         val files = set(first.get("files"))
@@ -135,12 +140,29 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "cancelRepository" -> model.cancelRepository()
             "unlock" -> model.unlock()
             "create" -> model.create(env.setup)
-            "signIn" -> {
+            "signIn", "signInUnjoined" -> {
+                if (action == "signInUnjoined") {
+                    leave(fake)
+                    env.setup = env.setup.copy(org = "", genesis = "")
+                } else if (fake.organization == null) {
+                    fake.organization = ORGANIZATION
+                    fake.enrollment = Enrollment(pending = false, active = true)
+                }
                 model.signIn()
                 env.finishAll()
                 fake.signedIn = true
                 model.finishSignIn("${MainActivity.REDIRECT}?code=c&state=s")
             }
+            "openChoice" -> model.openChoice()
+            "openFounding" -> model.openFounding()
+            "openRequest" -> model.openFoundingRequest()
+            "openJoin" -> model.openJoin()
+            "found" -> model.found("Acme")
+            "joinByHand" -> {
+                model.editJoin(JoinDraft(ORGANIZATION, GENESIS))
+                model.joinOrganization()
+            }
+            "startOver" -> model.forgetServer()
             "reset" -> model.reset()
             "lock" -> model.lock()
             "openServer" -> model.openStore(view(SERVER))
@@ -352,7 +374,17 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
             "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
             "Admin", "Revealed", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
+            "ChoiceCancellable", "FoundOrganization", "RequestFounding", "JoinOrganization",
         )
+
+        /** Takes the organization from `device`, whose account may create one and may ask for more. */
+        fun leave(device: FakeDevice) {
+            device.organization = null
+            device.enrollment = null
+            device.unlocked = false
+            device.founding = Founding(mayFound = true, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true)
+        }
+
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
 
         /** A phase as the model names it. */
@@ -366,6 +398,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
 
         fun routeName(route: Route): String = when (route) {
             is Route.Invitations -> "Admin"
+            is Route.Choice -> if (route.cancellable) "ChoiceCancellable" else "Choice"
             is Route.Setup -> if (route.cancellable) "SetupCancellable" else "Setup"
             is Route.AddRepository -> if (route.step == RepositoryStep.FORM) "AddRepositoryForm" else "AddRepositoryKey"
             else -> route::class.simpleName.orEmpty()

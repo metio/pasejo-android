@@ -52,8 +52,11 @@ module routes {
     recipientDraft: bool,
     // "" without a draft, "new" for a new secret, "edit" for a stored one
     draft: str,
-    // the app: "none", "signedOut" or "joined"
+    // the app: "none", "signedOut", "unjoined" without an organization, or "joined"
     device: str,
+    // how far the person got in giving the device an organization:
+    // "" while the store files are in front, "choose", "found", "request" or "join"
+    membership: str,
     files: Set[str],
     period: bool,
     deviceOpen: bool,
@@ -88,7 +91,11 @@ module routes {
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
     "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
     "Admin", "Revealed", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
+    "ChoiceCancellable", "FoundOrganization", "RequestFounding", "JoinOrganization",
   )
+
+  /** The screens that give a device its organization. */
+  pure val MEMBERSHIP_ROUTES = Set("Choice", "ChoiceCancellable", "FoundOrganization", "RequestFounding", "JoinOrganization")
 
   /** Whether the screen shows a back arrow, as MainUi.navigable says. */
   pure def navigable(route: str): bool = NAVIGABLE.contains(route)
@@ -205,6 +212,21 @@ module routes {
     else if (not(unlocked(s))) { s: forgetEdits(s), route: "FilesLocked" }
     else openRoute(s)
 
+  /** A signed-in device without an organization, whose set-up and managed configuration name none. */
+  pure def unjoined(s0: S): Rendered = {
+    // without store files to show, the choice is all there is
+    val s = if (s0.membership == "" and s0.files == Set()) s0.with("membership", "choose") else s0
+    if (s.membership != "") {
+      s: if (unlocked(s)) s else forgetEdits(s),
+      route: if (s.membership == "found") "FoundOrganization"
+        else if (s.membership == "request") "RequestFounding"
+        else if (s.membership == "join") "JoinOrganization"
+        else if (s.files == Set()) "Choice" else "ChoiceCancellable",
+    }
+    else if (not(unlocked(s))) { s: forgetEdits(s), route: "FilesLocked" }
+    else openRoute(s)
+  }
+
   /** MainModel.render(). */
   pure def render(s0: S): Rendered = {
     // The locked Sync section is looked up before anything else, so it
@@ -212,13 +234,14 @@ module routes {
     val s1 = if (s0.syncStore and not(unlocked(s0)) and not(s0.files.contains("repo"))) s0.with("syncStore", false) else s0
     // The organization leaves memory with the stores, and the team with it.
     val s2 = if (unlocked(s1)) s1 else s1.with("teamOpen", false).with("approval", "")
-    val s = if (s2.device == "joined") s2 else adminUnavailable(s2)
+    val s = if (s2.device == "joined") s2.with("membership", "") else adminUnavailable(s2)
     if (s.adding) { s: s, route: "AddFile" }
     else if (s.creating) { s: s, route: "CreateFile" }
     else if (s.repositoryOpen) { s: s, route: repositoryRoute(s) }
     else if (s.syncStore and not(unlocked(s))) { s: s, route: "Sync" }
     else if (s.device == "none") withoutDevice(s)
     else if (s.device == "signedOut") signedOut(s)
+    else if (s.device == "unjoined") unjoined(s)
     else if (not(unlocked(s))) { s: forgetEdits(s), route: "Locked" }
     else openRoute(s)
   }
@@ -232,6 +255,9 @@ module routes {
     else if (s.repositoryOpen and s.repositoryEditing and s.pending) s.with("repositoryEditing", false)
     else if (s.repositoryOpen) s.with("repositoryOpen", false).with("repositoryEditing", false)
     else if (s.connecting) s.with("connecting", false)
+    // a locked Sync section shows above the choice
+    else if (s.device == "unjoined" and s.membership != "" and not(s.syncStore and not(unlocked(s))))
+      s.with("membership", if (s.membership == "choose") "" else "choose")
     else if (s.syncStore) s.with("syncStore", false)
     else if (s.phoneOpen) s.with("phoneOpen", false)
     // a secret shown once leaves only by the word that it is kept
@@ -324,6 +350,25 @@ module routes {
     // approve and refuse: the device waits no longer
     else s.with("approval", "").with("pendingDevices", s.pendingDevices - 1)
 
+  /** The actions of a signed-in device without an organization, and the sign-in that leads there. */
+  pure val MEMBERSHIP_ACTIONS = Set(
+    "signInUnjoined", "openChoice", "openFounding", "openRequest", "openJoin", "found", "joinByHand", "startOver",
+  )
+
+  /** act() for MEMBERSHIP_ACTIONS. */
+  pure def membershipAct(a: str, s: S): S =
+    // what the person typed into the join form outlives a session that ended
+    if (a == "signInUnjoined")
+      arrived(s.with("device", "unjoined").with("deviceOpen", false).with("membership", if (s.membership == "join") "join" else "choose"))
+    else if (a == "openChoice") s.with("membership", "choose")
+    else if (a == "openFounding") s.with("membership", "found")
+    else if (a == "openRequest") s.with("membership", "request")
+    else if (a == "openJoin") s.with("membership", "join")
+    // forgetServer() locks the stores and keeps the files
+    else if (a == "startOver") lockAll(s).with("device", "none").with("membership", "").with("connecting", false)
+    // found and joinByHand: the device has its organization, whose stores the next unlock opens
+    else arrived(s.with("device", "joined").with("membership", ""))
+
   /** What `a` changes before its render. */
   pure def act(a: str, s: S): S =
     if (a == "back") back(s)
@@ -357,7 +402,7 @@ module routes {
     else if (a == "cancelRepository") s.with("pending", false).with("repositoryOpen", false).with("repositoryEditing", false)
     else if (a == "unlock")
       s.with("period", true).with("deviceOpen", s.device == "joined").with("filesOpen", s.files != Set())
-    else if (a == "create") arrived(s.with("device", "joined").with("deviceOpen", true).with("connecting", false))
+    else if (a == "create") arrived(s.with("device", "joined").with("deviceOpen", true).with("connecting", false).with("membership", ""))
     else if (a == "signIn") arrived(s.with("device", "joined"))
     else if (a == "reset")
       // reset() keeps the draft, the recipient draft and the conflicts;
@@ -366,7 +411,7 @@ module routes {
         .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "")
         .with("admin", "").with("isAdmin", true).with("store", "")
         .with("entry", false).with("recipientsOpen", false)
-        .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
+        .with("device", "none").with("membership", "").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
         .with("pending", false)
     else if (a == "lock") lockAll(s)
     else if (a == "openServer") openStore(s, "server")
@@ -375,6 +420,7 @@ module routes {
     else if (a == "openPhone") s.with("phoneOpen", true)
     else if (ORGANIZATION_ACTIONS.contains(a)) organizationAct(a, s)
     else if (APPROVAL_ACTIONS.contains(a)) approvalAct(a, s)
+    else if (MEMBERSHIP_ACTIONS.contains(a)) membershipAct(a, s)
     else if (a == "openSync") s.with("syncStore", true)
     else if (a == "removeFile") removed(s, "file")
     else if (a == "removeRepo") removed(s, "repo")
@@ -425,9 +471,14 @@ module routes {
     else if (route == "CreateFile") when(not(s.files.contains("file")), Set("createFile"))
     else if (route == "AddRepositoryForm") Set("submitRepository").union(when(s.pending, Set("cancelRepository")))
     else if (route == "AddRepositoryKey") Set("editRepository", "cancelRepository")
-    else if (route == "FilesLocked") Set("unlock").union(when(s.device == "signedOut", Set("signIn")))
+    else if (route == "FilesLocked") Set("unlock")
+      .union(when(s.device == "signedOut", Set("signIn", "signInUnjoined"))).union(when(s.device == "unjoined", Set("openChoice")))
+    else if (route == "Choice") Set("openFounding", "openRequest", "openJoin", "startOver")
+    else if (route == "ChoiceCancellable") Set("openFounding", "openRequest", "openJoin")
+    else if (route == "FoundOrganization") Set("found")
+    else if (route == "JoinOrganization") Set("joinByHand")
     else if (route == "Setup" or route == "SetupCancellable") Set("create")
-    else if (route == "SignIn") Set("signIn", "reset")
+    else if (route == "SignIn") Set("signIn", "signInUnjoined", "reset")
     else if (route == "Locked") Set("unlock", "reset")
     else if (route == "Stores") {
       val open = opened(s)
@@ -441,7 +492,8 @@ module routes {
         .union(when(s.files.contains("file"), Set("removeFile")))
         .union(when(s.files.contains("repo"), Set("removeRepo")))
         .union(when(s.device == "none", Set("connect")))
-        .union(when(s.device == "signedOut", Set("signIn")))
+        .union(when(s.device == "signedOut", Set("signIn", "signInUnjoined")))
+        .union(when(s.device == "unjoined", Set("openChoice")))
     }
     else if (route == "ThisPhone") when(s.files.contains("repo"), Set("openSync"))
     else if (route == "Organization") Set("refreshOrg", "openSettings", if (s.isAdmin) "roleLost" else "roleGiven")
@@ -487,6 +539,7 @@ module routes {
   /** What can happen on any screen: the screen turns off, the session ends, the policy or the writer grant changes. */
   pure def events(s: S): Set[str] =
     Set("lock", if (s.allowCopy) "forbidCopy" else "permitCopy")
+      .union(when(s.device == "unjoined", Set("sessionEnds")))
       .union(when(s.device == "joined", Set("sessionEnds", if (s.serverReadOnly) "grantGiven" else "grantRevoked")))
 
   // ---------------------------------------------------------------- the machine
@@ -514,7 +567,7 @@ module routes {
   }
 
   action init = {
-    nondet device = Set("none", "signedOut", "joined").oneOf()
+    nondet device = Set("none", "signedOut", "unjoined", "joined").oneOf()
     nondet files = Set(Set(), Set("file"), Set("repo"), Set("file", "repo")).oneOf()
     nondet period = Set(true, false).oneOf()
     nondet managedServer = Set(true, false).oneOf()
@@ -527,7 +580,7 @@ module routes {
       admin: "", isAdmin: true,
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
-      device: device, files: files, period: period,
+      device: device, membership: "", files: files, period: period,
       deviceOpen: period and device == "joined",
       filesOpen: period and files != Set(),
       managedServer: managedServer, allowCopy: allowCopy, pending: false,
@@ -576,6 +629,7 @@ module routes {
     s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft), s.transfer == "",
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
     not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), s.approval == "",
+    s.device == "unjoined" implies s.membership == "",
     // what was lost waits for the server to come back
     s.admin == "" or (s.admin == "lost" and not(s.device == "joined" and opened(s).contains("server"))),
   }
@@ -590,7 +644,7 @@ module routes {
   pure val OPENERS = Set(
     "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openTeam", "openSettings", "reviewSettings", "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
-    "openCopy", "openMove", "openPending", "openAdmin",
+    "openCopy", "openMove", "openPending", "openAdmin", "openChoice", "openFounding", "openRequest", "openJoin",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
@@ -609,7 +663,18 @@ module routes {
   /** The import opens after the store file is created only while the move from Google is under way. */
   val migratingOnlyWhileCreating = s.migrating implies s.creating
 
+  /** Only a device without an organization is asked to found or join one. */
+  val choiceNeedsNoOrganization = MEMBERSHIP_ROUTES.contains(route) implies s.device == "unjoined"
+
+  /** Back leads from every step of founding and joining to the store files, where there are any. */
+  val filesReachableFromChoice = (MEMBERSHIP_ROUTES.contains(route) and s.files != Set()) implies {
+    val first = render(back(s))
+    not(MEMBERSHIP_ROUTES.contains(first.route)) or not(MEMBERSHIP_ROUTES.contains(render(back(first.s)).route))
+  }
+
   val allInvariants = and {
+    choiceNeedsNoOrganization,
+    filesReachableFromChoice,
     migratingOnlyWhileCreating,
     backReturns,
     backLeaves,
@@ -647,6 +712,8 @@ module routes {
   val serverDraftClosedByGrant = lastAction == "grantRevoked" and previous == "EditSecret" and route == "Entry"
   val serverSecretAdded = lastAction == "saveSecret" and route == "Entry" and s.store == "server" and count(s) == 3
   val organizationShown = route == "Organization"
+  val choiceShown = route == "ChoiceCancellable"
+  val joinedByHand = lastAction == "joinByHand" and route == "Locked"
   val deviceApproved = lastAction == "approve" and previous == "ApproveDevice" and route == "Stores"
   val approvalClosedByLock = lastAction == "lock" and previous == "ApproveDevice" and route == "Locked"
   val orgTeamShown = route == "OrgTeam"
