@@ -7,7 +7,7 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, auditOpen: false, approval: "",
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
@@ -149,6 +149,22 @@ module routes_test {
       .then(does("openOrg"))
       .then(all { assert(route == "Organization"), does("sessionEnds") })
       .then(all { assert(route == "Stores"), assert(not(s.orgOpen)), assert(not(offered(route, s).contains("openOrg"))), unchanged_all })
+
+  /** The audit screen opens from the stores, comes back after a lock and goes back to the stores. */
+  run auditGoesBackTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openAudit"))
+      .then(all { assert(route == "Audit"), does("lock") })
+      .then(all { assert(route == "Locked"), does("unlock") })
+      .then(all { assert(route == "Audit"), does("back") })
+      .then(all { assert(route == "Stores"), assert(not(s.auditOpen)), unchanged_all })
+
+  /** An ended session closes the audit screen and leads to the store files. */
+  run auditClosesWithTheSessionTest =
+    start(fresh.with("device", "joined").with("files", Set("file")).with("period", true).with("deviceOpen", true).with("filesOpen", true))
+      .then(does("openAudit"))
+      .then(all { assert(route == "Audit"), does("sessionEnds") })
+      .then(all { assert(route == "Stores"), assert(not(s.auditOpen)), assert(not(offered(route, s).contains("openAudit"))), unchanged_all })
 
   /** A settings change goes through its review, a refusal keeps it, and once recorded nothing is left to change. */
   run settingsGoThroughTheirReviewTest =
