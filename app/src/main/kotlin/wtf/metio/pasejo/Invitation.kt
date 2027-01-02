@@ -25,6 +25,9 @@ private val TOKEN = Regex("pasejo-invite-[$WORD]{43}(?![$WORD])")
 
 // The characters RFC 3986 allows, so a URL ends where a sentence in another script goes on.
 private val LINK = Regex("""https://[A-Za-z0-9._~:/?#\[\]@!${'$'}&'()*+,;=%-]+""", RegexOption.IGNORE_CASE)
+
+// The command line names an invitation by its own identifier, which looks like an organization's, and the time it ends right after.
+private val OWN_IDENTIFIER = Regex("""(?<![$WORD])[0-9a-f]{32}(?![$WORD])[^0-9]{1,40}[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}""")
 private val ORGANIZATION = Regex("(?<![$WORD])[0-9a-f]{32}(?![$WORD])")
 private val WHOLE_HASH = Regex("(?<![$WORD])[$WORD]{43}(?![$WORD])")
 private val PRINTED = Regex("(?<![$WORD])[0-9a-f]{8}(?: [0-9a-f]{8}){4}(?![$WORD])")
@@ -37,7 +40,8 @@ private const val PRINTED_BYTES = 20
  * labels, so the app's shared text in any language and what the command
  * line prints both read. A token's body alone looks like a whole
  * fingerprint and a URL may hold either, so tokens leave the text first
- * and URLs second.
+ * and URLs second. The invitation's own identifier leaves it before the
+ * organization's is looked for.
  */
 fun parseInvitation(text: String): PastedInvitation {
     var rest = text.replace(SPACE, " ")
@@ -48,6 +52,7 @@ fun parseInvitation(text: String): PastedInvitation {
     }
     val tokens = take(TOKEN)
     val servers = take(LINK).mapNotNull(::originOf).distinct()
+    take(OWN_IDENTIFIER)
     val organizations = take(ORGANIZATION)
     val whole = take(WHOLE_HASH)
     val printed = take(PRINTED)

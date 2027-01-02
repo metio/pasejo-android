@@ -88,6 +88,30 @@ class MembershipTest {
         assertEquals(PastedInvitation.Found(server, ORG_ID, FINGERPRINT, null), parseInvitation(usage))
     }
 
+    /** The first line of `pasejo org invitation create`, which names the invitation by an identifier of its own. */
+    private val created = listOf(
+        "Created invitation %s, valid until %s. Its token is printed below once and cannot be shown again.",
+        "Einladung %s erstellt, gültig bis %s. Ihr Token wird unten einmal ausgegeben und kann nicht erneut angezeigt werden.",
+        "Se creó la invitación %s, válida hasta %s. Su token se muestra abajo una sola vez y no se puede volver a mostrar.",
+        "Invitation %s créée, valable jusqu'au %s. Son jeton est affiché ci-dessous une seule fois et ne pourra plus être affiché.",
+        "Invito %s creato, valido fino al %s. Il suo token viene mostrato qui sotto una sola volta e non potrà essere mostrato di nuovo.",
+        "招待 %s を作成しました。有効期限は %s です。トークンは下に一度だけ表示され、再表示できません。",
+        "초대 %s를 만들었습니다. %s까지 유효합니다. 토큰은 아래에 한 번만 표시되며 다시 표시할 수 없습니다.",
+        "已创建邀请 %s，有效期至 %s。其令牌仅在下方显示一次，之后无法再次显示。",
+    ).map { it.format("1c".repeat(16), "2027-01-09T12:30:00Z") }
+
+    @Test
+    fun theIdentifierOfTheInvitationIsNoOrganization() {
+        for (line in created) {
+            val command = "pasejo org join $server $ORG_ID --fingerprint \"$FINGERPRINT\" --invitation TOKEN"
+            val found = PastedInvitation.Found(server, ORG_ID, FINGERPRINT, token)
+            assertEquals(line, found, parseInvitation("$line\n$command\n$token"))
+            assertEquals(line, found, parseInvitation("$token\n$line\n$command".replace(" ", "\n")))
+            assertEquals(line, PastedInvitation.Incomplete, parseInvitation("$line $server $FINGERPRINT"))
+            assertEquals(line, PastedInvitation.Ambiguous, parseInvitation("$line\n$command\n${"0b".repeat(16)}"))
+        }
+    }
+
     @Test
     fun aTokenIsNoFingerprintAlthoughItsBodyLooksLikeOne() {
         assertEquals(43, body.length)

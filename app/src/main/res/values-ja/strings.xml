@@ -856,6 +856,6 @@
     <string name="paste_other_organization">この招待は、このデバイスに設定された組織とは別の組織のものです。招待の内容は保持されていません。</string>
     <string name="invalid_invitation_unusable">サーバーはこの招待を受け付けません。入力の誤り、期限切れ、取り消し、または使用済みの可能性があります。</string>
     <string name="invalid_invitation_other_organization">この招待は別の組織のもので、使用済みになりました。このスマートフォンはどの組織にも参加していません。</string>
-    <string name="locked_invited">招待は組織に届きました。管理者がまずあなたをメンバーとして追加し、その後このスマートフォンを承認します。</string>
+    <string name="locked_invited">管理者がこのスマートフォンを承認します。まだメンバーでない場合は、管理者が先にあなたを追加します。</string>
     <string name="locked_not_invited">招待でまだ依頼していない場合は、メンバーとしての追加を管理者に依頼し、その後このスマートフォンの承認を依頼してください。</string>
 </resources>

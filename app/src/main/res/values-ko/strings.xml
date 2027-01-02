@@ -856,6 +856,6 @@
     <string name="paste_other_organization">이 초대는 이 기기에 설정된 조직이 아닌 다른 조직의 초대입니다. 초대 내용은 보관하지 않았습니다.</string>
     <string name="invalid_invitation_unusable">서버가 이 초대를 받아들이지 않습니다. 잘못 입력했거나 만료, 취소 또는 이미 사용된 초대일 수 있습니다.</string>
     <string name="invalid_invitation_other_organization">이 초대는 다른 조직의 초대이며 이제 사용되었습니다. 이 휴대전화는 어떤 조직에도 참여하지 않았습니다.</string>
-    <string name="locked_invited">초대가 조직에 전달되었습니다. 관리자가 먼저 사용자를 구성원으로 추가한 다음 이 휴대전화를 승인합니다.</string>
+    <string name="locked_invited">관리자가 이 휴대전화를 승인합니다. 아직 구성원이 아니면 관리자가 먼저 추가합니다.</string>
     <string name="locked_not_invited">초대로 이미 요청하지 않았다면 관리자에게 구성원으로 추가해 달라고 요청한 다음, 이 휴대전화를 승인해 달라고 요청하세요.</string>
 </resources>

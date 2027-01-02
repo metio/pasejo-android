@@ -858,6 +858,6 @@
     <string name="paste_other_organization">This invitation is for another organization than the one set for this device. Nothing of it was kept.</string>
     <string name="invalid_invitation_unusable">The server does not accept this invitation. It may be mistyped, expired, revoked or used already.</string>
     <string name="invalid_invitation_other_organization">This invitation is for another organization and is used up now. This phone joined nothing.</string>
-    <string name="locked_invited">Your invitation reached the organization. An admin adds you as a member first, then approves this phone.</string>
+    <string name="locked_invited">An admin approves this phone. If you are not a member yet, the admin adds you first.</string>
     <string name="locked_not_invited">Ask an admin to add you as a member, unless your invitation already asked for it, and then to approve this phone.</string>
 </resources>

@@ -126,6 +126,9 @@ class ServerWritesTest {
         val printed = alice.ok("org", "invitation", "create")
         val token = requireNotNull(Regex("pasejo-invite-[A-Za-z0-9_-]{43}").find(printed)) { printed }.value
         val fingerprint = requireNotNull(Regex("[0-9a-f]{8}( [0-9a-f]{8}){4}").find(printed)) { printed }.value
+        // The form takes only servers with a certificate, which the local one has not.
+        val secure = server.url.replace("http://", "https://")
+        assertEquals(PastedInvitation.Found(secure, org, fingerprint, token), parseInvitation(printed.replace(server.url, secure)))
         val (model, env, device) = withoutOrganization("dora")
         model.openJoin()
         model.editJoin(JoinDraft(org, (if (fingerprint.first() == 'a') "b" else "a") + fingerprint.drop(1), token))

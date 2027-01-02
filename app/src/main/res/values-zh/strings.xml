@@ -856,6 +856,6 @@
     <string name="paste_other_organization">此邀请所属的组织不是为此设备设置的组织。未保留其中任何内容。</string>
     <string name="invalid_invitation_unusable">服务器不接受此邀请。它可能输入有误、已过期、已撤销或已被使用。</string>
     <string name="invalid_invitation_other_organization">此邀请属于另一个组织，并且现已用掉。这部手机未加入任何组织。</string>
-    <string name="locked_invited">你的邀请已送达组织。管理员会先将你添加为成员，然后批准这部手机。</string>
+    <string name="locked_invited">管理员会批准这部手机。如果你还不是成员，管理员会先添加你。</string>
     <string name="locked_not_invited">如果你的邀请尚未提出请求，请让管理员将你添加为成员，然后批准这部手机。</string>
 </resources>

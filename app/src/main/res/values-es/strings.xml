@@ -856,6 +856,6 @@
     <string name="paste_other_organization">Esta invitación es para una organización distinta de la fijada para este dispositivo. No se ha conservado nada de ella.</string>
     <string name="invalid_invitation_unusable">El servidor no acepta esta invitación. Puede estar mal escrita, caducada, revocada o ya gastada.</string>
     <string name="invalid_invitation_other_organization">Esta invitación es para otra organización y ya está gastada. Este teléfono no se ha unido a ninguna.</string>
-    <string name="locked_invited">Tu invitación llegó a la organización. Un administrador te añade primero como miembro y después aprueba este teléfono.</string>
+    <string name="locked_invited">Un administrador aprueba este teléfono. Si todavía no eres miembro, primero te añade.</string>
     <string name="locked_not_invited">Pide a un administrador que te añada como miembro, salvo que tu invitación ya lo haya solicitado, y que después apruebe este teléfono.</string>
 </resources>

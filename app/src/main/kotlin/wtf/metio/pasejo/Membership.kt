@@ -91,7 +91,7 @@ sealed interface MembershipStep {
         val pasteProblem: String? = null,
     ) : MembershipStep
 
-    /** The join form enrolled the phone, which waits for an admin; [invited] says whether an invitation was redeemed. */
+    /** The join form enrolled the phone, which waits for an admin; [invited] says whether it was given an invitation, which the core redeems unless the person is a member already. */
     data class Joined(val invited: Boolean) : MembershipStep
 }
 

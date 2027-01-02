@@ -856,6 +856,6 @@
     <string name="paste_other_organization">Diese Einladung gilt für eine andere Organisation als die für dieses Gerät festgelegte. Nichts davon wurde behalten.</string>
     <string name="invalid_invitation_unusable">Der Server nimmt diese Einladung nicht an. Sie ist vielleicht vertippt, abgelaufen, widerrufen oder schon verbraucht.</string>
     <string name="invalid_invitation_other_organization">Diese Einladung gilt für eine andere Organisation und ist jetzt verbraucht. Dieses Telefon ist keiner Organisation beigetreten.</string>
-    <string name="locked_invited">Deine Einladung ist bei der Organisation angekommen. Ein Admin nimmt dich zuerst als Mitglied auf und gibt dann dieses Telefon frei.</string>
+    <string name="locked_invited">Ein Admin gibt dieses Telefon frei. Bist du noch kein Mitglied, nimmt der Admin dich zuerst auf.</string>
     <string name="locked_not_invited">Bitte einen Admin, dich als Mitglied aufzunehmen, falls deine Einladung das nicht schon getan hat, und dann dieses Telefon freizugeben.</string>
 </resources>

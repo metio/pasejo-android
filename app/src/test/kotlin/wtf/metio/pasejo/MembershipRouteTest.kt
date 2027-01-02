@@ -281,8 +281,14 @@ class MembershipRouteTest {
 
     @Test
     fun aFailureBeforeTheRedeemingPutsTheTokenBack() {
-        for (reason in listOf(InvalidReason.NOT_AN_IDENTIFIER, InvalidReason.NOT_A_FINGERPRINT, InvalidReason.FINGERPRINT_MISMATCH)) {
-            val error = invalid(reason)
+        val errors = listOf(
+            invalid(InvalidReason.NOT_AN_IDENTIFIER),
+            invalid(InvalidReason.NOT_A_FINGERPRINT),
+            invalid(InvalidReason.FINGERPRINT_MISMATCH),
+            invalid(InvalidReason.OTHER_ORGANIZATION),
+            MobileException.Founding(FoundingRefusal.WAITING),
+        )
+        for (error in errors) {
             val (model, env) = filled(device().apply { joinError = error })
             model.joinOrganization()
             env.finishAll()

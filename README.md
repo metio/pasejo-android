@@ -64,7 +64,7 @@ A phone that signed in and has no organization asks whether to create one or to 
 
 - **Creating.** The app asks the server first whether the account may create an organization. Where it may not, the app says so, or offers the request for early access when the server takes one. The app saves the founding before it sends it, so one whose answer was lost is finished later and creates one organization.
 - **Joining.** The person pastes the text of an invitation, as the app shares it or `pasejo org invitation create` prints it, or types the organization, its fingerprint and, where there is one, the token. The fingerprint is the whole hash or the 40 hexadecimal digits an admin sees. An invitation makes nobody a member: an admin still adds the person and then approves the phone.
-- **Used invitations.** An invitation for one person is used up by the first attempt that reaches the server, and by signing up through its link in a browser. The app then asks for a corrected token or goes on without one. An admin has to add a person by hand whose invitation was never redeemed.
+- **Used invitations.** An invitation for one person is used up once the server redeemed it, even when its answer was lost or the invitation belongs to another organization, and by signing up through its link in a browser. A wrong fingerprint, a token the server does not accept and a plan without room for another member use up nothing. The app drops a token it may have sent, then asks for it again or goes on without one. An admin has to add a person by hand whose invitation was never redeemed.
 
 A set-up that names both the organization and its fingerprint joins without asking. Starting over, or resetting the phone, forgets both.
 
