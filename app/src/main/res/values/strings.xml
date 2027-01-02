@@ -311,7 +311,9 @@
     <string name="invalid_server_path">The server address must name only the server, without a path or query.</string>
     <string name="invalid_organization">The organization is not a valid identifier. Check it for typos.</string>
     <string name="invalid_genesis">The organization fingerprint is not valid. Check it for typos.</string>
+    <string name="invalid_fingerprint_mismatch">The organization on the server is not the one this fingerprint names. Nothing was joined. Check the organization and the fingerprint with an admin.</string>
     <string name="invalid_other_organization">This device already belongs to another organization.</string>
+    <string name="invalid_organization_name">The organization name is too long. Choose a shorter one.</string>
     <string name="invalid_not_joined">This device has not joined an organization yet.</string>
     <string name="invalid_not_approved">The organization has not approved this device yet.</string>
     <string name="invalid_no_sign_in">No sign-in is in progress. Start the sign-in again.</string>
@@ -351,6 +353,7 @@
     <string name="restriction_min_client_version">Oldest allowed pasejo release</string>
     <string name="restriction_min_client_version_description">The oldest release that may read values, written as YYYY.M.D.</string>
     <string name="error_outdated">This organization uses a newer pasejo. Update the app.</string>
+    <string name="error_server_outdated">This server is too old to change a store’s keys. Its operator has to upgrade it. Nothing was changed.</string>
     <string name="policy_denied">%1$s %2$s</string>
     <string name="policy_forbidden">The policy %1$s forbids this.</string>
     <string name="policy_limit">The policy %1$s allows at most %2$d seconds.</string>
@@ -469,6 +472,7 @@
     <string name="sign_up_registering">Creating the passkey and the account…</string>
     <string name="sign_up_confirming">Checking whether the account exists…</string>
     <string name="sign_up_founding">Creating the organization…</string>
+    <string name="sign_up_founding_waits">Creating the organization %1$s is not finished. The server may hold it already. Finishing creates no second one.</string>
     <string name="sign_up_no_passkeys">%1$s does not let accounts be created with a passkey from this app.</string>
     <string name="sign_up_not_written">The passkeys store could not be written, so no account was created.</string>
     <string name="sign_up_pending">A passkey is saved and waits for its account. The server accepts it until %1$s.</string>
@@ -484,6 +488,7 @@
     <string name="sign_up_found_subscription">Founding an organization needs a subscription on the hosted service. Buying one from the app is not available yet.</string>
     <string name="sign_up_organization">Organization name</string>
     <string name="action_sign_up_found">Create the organization</string>
+    <string name="action_sign_up_finish_founding">Finish</string>
     <string name="action_later">Later</string>
     <string name="sign_up_done_title">Ready</string>
     <string name="sign_up_done">%1$s exists, with this phone as its first device. Unlock to open its stores.</string>
@@ -495,6 +500,7 @@
     <string name="account_title">Your account</string>
     <string name="account_pending">A passkey for %1$s is saved and waits for its account.</string>
     <string name="account_no_organization">Your account at %1$s has no organization yet.</string>
+    <string name="account_founding_waits">Creating the organization %1$s at %2$s is not finished. The server may hold it already. Starting over gives it up on this phone.</string>
     <string name="founding_checking">Checking whether your account may create an organization…</string>
     <string name="founding_forbidden">This server does not let your account create organizations. Ask an admin of an existing organization to add you, or the server’s operator to let you create one.</string>
     <string name="founding_request_intro">This service is in early access: organizations are created by invitation. Request early access, and the operator lets your account create one.</string>
@@ -507,6 +513,9 @@
     <string name="founding_note_too_long">Keep the note to at most %1$d characters.</string>
     <string name="founding_note_control">Keep the note on one line, without control characters.</string>
     <string name="founding_no_requests">This server takes no requests for early access.</string>
+    <string name="founding_waiting">This phone has not finished creating an organization, so it cannot join another one. Forget the server to give that organization up.</string>
+    <string name="founding_other_account">Another account began creating this organization. Sign in with that account to finish it. Nothing was sent.</string>
+    <string name="founding_clock_set_back">This phone’s clock was ahead when you began creating the organization, so nothing was created. Check the date and time, then create it again.</string>
     <string name="keys_files_unseal_description">Open the key of this phone\'s store files</string>
     <string name="keys_rotate_seal_description">Seal this phone\'s new store-file key with your screen lock</string>
     <string name="key_rotate">Replace key</string>
@@ -772,4 +781,6 @@
     <string name="admin_invalid_link">This is not the approval code of a device.</string>
     <string name="admin_not_member">The owner of this device is not a member of the organization yet.</string>
     <string name="admin_attestation">This device does not prove the key protection the organization requires.</string>
+    <string name="admin_rotating_device">This phone could not open the store’s new keys: its own key is not post-quantum, or a policy excludes it. Nothing was changed.</string>
+    <string name="admin_recovery_recipient">The store’s keys cannot be encrypted to the organization’s recovery recipient. Nothing was changed.</string>
 </resources>

@@ -319,10 +319,11 @@ fun WelcomeScreen(
 
 /**
  * A server account whose sign-up is not over: its passkey waits for the
- * account, or the account has no organization yet. On a server that founds
- * by invitation, it shows where the account's request for early access
- * stands and offers one. The sign-up continues it; starting over forgets
- * the server device and keeps the store files, the passkey included.
+ * account, or the account has no organization yet, or the founding of one
+ * waits to be finished. On a server that founds by invitation, it shows
+ * where the account's request for early access stands and offers one. The
+ * sign-up continues it; starting over forgets the server device and keeps
+ * the store files, the passkey included.
  */
 @Composable
 fun AccountScreen(
@@ -333,7 +334,11 @@ fun AccountScreen(
 ) = Page(title = null) {
     Hero(
         stringResource(R.string.account_title),
-        stringResource(if (route.pending) R.string.account_pending else R.string.account_no_organization, route.server),
+        if (route.founding != null) {
+            stringResource(R.string.account_founding_waits, route.founding, route.server)
+        } else {
+            stringResource(if (route.pending) R.string.account_pending else R.string.account_no_organization, route.server)
+        },
     )
     when (route.request) {
         FoundingRequestState.PENDING -> Notice(stringResource(R.string.founding_request_pending), Tone.INFO, Icons.Filled.Info)

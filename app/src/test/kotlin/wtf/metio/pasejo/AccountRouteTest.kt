@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.FilePasskey
 import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyRefusal
@@ -139,18 +140,69 @@ class AccountRouteTest {
         assertEquals(2, device.foundingAsked)
     }
 
+    private val waits = Route.Account("https://pasejo.example", pending = false, founding = "acme")
+
+    @Test
+    fun aFoundingThatWaitsIsNamedWithoutAskingWhetherTheAccountMayFound() {
+        val (model, env, device) = accountWithoutOrganization(
+            Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true),
+        )
+        device.waitingFounding = "acme"
+        model.render()
+        env.finishAll()
+        assertEquals(waits, model.ui.route)
+        assertEquals(0, device.foundingAsked)
+    }
+
+    @Test
+    fun aFoundingThatWaitsComesBeforeAManagedOrSetUpOrganization() {
+        for (managed in listOf(true, false)) {
+            val device = FakeDevice().apply {
+                organization = null
+                waitingFounding = "acme"
+            }
+            val (model, env) = model(device, signUp = true)
+            if (managed) {
+                env.managed = ManagedConfig(serverUrl = "https://pasejo.example", organization = "company", genesisHash = "genesis")
+                env.setup = SetupValues("https://pasejo.example", "", "", "")
+            }
+            model.render()
+            env.finishAll()
+            assertEquals("managed: $managed", waits, model.ui.route)
+            assertEquals("managed: $managed", 0, device.joins)
+        }
+    }
+
+    @Test
+    fun withoutTheSignUpAFoundingThatWaitsIsNamedBesideTheStoreFiles() {
+        val device = FakeDevice().apply {
+            organization = null
+            waitingFounding = "acme"
+        }
+        val env = FakeEnvironment(device, StoreFile("file-1", "content://1", "private", "private.age"))
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        env.finishAll()
+        val stores = model.ui.route as Route.Stores
+        assertTrue(stores.join)
+        assertEquals(env.describe(MobileException.Founding(FoundingRefusal.WAITING)), stores.deviceProblem)
+    }
+
     @Test
     fun theAccountPageLiesBelowTheServersUrl() {
         assertEquals("https://pasejo.example/auth/account", accountPageUrl("https://pasejo.example"))
         assertEquals("https://example.org/pasejo/auth/account", accountPageUrl("https://example.org/pasejo/"))
     }
 
+    private fun passkey(name: String, rpId: String, user: String = "me") = FilePasskey(name, rpId, user, user, "AQ", algorithm = -7, postQuantum = false)
+
     @Test
     fun theAccountPasskeysAreThoseOfTheServersHostThenOfDomainsAboveIt() {
         val passkeys = listOf(
-            "work" to listOf(FilePasskey("github", "github.com", "me", "Me", "AQ")),
-            "passkeys" to listOf(FilePasskey("other", "pasejo.example", "me", "Me", "AQ"), FilePasskey("account", "app.pasejo.org", "me", "Me", "AQ")),
-            "more" to listOf(FilePasskey("parent", "pasejo.org", "me", "Me", "AQ"), FilePasskey("second", "App.Pasejo.org", "you", "You", "AQ")),
+            "work" to listOf(passkey("github", "github.com")),
+            "passkeys" to listOf(passkey("other", "pasejo.example"), passkey("account", "app.pasejo.org")),
+            "more" to listOf(passkey("parent", "pasejo.org"), passkey("second", "App.Pasejo.org", "you")),
         )
         fun names(server: String) = accountPasskeys(server, passkeys).map { it.store to it.name }
         assertEquals(listOf("passkeys" to "account", "more" to "second", "more" to "parent"), names("https://app.pasejo.org"))

@@ -94,7 +94,7 @@ fun changeErrorText(error: Throwable): Phrase {
 fun refuses(error: Throwable): Boolean = when (error) {
     is MobileException.Refused, is MobileException.Admin, is MobileException.Policy, is MobileException.Plan,
     is MobileException.Invalid, is MobileException.NotSignedIn, is MobileException.NotFound, is MobileException.Locked,
-    is MobileException.Key,
+    is MobileException.Key, is MobileException.ServerOutdated,
     -> true
     else -> false
 }

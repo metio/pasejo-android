@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import wtf.metio.pasejo.core.AdminRefusal
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyRefusal
@@ -18,9 +19,15 @@ import wtf.metio.pasejo.core.TransferRefusal
 import wtf.metio.pasejo.core.WriteRefusal
 
 class ErrorsTest {
+    /** The reasons no request of this app leads to. */
+    private val unmet = setOf(
+        InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.INVITATION_FOR_OTHER_ORGANIZATION,
+        InvalidReason.NOT_A_RECIPIENT_KEY,
+    )
+
     @Test
     fun everyReasonThisAppCanMeetHasATextOfItsOwn() {
-        for (reason in InvalidReason.entries - setOf(InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.NOT_A_RECIPIENT_KEY)) {
+        for (reason in InvalidReason.entries - unmet) {
             assertNotEquals(reason.name, R.string.error_unexpected, invalidText(reason))
         }
     }
@@ -62,6 +69,8 @@ class ErrorsTest {
             AdminRefusal.NotPending("d") to R.string.admin_not_pending,
             AdminRefusal.NotMember("u") to R.string.admin_not_member,
             AdminRefusal.Attestation("none") to R.string.admin_attestation,
+            AdminRefusal.RotatingDevice to R.string.admin_rotating_device,
+            AdminRefusal.RecoveryRecipient to R.string.admin_recovery_recipient,
         )
         val general = listOf(
             AdminRefusal.UnknownDevice("d"), AdminRefusal.UnknownStore("s"),
@@ -77,6 +86,14 @@ class ErrorsTest {
     fun everyPasskeyRefusalHasATextOfItsOwn() {
         val texts = PasskeyRefusal.entries.map { errorText(MobileException.Passkey(it)).first }
         assertEquals(PasskeyRefusal.entries.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts)
+    }
+
+    @Test
+    fun everyFoundingRefusalThisAppCanMeetHasATextOfItsOwn() {
+        val met = FoundingRefusal.entries - FoundingRefusal.NO_FOUNDING
+        val texts = met.map { errorText(MobileException.Founding(it)).first }
+        assertEquals(met.size, texts.distinct().size)
         assertEquals(false, R.string.error_unexpected in texts)
     }
 
@@ -158,6 +175,10 @@ class ErrorsTest {
             assertNotEquals(reason.toString(), R.string.error_unexpected, refused("key", reason, null).first)
         }
     }
+
+    @Test
+    fun aServerThatIsTooOldNamesItsOperator() =
+        assertEquals(R.string.error_server_outdated to emptyList<Any>(), errorText(MobileException.ServerOutdated()))
 
     @Test
     fun aNewerOrganizationAsksForAnUpdate() =

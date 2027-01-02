@@ -7,9 +7,11 @@ import java.io.File
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
@@ -28,6 +30,8 @@ class ServerWritesTest {
         private lateinit var alice: CommandLine
         private lateinit var phone: Phone
         private lateinit var bobsPhone: Phone
+        private lateinit var org: String
+        private lateinit var genesis: String
 
         private fun binary(property: String) = File(requireNotNull(System.getProperty(property)) { "$property is not set" })
 
@@ -38,7 +42,10 @@ class ServerWritesTest {
             server = LocalServer(binary("pasejo.server"), provider)
             alice = CommandLine(binary("pasejo.cli"), server, provider)
             alice.login("alice")
-            val (org, genesis) = alice.createOrg("acme")
+            alice.createOrg("acme").let { (id, hash) ->
+                org = id
+                genesis = hash
+            }
             alice.ok("store", "create-remote", "team", "--default")
             alice.ok("secret", "add", "mail", input = "hunter2\nuser: alice\n")
             phone = server.enrolled(provider, "alice", org, genesis)
@@ -72,6 +79,30 @@ class ServerWritesTest {
     private fun team(phone: Phone): StoreView = phone.device.stores().single { it.label == "team" }
 
     private fun secretOnTheComputer(name: String) = alice.ok("secret", "show", name)
+
+    @Test
+    fun aWrongFingerprintPinsNothingAndTheRightOneJoinsAfterIt() {
+        val device = Device.create(server.url, "carol's phone", softwareSigner(), pqIdentity(), emptyList())
+        provider.subject = "carol"
+        device.finishSignIn(requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location))
+        val env = FakeEnvironment(device)
+        val model = MainModel(env)
+        env.redraw = model::render
+        // Another well-formed hash: the first character carries six whole bits.
+        val wrong = (if (genesis.first() == 'A') "B" else "A") + genesis.drop(1)
+        env.setup = SetupValues(server.url, org, wrong, "")
+        model.render()
+        env.finishAll()
+        assertEquals(Route.Failed(env.text(R.string.invalid_fingerprint_mismatch)), model.ui.route)
+        assertNull(device.organization())
+
+        env.setup = SetupValues(server.url, org, genesis, "")
+        model.render()
+        env.finishAll()
+        assertEquals(org, device.organization())
+        assertTrue("${model.ui.route}", model.ui.route is Route.Locked)
+        assertTrue(device.enrollment().pending)
+    }
 
     @Test
     fun aSecretAddedOnThePhoneReachesTheComputer() {
