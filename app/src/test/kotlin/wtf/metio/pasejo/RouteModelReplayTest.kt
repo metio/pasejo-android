@@ -171,6 +171,30 @@ private class Replay(private val trace: String, private val states: JSONArray) {
                 val team = (model.ui.route as Route.OrgTeam).team
                 change(OrgChange.SetTeamMember(team.team, "user-bob", member = "user-bob" !in team.memberIds))
             }
+            "openAdmin" -> model.openAdmin(AdminSection.INVITATIONS)
+            "askAdmin" -> {
+                // The open invitation an admin most wants to revoke is the one whose token was lost.
+                val lost = (model.ui.route as Route.Invitations).lost?.id
+                model.askAdmin(AdminAction.RevokeInvitation(lost ?: "invitation-1"))
+            }
+            "confirmAdmin" -> model.confirmAdmin()
+            "dismissAdmin" -> model.dismissAdmin()
+            "reveal" -> model.askAdmin(AdminAction.CreateInvitation)
+            "kept" -> model.kept()
+            "dismissLost" -> model.dismissLost()
+            "roleLost", "roleGiven" -> {
+                val role = if (action == "roleGiven") OrgRole.ADMIN else OrgRole.MEMBER
+                fake.adminView = fake.adminView.copy(members = fake.adminView.members.map { if (it.user == "user-alice") it.copy(role = role) else it })
+                if (model.ui.route is Route.Organization) {
+                    model.refreshOrganization()
+                } else {
+                    // The server refuses the next list, which has the app look at the role again.
+                    fake.adminError = MobileException.Refused("admins only")
+                    model.refreshAdmin()
+                    env.finishAll()
+                    fake.adminError = null
+                }
+            }
             "deleteTeam" -> change(OrgChange.DeleteTeam((model.ui.route as Route.OrgTeam).team.team))
             "openPending" -> model.openPending(env.createPending.first().device)
             "startScan" -> {
@@ -283,6 +307,8 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         assertEquals("$step: exports", counter(s, "exports"), env.exportsStarted)
         // Traces written before the model had teams hold no field, as if none was open.
         assertEquals("$step: team", s.optBoolean("teamOpen", false), model.ui.route is Route.OrgTeam)
+        // Traces written before the model had the administration hold no field, as if it was closed.
+        assertEquals("$step: administration", s.optString("admin", ""), administration(env.adminDesk.phase))
         val store = s.getString("store")
         if (route == "OrganizationSettings") {
             val draft = (model.ui.route as Route.OrganizationSettings).draft
@@ -325,11 +351,21 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
             "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
-            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
+            "Admin", "Revealed", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
 
+        /** A phase as the model names it. */
+        fun administration(phase: AdminPhase): String = when (phase) {
+            AdminPhase.Closed -> ""
+            is AdminPhase.Listing -> if (phase.lost == null) "list" else "lost"
+            is AdminPhase.Confirming -> if (phase.lost == null) "confirm" else "lostConfirm"
+            is AdminPhase.Sending -> "sending"
+            is AdminPhase.Revealed -> "revealed"
+        }
+
         fun routeName(route: Route): String = when (route) {
+            is Route.Invitations -> "Admin"
             is Route.Setup -> if (route.cancellable) "SetupCancellable" else "Setup"
             is Route.AddRepository -> if (route.step == RepositoryStep.FORM) "AddRepositoryForm" else "AddRepositoryKey"
             else -> route::class.simpleName.orEmpty()

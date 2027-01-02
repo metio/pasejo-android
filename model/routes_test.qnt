@@ -8,6 +8,7 @@ module routes_test {
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
     connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+    admin: "", isAdmin: true,
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
@@ -212,6 +213,42 @@ module routes_test {
       .then(all { assert(route == "Stores"), does("openPending") })
       .then(does("sessionEnds"))
       .then(all { assert(route == "SignIn"), assert(s.approval == ""), unchanged_all })
+
+  pure val administrator: S = fresh.with("device", "joined").with("period", true).with("deviceOpen", true)
+
+  /** A secret shown once stays in front until it is kept. */
+  run aSecretStaysUntilItIsKeptTest =
+    start(administrator)
+      .then(does("openOrg"))
+      .then(does("openAdmin"))
+      .then(all { assert(route == "Admin"), does("reveal") })
+      .then(all { assert(route == "Revealed"), does("back") })
+      .then(all { assert(route == "Revealed"), does("kept") })
+      .then(all { assert(route == "Admin"), assert(s.admin == "list"), does("back") })
+      .then(all { assert(route == "Organization"), unchanged_all })
+
+  /** A lock drops the secret, and the section says so until the notice is dismissed. */
+  run aLockDropsTheSecretTest =
+    start(administrator)
+      .then(does("openOrg"))
+      .then(does("openAdmin"))
+      .then(does("reveal"))
+      .then(does("lock"))
+      .then(all { assert(route == "Locked"), assert(s.admin == "lost"), does("unlock") })
+      .then(all { assert(route == "Admin"), does("askAdmin") })
+      .then(does("dismissAdmin"))
+      .then(all { assert(s.admin == "lost"), does("dismissLost") })
+      .then(all { assert(route == "Admin"), assert(s.admin == "list"), unchanged_all })
+
+  /** A question closes on back, and the section leaves with the role. */
+  run theSectionLeavesWithTheRoleTest =
+    start(administrator)
+      .then(does("openOrg"))
+      .then(does("openAdmin"))
+      .then(does("askAdmin"))
+      .then(does("back"))
+      .then(all { assert(route == "Admin"), does("roleLost") })
+      .then(all { assert(route == "Organization"), assert(not(offered(route, s).contains("openAdmin"))), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 

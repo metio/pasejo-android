@@ -257,7 +257,7 @@ class RepositorySetupTest {
         model.connectRepository()
         env.finishAll()
         // The screen turns off while the stores open.
-        device.onUnlock = { env.locks++ }
+        device.onUnlock = { env.session.locked() }
         model.confirmHostKey()
         env.finishAll()
         assertTrue("the store is listed", env.vault.files.listed().any { it.id == id })

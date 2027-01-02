@@ -5,6 +5,7 @@ package wtf.metio.pasejo
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -41,11 +42,15 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -55,12 +60,14 @@ import org.junit.runner.RunWith
 import wtf.metio.pasejo.core.DeviceApproval
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FillMatch
+import wtf.metio.pasejo.core.InvitationState
 import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.OrgRole
 import wtf.metio.pasejo.core.OrgSettings
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.RoleChoice
+import wtf.metio.pasejo.core.ScimTokenView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.StoreRoleKind
@@ -69,6 +76,7 @@ import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TransferEntry
 import wtf.metio.pasejo.core.TransferMode
 import wtf.metio.pasejo.core.TransferReaders
+import wtf.metio.pasejo.core.WebhookView
 
 @RunWith(AndroidJUnit4::class)
 class ScreensUiTest {
@@ -1209,6 +1217,135 @@ class ScreensUiTest {
         signingAdmins = setOf("user-alice"),
         waitingProposals = 0,
     )
+
+    @Test
+    fun onlyAnAdminSeesTheAdministration() {
+        val opened = mutableListOf<AdminSection>()
+        var shown by mutableStateOf(organization)
+        var loading by mutableStateOf(false)
+        compose.setContent {
+            PasejoTheme {
+                OrganizationScreen(shown, loading, problem = null, onRefresh = {}, onSettings = {}, onBack = {}, onAdmin = { opened += it })
+            }
+        }
+        for (tag in listOf("org-admin-invitations", "org-admin-scim", "org-admin-webhook")) compose.onNodeWithTag(tag).performScrollTo().performClick()
+        assertEquals(AdminSection.entries.toList(), opened)
+        loading = true
+        compose.onNodeWithTag("org-admin-scim").assertIsNotEnabled()
+        loading = false
+        shown = organization.copy(role = OrgRole.MEMBER)
+        compose.onNodeWithTag("org-admin-invitations").assertDoesNotExist()
+    }
+
+    private fun invitation(id: String, state: InvitationState) = InvitationRow(id, state, "Alice", 1, 2, if (state == InvitationState.USED) "Bob" else null, null)
+
+    @Test
+    fun invitationsAreCreatedAndOnlyOpenOnesRevoked() {
+        val asked = mutableListOf<AdminAction>()
+        var confirmed = 0
+        var dismissed = 0
+        var route by mutableStateOf(Route.Invitations(listOf(invitation("one", InvitationState.OPEN), invitation("two", InvitationState.USED)), loading = false, lost = LostSecret(SecretKind.INVITATION, "one")))
+        compose.setContent { PasejoTheme { InvitationsScreen(route, AdminCalls(onAsk = { asked += it }, onConfirm = { confirmed++ }, onDismissLost = { dismissed++ })) } }
+        compose.onNodeWithText(text(R.string.lost_invitation, "one")).assertExists()
+        compose.onNodeWithTag("admin-lost-ok").performClick()
+        compose.onNodeWithTag("admin-create").performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.invitation_used_by, "Bob")).assertExists()
+        compose.onNodeWithTag("invitation-revoke-two").assertDoesNotExist()
+        compose.onNodeWithTag("invitation-revoke-one").performScrollTo().performClick()
+        assertEquals(listOf(AdminAction.CreateInvitation, AdminAction.RevokeInvitation("one")), asked)
+        route = route.copy(confirm = AdminAction.RevokeInvitation("one"))
+        compose.onNodeWithText(text(R.string.invitation_revoke_confirm)).assertIsDisplayed()
+        compose.onNodeWithTag("confirm-ok").performClick()
+        compose.runOnIdle { assertEquals(1 to 1, confirmed to dismissed) }
+        route = route.copy(confirm = null, loading = true)
+        compose.onNodeWithTag("admin-create").assertIsNotEnabled()
+        compose.onNodeWithTag("admin-refresh").assertIsNotEnabled()
+    }
+
+    @Test
+    fun scimTokensAreListedAndRevoked() {
+        val asked = mutableListOf<AdminAction>()
+        var route by mutableStateOf(Route.ScimTokens(listOf(ScimTokenView("token-1", 1u)), loading = false))
+        compose.setContent { PasejoTheme { ScimTokensScreen(route, AdminCalls(onAsk = { asked += it })) } }
+        compose.onNodeWithTag("scim-token-1").assertExists()
+        compose.onNodeWithTag("scim-revoke-token-1").performScrollTo().performClick()
+        assertEquals(listOf<AdminAction>(AdminAction.RevokeScimToken("token-1")), asked)
+        route = route.copy(rows = emptyList())
+        compose.onNodeWithText(text(R.string.scim_none)).assertExists()
+    }
+
+    @Test
+    fun theWebhookFormOffersWhatFits() {
+        val asked = mutableListOf<AdminAction>()
+        var route by mutableStateOf(Route.Webhook(AdminContent.Webhook(null), loading = false))
+        compose.setContent { PasejoTheme { WebhookScreen(route, AdminCalls(onAsk = { asked += it })) } }
+        compose.onNodeWithTag("webhook-rotate").assertDoesNotExist()
+        compose.onNodeWithTag("webhook-set").assertIsNotEnabled()
+        compose.onNodeWithTag("webhook-url").performTextInput("https://example.com/hook")
+        compose.onNodeWithTag("webhook-set").performScrollTo().performClick()
+        // A refusal leaves what was typed in the form.
+        route = route.copy(message = AdminMessage("refused", Tone.ERROR))
+        compose.onNodeWithText("refused").assertExists()
+        compose.onNodeWithTag("webhook-url").assertTextContains("https://example.com/hook")
+        route = Route.Webhook(AdminContent.Webhook(WebhookView("https://example.com/hook", 1u, 1u)), loading = false)
+        compose.onNodeWithTag("webhook-set").assertIsNotEnabled()
+        compose.onNodeWithTag("webhook-rotate").performScrollTo().performClick()
+        compose.onNodeWithTag("webhook-remove").performScrollTo().performClick()
+        assertEquals(listOf(AdminAction.SetWebhook("https://example.com/hook"), AdminAction.RotateWebhook, AdminAction.RemoveWebhook), asked)
+    }
+
+    @Test
+    fun aSecretShownOnceIsCopiedSharedAndKeptOnlyAsAllowed() {
+        val calls = mutableListOf<String>()
+        var route by mutableStateOf(Route.Revealed(SecretKind.INVITATION, "the-token", "one", 1, "the text", copyAllowed = true))
+        compose.setContent {
+            PasejoTheme { RevealedScreen(route, onCopy = { calls += "copy" }, onShare = { calls += "share" }, onKept = { calls += "kept" }, onBack = {}) }
+        }
+        compose.onNodeWithTag("revealed-value").assertTextEquals("the-token")
+        for (tag in listOf("revealed-copy", "revealed-share", "revealed-kept")) compose.onNodeWithTag(tag).performScrollTo().performClick()
+        assertEquals(listOf("copy", "share", "kept"), calls)
+        route = route.copy(kind = SecretKind.SCIM_TOKEN, share = null)
+        compose.onNodeWithTag("revealed-share").assertDoesNotExist()
+        route = route.copy(copyAllowed = false)
+        compose.onNodeWithTag("revealed-copy").assertDoesNotExist()
+        compose.onNodeWithTag("revealed-no-copy").assertExists()
+    }
+
+    /** How many items the selection menu of the system shows within `millis`. */
+    private fun selectionMenu(millis: Long): Int {
+        val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+        val item = By.res("android", "floating_toolbar_menu_item_text")
+        device.wait(Until.hasObject(item), millis)
+        return device.findObjects(item).size
+    }
+
+    @Test
+    fun aSecretShownOnceOpensNoSelectionMenu() {
+        var selectable by mutableStateOf(false)
+        var route by mutableStateOf(Route.Revealed(SecretKind.SCIM_TOKEN, "pasejoscimsecret", "one", null, null, copyAllowed = true))
+        compose.setContent {
+            PasejoTheme {
+                if (selectable) {
+                    SelectionContainer { Text("selectable", Modifier.testTag("control")) }
+                } else {
+                    RevealedScreen(route, onCopy = {}, onShare = {}, onKept = {}, onBack = {})
+                }
+            }
+        }
+        for (allowed in listOf(true, false)) {
+            route = route.copy(copyAllowed = allowed)
+            compose.waitForIdle()
+            compose.onNodeWithTag("revealed-value").performTouchInput { longClick() }
+            compose.waitForIdle()
+            assertEquals("copyAllowed = $allowed", 0, selectionMenu(2_000))
+        }
+        // Selectable text opens the menu, so its absence above means something. It comes last, since the menu outlives the text.
+        selectable = true
+        compose.waitForIdle()
+        compose.onNodeWithTag("control").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertTrue("selectable text opened no menu", selectionMenu(5_000) > 0)
+    }
 
     private val recorded = OrgChangeReport(ChangeReview(OrgChange.CreateTeam("Dev"), team = "Dev"), ChangeResult.Recorded(FollowUp()))
 

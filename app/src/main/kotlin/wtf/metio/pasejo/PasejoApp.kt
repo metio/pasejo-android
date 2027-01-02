@@ -58,17 +58,14 @@ class PasejoApp : Application() {
     // the worker's requests nor a lock.
     private val asker = Executors.newSingleThreadExecutor()
 
+    private val session = AppSession()
+
     /** How often the stores were locked; an unlock that saw a lock while it ran closes them again. */
-    private val lockCount = java.util.concurrent.atomic.AtomicInteger()
-    val locks: Int get() = lockCount.get()
+    val locks: Int get() = session.locks
     val requests = InFlight()
 
-    /**
-     * The last change of the organization, kept here because its request
-     * outlives a lock, Back and the activity that started it.
-     */
-    @Volatile
-    var orgReport: OrgChangeReport? = null
+    var orgReport: OrgChangeReport? by session::orgReport
+    val adminDesk: AdminDesk get() = session.adminDesk
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
 
@@ -304,7 +301,7 @@ class PasejoApp : Application() {
     fun lock() {
         main.removeCallbacks(expire)
         clock.lock()
-        lockCount.incrementAndGet()
+        session.locked()
         val current = device
         locker.execute {
             current?.lock()
@@ -339,7 +336,7 @@ class PasejoApp : Application() {
         lock()
         runCatching { device?.signOut() }
         device = null
-        orgReport = null
+        session.forgotten()
         policy = null
         restoreError = null
         states.delete()

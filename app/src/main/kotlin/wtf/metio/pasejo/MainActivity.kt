@@ -131,6 +131,18 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    /** What the sections of the administration call, which is the same for each. */
+    private val adminCalls by lazy {
+        AdminCalls(
+            onRefresh = model::refreshAdmin,
+            onAsk = model::askAdmin,
+            onConfirm = model::confirmAdmin,
+            onDismiss = model::dismissAdmin,
+            onDismissLost = model::dismissLost,
+            onBack = model::back,
+        )
+    }
+
     @Composable
     private fun Content() {
         val ui = ui
@@ -293,6 +305,17 @@ class MainActivity : ComponentActivity() {
                 onChange = model::changeOrg,
                 onTeam = model::openTeam,
                 onDismissReport = model::dismissReport,
+                onAdmin = model::openAdmin,
+            )
+            is Route.Invitations -> InvitationsScreen(current, adminCalls)
+            is Route.ScimTokens -> ScimTokensScreen(current, adminCalls)
+            is Route.Webhook -> WebhookScreen(current, adminCalls)
+            is Route.Revealed -> RevealedScreen(
+                current,
+                onCopy = model::copyRevealed,
+                onShare = model::shareRevealed,
+                onKept = model::kept,
+                onBack = model::back,
             )
             is Route.OrgTeam -> OrgTeamScreen(
                 current,
@@ -476,6 +499,7 @@ class MainActivity : ComponentActivity() {
             set(report) {
                 app.orgReport = report
             }
+        override val adminDesk get() = app.adminDesk
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()
         override fun requestKeyRotation() = app.keys.fileKeys.request()
@@ -514,6 +538,11 @@ class MainActivity : ComponentActivity() {
         override fun forgetServer() = app.forgetServer()
         override fun create(server: String): DeviceInterface = app.create(server, ::authenticateForNewKeys)
         override fun copy(value: String, seconds: Int) = Clipboard.copy(this@MainActivity, CLIP_LABEL, value, seconds)
+
+        override fun share(text: String, title: String) {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            startActivity(Intent.createChooser(send, title))
+        }
 
         override fun autofill() = AutofillSettings.service(this@MainActivity).copy(chrome = chrome)
 
