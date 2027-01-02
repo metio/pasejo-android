@@ -17,7 +17,7 @@
     <string name="action_unlock">Sblocca</string>
 
     <string name="setup_title">Configura pasejo</string>
-    <string name="setup_explanation">Inserisci il server, l’identificativo dell’organizzazione e l’impronta dell’organizzazione che ti ha fornito un amministratore. La chiave di checkpoint è facoltativa; se indicata, il server deve presentarla.</string>
+    <string name="setup_explanation">Inserisci l’indirizzo del tuo server. Se un amministratore ti ha fornito l’identificativo e l’impronta di un’organizzazione, inseriscili entrambi: questo telefono vi aderirà dopo l’accesso. Senza, creerai un’organizzazione o aderirai a una in seguito. La chiave di checkpoint è facoltativa; se indicata, il server deve presentarla.</string>
     <string name="setup_server">URL del server (https://…)</string>
     <string name="setup_org">Identificativo dell’organizzazione</string>
     <string name="setup_genesis">Impronta dell’organizzazione</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">URL del server</string>
     <string name="restriction_server_url_description">L’URL https del server pasejo.</string>
     <string name="restriction_organization">Identificativo dell’organizzazione</string>
-    <string name="restriction_organization_description">L’organizzazione a cui aderisce questo dispositivo.</string>
+    <string name="restriction_organization_description">L’organizzazione a cui aderisce questo dispositivo. Con l’impronta, il dispositivo aderisce da solo; senza, la persona inserisce l’impronta. Dal dispositivo non si possono creare organizzazioni.</string>
     <string name="restriction_genesis_hash">Impronta dell’organizzazione</string>
-    <string name="restriction_genesis_hash_description">L’hash della genesi dell’organizzazione, fissato al primo utilizzo.</string>
+    <string name="restriction_genesis_hash_description">L’hash della genesi dell’organizzazione, o l’impronta che pasejo mostra per esso. Il dispositivo non aderisce a organizzazioni con un’altra impronta.</string>
     <string name="restriction_checkpoint_key">Chiave di checkpoint</string>
     <string name="restriction_checkpoint_key_description">La chiave di checkpoint del server, fissata al primo utilizzo.</string>
     <string name="restriction_max_unlock_seconds">Durata massima dello sblocco</string>
@@ -497,7 +497,6 @@
     <string name="action_sign_up">Crea un account</string>
     <string name="account_title">Il tuo account</string>
     <string name="account_pending">Una passkey per %1$s è salvata e attende il suo account.</string>
-    <string name="account_no_organization">Il tuo account su %1$s non ha ancora un’organizzazione.</string>
     <string name="account_founding_waits">La creazione dell’organizzazione %1$s su %2$s non è completata. Il server potrebbe averla già. Ricominciare vi rinuncia su questo telefono.</string>
     <string name="founding_checking">Verifico se il tuo account può creare un’organizzazione…</string>
     <string name="founding_forbidden">Questo server non consente al tuo account di creare organizzazioni. Chiedi a un amministratore di un’organizzazione esistente di aggiungerti, oppure all’operatore del server di consentirti di crearne una.</string>
@@ -836,4 +835,27 @@
     <string name="lost_webhook">Il segreto del webhook è stato eliminato prima che lo conservassi. Sostituisci il segreto.</string>
     <string name="admin_rotating_device">Questo telefono non potrebbe aprire le nuove chiavi dell’archivio: la sua chiave non è post-quantistica oppure una policy la esclude. Non è stato modificato nulla.</string>
     <string name="admin_recovery_recipient">Le chiavi dell’archivio non si possono cifrare per il destinatario di recupero dell’organizzazione. Non è stato modificato nulla.</string>
+    <string name="action_choose_organization">Crea un’organizzazione o aderisci a una</string>
+    <string name="action_join_organization">Aderisci a un’organizzazione</string>
+    <string name="action_join">Aderisci</string>
+    <string name="action_join_without">Continua senza l’invito</string>
+    <string name="choice_explanation">Hai effettuato l’accesso a %1$s. Crea una tua organizzazione o aderisci a una a cui ti ha invitato un amministratore.</string>
+    <string name="founding_server_decides">Il server non ha indicato se il tuo account può creare un’organizzazione. Lo decide quando la crei.</string>
+    <string name="join_explanation">Incolla l’invito che ti ha inviato un amministratore o inserisci i suoi valori. L’impronta dimostra che il server ti mostra l’organizzazione giusta. Un invito non ti rende membro: un amministratore deve ancora aggiungerti e approvare questo telefono.</string>
+    <string name="join_paste">Incolla l’invito</string>
+    <string name="join_paste_hint">pasejo ricava dal testo l’organizzazione, l’impronta e il token di invito. Nulla viene inviato finché non aderisci.</string>
+    <string name="join_token">Token di invito (facoltativo)</string>
+    <string name="join_token_hint">Il token resta solo in memoria e ne esce appena viene inviato.</string>
+    <string name="join_spent_unusable">Controlla il token di invito e inseriscilo di nuovo, oppure chiedi un nuovo invito a un amministratore.</string>
+    <string name="join_spent_other_organization">Controlla l’organizzazione con un amministratore e chiedi un invito a essa.</string>
+    <string name="join_spent_unknown">Il server potrebbe aver già consumato l’invito. Inserisci di nuovo il suo token o continua senza.</string>
+    <string name="join_without_explanation">Continua senza l’invito se ti sei registrato con il suo link o se un tentativo precedente lo ha consumato. Altrimenti un amministratore deve aggiungerti a mano.</string>
+    <string name="paste_incomplete">Questo testo non è un invito completo. Servono l’indirizzo del server, l’organizzazione e la sua impronta.</string>
+    <string name="paste_ambiguous">Questo testo indica più di un server, un’organizzazione, un’impronta o un invito. Incolla un solo invito.</string>
+    <string name="paste_other_server">Questo invito è per %1$s e hai effettuato l’accesso a %2$s. Non ne è stato conservato nulla.</string>
+    <string name="paste_other_organization">Questo invito è per un’organizzazione diversa da quella impostata per questo dispositivo. Non ne è stato conservato nulla.</string>
+    <string name="invalid_invitation_unusable">Il server non accetta questo invito. Potrebbe essere scritto male, scaduto, revocato o già consumato.</string>
+    <string name="invalid_invitation_other_organization">Questo invito è per un’altra organizzazione e ora è consumato. Questo telefono non ha aderito a nessuna organizzazione.</string>
+    <string name="locked_invited">Il tuo invito è arrivato all’organizzazione. Un amministratore prima ti aggiunge come membro, poi approva questo telefono.</string>
+    <string name="locked_not_invited">Chiedi a un amministratore di aggiungerti come membro, a meno che il tuo invito non lo abbia già chiesto, e poi di approvare questo telefono.</string>
 </resources>

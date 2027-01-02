@@ -273,9 +273,10 @@ class SignUpServerTest {
             assertEquals(FoundingRequestState.DECLINED, found.founding?.request)
             assertTrue(requireNotNull(found.founding).mayRequest)
 
-            // Opened from the account screen, the sign-up starts at the request.
-            val again = SignUpModel(phone, request = true)
+            // A sign-up opened again offers another request after the refusal.
+            val again = SignUpModel(phone)
             again.render()
+            again.requestAccess()
             assertTrue(again.ui.toString(), again.ui is SignUpUi.Request)
             again.sendRequest("")
             assertEquals(FoundingRequestState.PENDING, (again.ui as SignUpUi.Found).founding?.request)

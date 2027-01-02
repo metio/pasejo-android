@@ -310,12 +310,23 @@ class FakeDevice : DeviceInterface {
     override fun join(org: String, genesis: String): Enrollment {
         call("join")
         joins++
+        joined += Joined(org, genesis, null)
+        return enroll(org, genesis)
+    }
+
+    /** What every join was given, in order; [joins] counts them. */
+    data class Joined(val org: String, val genesis: String, val invitation: String?)
+    val joined = mutableListOf<Joined>()
+    private var pinned: String? = "genesis"
+
+    private fun enroll(org: String, genesis: String): Enrollment {
         if (organization != null && organization != org) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
         if (waitingFounding != null) throw MobileException.Founding(FoundingRefusal.WAITING)
         joinError?.let { throw it }
         val enrolled = enrollment ?: Enrollment(pending = true, active = false)
         enrollment = enrolled
         organization = org
+        pinned = genesis
         return enrolled
     }
     override fun lock() {
@@ -380,6 +391,8 @@ class FakeDevice : DeviceInterface {
         }
         waitingFounding = null
         organization = "org-1"
+        pinned = "founded"
+        enrollment = Enrollment(pending = false, active = true)
         return OrgInfo(name, active = true, offlineReads = false)
     }
 
@@ -563,10 +576,15 @@ class FakeDevice : DeviceInterface {
     override fun createStore(label: String): StoreView = unused()
     override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
     override fun emergencySignIn(userVerified: Boolean): ULong = unused()
-    override fun genesis(): String? = unused()
+    override fun genesis(): String? = pinned.takeIf { organization != null }
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
     override fun invitations(): List<InvitationView> = admin("invitations") { invitationList.toList() }
-    override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
+    override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment {
+        call("joinWithInvitation")
+        joins++
+        joined += Joined(org, genesis, invitation)
+        return enroll(org, genesis)
+    }
     override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
     override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
     override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
@@ -1534,9 +1552,15 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
      */
     private var forgotten: FakeDevice? = null
 
+    /** As PasejoApp forgets the organization of the set-up with the device. */
+    private fun forgetOrganization() {
+        session.forgotten()
+        setup = setup.copy(org = "", genesis = "")
+    }
+
     override fun reset() {
         keysDeleted = true
-        session.forgotten()
+        forgetOrganization()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
         vault.forget(pendingRepositories)
@@ -1564,7 +1588,7 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
     }
     override fun forgetServer() {
         resetInsideRequest = inRequest
-        session.forgotten()
+        forgetOrganization()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
     }
@@ -1612,15 +1636,12 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
     /** Whether this build has the sign-up; off, as in a build without the hosted package. */
     override var signUpAvailable = false
     var signUpsStarted = 0
-
-    /** The sign-ups started at the request for early access. */
-    var requestsStarted = 0
-    override fun startSignUp(request: Boolean) {
+    override fun startSignUp() {
         signUpsStarted++
-        if (request) requestsStarted++
     }
     override var orgReport: OrgChangeReport? by session::orgReport
     override val adminDesk get() = session.adminDesk
+    override var membership: MembershipStep by session::membership
 
     /** What was shared with another app, in order. */
     val shared = mutableListOf<String>()

@@ -10,7 +10,7 @@ import wtf.metio.pasejo.core.DeviceInterface
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.Founding
-import wtf.metio.pasejo.core.FoundingRequestState
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
@@ -136,32 +136,76 @@ sealed interface Route {
     /** The server took none of the passkeys stored on this phone; the sign-in goes on at its page in the browser. */
     data class BrowserSignIn(val server: String) : Route
 
+    /** A sign-up whose passkey is saved and whose account is not created yet. The sign-up continues it. */
+    data class Account(val server: String) : Route
+
     /**
-     * A server account this phone signed up for that waits for the
-     * sign-up: its passkey is saved and the account not created yet
-     * ([pending]), or the account has no organization yet. The sign-up
-     * continues it. On a server that founds by invitation, [request] is
-     * where the account's request for early access stands, and
-     * [mayRequest] says that the server offers one. [founding] names the
-     * organization whose founding waits to be finished.
+     * A signed-in phone without an organization creates one or joins one.
+     * [founding] is what the server says about the account creating one,
+     * `null` while it is [asking] and when it could not say, which leaves
+     * the decision to the server. [pendingFounding] names the organization
+     * whose founding waits to be finished, which rules out everything else.
+     * [cancellable] says that store files are there to go back to.
      */
-    data class Account(
+    data class Choice(
         val server: String,
-        val pending: Boolean,
-        val request: FoundingRequestState? = null,
-        val mayRequest: Boolean = false,
-        val founding: String? = null,
+        val founding: Founding?,
+        val asking: Boolean,
+        val pendingFounding: String? = null,
+        val problem: String? = null,
+        val cancellable: Boolean = false,
     ) : Route
-    /** Locked with a server device; [code] and [link] are what an approver types or scans while it waits. */
-    data class Locked(val fingerprint: String, val code: String, val link: String, val command: String, val tier: Tier?) : Route
+
+    /** Naming the organization to create; [serverDecides] says that the server did not say whether the account may. */
+    data class FoundOrganization(val name: String, val problem: String? = null, val serverDecides: Boolean = false) : Route
+
+    /** A request to the server's operator to let the account create an organization, with a note of at most [maxNote] characters. */
+    data class RequestFounding(val note: String, val maxNote: Int, val problem: String? = null) : Route
+
+    /**
+     * Joining an organization with the values of [draft], of which the
+     * managed configuration may fix one. [spent] says what became of the
+     * invitation the last attempt sent, and [pasteProblem] why a pasted
+     * invitation was not taken.
+     */
+    data class JoinOrganization(
+        val server: String,
+        val draft: JoinDraft,
+        val orgManaged: Boolean = false,
+        val fingerprintManaged: Boolean = false,
+        val problem: String? = null,
+        val spent: SpentToken? = null,
+        val pasteProblem: String? = null,
+        val cancellable: Boolean = true,
+    ) : Route
+
+    /**
+     * Locked with a server device; [code] and [link] are what an approver
+     * types or scans while it waits. [membership] is the text that says what
+     * an admin does before the approval, after this phone joined by hand.
+     */
+    data class Locked(
+        val fingerprint: String,
+        val code: String,
+        val link: String,
+        val command: String,
+        val tier: Tier?,
+        val membership: Int? = null,
+    ) : Route
 
     /**
      * Locked with only store files to open: there is no server device,
-     * its session ended, which [signIn] says, or its join failed, which
-     * [join] says with the reason in [deviceProblem]; the files open
-     * without it.
+     * its session ended, which [signIn] says, its join failed, which
+     * [join] says with the reason in [deviceProblem], or it has no
+     * organization yet, which [choose] says; the files open without it.
      */
-    data class FilesLocked(val tier: Tier?, val signIn: Boolean = false, val deviceProblem: String? = null, val join: Boolean = false) : Route
+    data class FilesLocked(
+        val tier: Tier?,
+        val signIn: Boolean = false,
+        val deviceProblem: String? = null,
+        val join: Boolean = false,
+        val choose: Boolean = false,
+    ) : Route
     data class Stores(
         val stores: List<StoreRow>,
         val offline: Boolean,
@@ -181,6 +225,8 @@ sealed interface Route {
         val restoreFailed: Boolean = false,
         /** Whether the server device's join failed, so the screen offers to try it again. */
         val join: Boolean = false,
+        /** Whether the signed-in server device has no organization, so the screen offers to create or join one. */
+        val choose: Boolean = false,
         /** The oldest release the organization allows, while this release is older. */
         val outdated: String? = null,
         /** What still keeps this phone's previous, classic key in use after its move to post-quantum keys. */
@@ -491,6 +537,8 @@ data class MainUi(
             route is Route.OrganizationSettings || route is Route.SettingsReview ||
             route is Route.Invitations || route is Route.ScimTokens || route is Route.Webhook || route is Route.Revealed ||
             route is Route.AddRepository || route is Route.Sync || route is Route.ApproveDevice ||
+            route is Route.FoundOrganization || route is Route.RequestFounding ||
+            (route as? Route.Choice)?.cancellable == true || (route as? Route.JoinOrganization)?.cancellable == true ||
             (route as? Route.Setup)?.cancellable == true
 }
 
@@ -553,9 +601,9 @@ interface MainEnvironment : Platform {
 
     /**
      * Opens the sign-up for a server account, which keeps its passkey in a
-     * store file; with `request`, at the request for early access.
+     * store file.
      */
-    fun startSignUp(request: Boolean = false)
+    fun startSignUp()
 
     /**
      * Asks the person to authenticate, with `subtitle` saying for what,
@@ -566,6 +614,9 @@ interface MainEnvironment : Platform {
 
     /** The last change of the organization; it outlives the screens, and a new or forgotten device clears it. */
     var orgReport: OrgChangeReport?
+
+    /** How far the person got in giving the phone an organization; it lives in memory and outlives the screens. */
+    var membership: MembershipStep
 
     /** What the administration of the organization shows; it outlives the screens, and a lock reaches it without one. */
     val adminDesk: AdminDesk
@@ -694,8 +745,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** The ID of the team open on top of the organization screen; unlike [orgOpen] it leaves with a lock. */
     private var teamOpen: String? = null
 
-    /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
-    private var joinProblem: Throwable? = null
+    /** Founding or joining an organization, for a signed-in device without one. */
+    private val membership = Membership(env, { ui.route }, { ui = MainUi(route = it) }, ::render) {
+        unenrolled = false
+        deviceArrived()
+        render()
+    }
 
     /**
      * Whether the server answered that it knows no enrollment of this
@@ -797,13 +852,6 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Whether the last render dropped a loaded draft because the managed policy forbids copying. */
     private var editRefused = false
 
-    /**
-     * What the server said about the account of [Route.Account] founding an
-     * organization, for the device it was asked of; the answer is `null`
-     * while it runs or when it failed.
-     */
-    private var founding: Pair<DeviceInterface, Founding?>? = null
-    private var foundingToAsk: DeviceInterface? = null
     private var conflicts: List<FileConflict>? = null
     private var saveProblem: String? = null
 
@@ -827,6 +875,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
         val device = env.device
         if (device == null || !device.signedIn() || !joined(device)) env.adminDesk.send(AdminEvent.Unavailable)
+        if (device != null && joined(device)) membership.belongs()
         val error = env.restoreError
         // A store whose host changed its key opens only after the person
         // confirms the new key, which its Sync section offers while every
@@ -841,10 +890,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             repositoryOpen -> repositoryRoute()
             lockedSync != null -> lockedSync
             device == null -> withoutDevice()
-            awaitsSignUp(device) -> accountRoute(device)
+            awaitsSignUp(device) -> Route.Account(device.serverUrl())
             !device.signedIn() -> signedOut(device)
-            !joined(device) && (env.vault.files.listed().isEmpty() || joinProblem == null) -> return join(device)
-            !joined(device) -> notJoined(device)
+            !joined(device) -> when (val view = membership.view(device)) {
+                is MembershipView.Join -> return membership.join(device, view.target)
+                is MembershipView.Show -> view.route.also { if (!env.unlocked()) forgetEdits() }
+                MembershipView.Files -> notJoined(device)
+            }
             !env.unlocked() -> return locked(device)
             else -> openRoute(device)
         }
@@ -852,7 +904,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         editRefused = false
         ui = MainUi(route = route, value = if (refused) Shown.Message(env.text(R.string.edit_copy_forbidden)) else Shown.Hidden)
         // Asked only once the route is drawn, since the answer draws again.
-        foundingToAsk?.let(::askFounding)
+        membership.asked(route)
         if (route is Route.Stores) askPending()
     }
 
@@ -883,61 +935,29 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         }
     }
 
-    private fun askFounding(device: DeviceInterface) {
-        foundingToAsk = null
-        founding = device to null
-        work({ device.founding() }) { result ->
-            if (founding?.first === device) founding = device to result.getOrNull()
-            render()
-        }
-    }
-
     private fun joined(device: DeviceInterface) = !unenrolled && device.organization() != null
 
-    /**
-     * Whether the device came from a sign-up that is not over: its passkey
-     * waits for the account, or the account it signed in has no
-     * organization and either a founding waits to be finished or nothing
-     * names an organization to join. The core joins none while a founding
-     * waits, so the founding comes before a managed or set-up organization.
-     * Only a build with the sign-up creates such a device.
-     */
-    private fun awaitsSignUp(device: DeviceInterface): Boolean = env.signUpAvailable && (
-        device.pendingPasskeySignUp() != null ||
-            (device.signedIn() && device.organization() == null &&
-                (device.pendingFounding() != null || (env.managed.organization == null && env.setup.org.isEmpty())))
-        )
+    /** Whether the device's passkey waits for its account. Only a build with the sign-up creates such a device. */
+    private fun awaitsSignUp(device: DeviceInterface): Boolean = env.signUpAvailable && device.pendingPasskeySignUp() != null
 
     /** Opens the sign-up, which continues a sign-up the device waits on. */
     fun signUp() {
         if (working) return
-        // The sign-up may found the organization or send a request, so the
-        // server is asked again on return.
-        founding = null
         env.startSignUp()
     }
 
-    /** Opens the sign-up at the request for early access. */
-    fun requestEarlyAccess() {
-        if (working) return
-        founding = null
-        env.startSignUp(request = true)
-    }
-
-    /**
-     * The account of a sign-up that is not over, with what the server says
-     * about its founding once asked. The device is asked once per sign-up
-     * visit; a failed answer leaves the route as it is without one. While a
-     * founding waits, whether the account may found is not the question.
-     */
-    private fun accountRoute(device: DeviceInterface): Route {
-        val pending = device.pendingPasskeySignUp() != null
-        device.pendingFounding()?.let { return Route.Account(device.serverUrl(), pending, founding = it) }
-        val known = founding?.takeIf { it.first === device }
-        if (known == null && !pending && device.signedIn()) foundingToAsk = device
-        val answer = known?.second?.takeIf { it.mayFound == false }
-        return Route.Account(device.serverUrl(), pending, answer?.request, answer?.mayRequest == true)
-    }
+    /** Opens the choice between creating and joining an organization, from the store files. */
+    fun openChoice() = membership.openChoice()
+    fun openFounding() = membership.openFounding()
+    fun openFoundingRequest() = membership.openRequest()
+    fun openJoin() = membership.openJoin()
+    fun found(name: String) = membership.found(name)
+    fun finishFounding() = membership.finishFounding()
+    fun sendFoundingRequest(note: String) = membership.sendRequest(note)
+    fun editJoin(draft: JoinDraft) = membership.edit(draft)
+    fun pasteInvitation(text: String): Boolean = membership.paste(text)
+    fun joinOrganization() = membership.send()
+    fun joinWithoutInvitation() = membership.sendWithoutInvitation()
 
     private fun withoutDevice(): Route {
         val files = env.vault.files.listed()
@@ -963,14 +983,25 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * A device whose join failed while store files are listed, as for a
-     * mistyped organization. The store files open without the server, so
-     * they stay reachable and the failure is named beside them, with a
-     * way to try the join again.
+     * A device without an organization while store files are listed. They
+     * open without the server, so they stay reachable, and beside them is
+     * the way to an organization: a failed join of a known one to try
+     * again, or the choice.
      */
     private fun notJoined(device: DeviceInterface): Route = when {
-        !env.unlocked() -> Route.FilesLocked(env.keyTier, deviceProblem = joinProblem?.let(env::describe), join = true).also { forgetEdits() }
+        !env.unlocked() -> Route.FilesLocked(
+            env.keyTier,
+            deviceProblem = membershipProblem(device),
+            join = membership.joinError != null,
+            choose = membership.joinError == null,
+        ).also { forgetEdits() }
         else -> openRoute(device)
+    }
+
+    /** Why the join of a known organization failed, or that a founding waits to be finished. */
+    private fun membershipProblem(device: DeviceInterface?): String? {
+        val waits = device != null && device.signedIn() && device.organization() == null && device.pendingFounding() != null
+        return (membership.joinError ?: if (waits) MobileException.Founding(FoundingRefusal.WAITING) else null)?.let(env::describe)
     }
 
     private fun openRoute(device: DeviceInterface?): Route {
@@ -1465,7 +1496,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 )
             },
             offline = vault.offline(),
-            deviceProblem = joinProblem?.let(env::describe) ?: env.deviceProblem(),
+            deviceProblem = membershipProblem(device) ?: env.deviceProblem(),
             autofill = autofillStatus(env.autofill()).step,
             unlockChoices = env.managed.unlockChoices(env.policy?.unlockMaxSeconds?.toInt()),
             unlockSeconds = env.unlockSeconds(),
@@ -1474,7 +1505,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             problem = saveProblem ?: (decided as? Decided.Failed)?.problem,
             signIn = signIn,
             restoreFailed = restoreError != null,
-            join = joinProblem != null,
+            join = membership.joinError != null,
+            choose = device != null && device.signedIn() && !joined(device) && membership.joinError == null,
             outdated = env.policy?.takeIf { it.outdated }?.minClientVersion,
             keyMove = keyMoveNotices(vault.keyMove) + listOfNotNull(rotationNotice(vault.keyRotation)),
             organization = inOrganization(device),
@@ -1566,6 +1598,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     fun back() {
+        val route = ui.route
+        if (route is Route.Choice || route is Route.FoundOrganization || route is Route.RequestFounding || route is Route.JoinOrganization) return membership.back()
         when {
             ui.route is Route.BrowserSignIn -> passkeyRefused = false
             adding -> {
@@ -3021,7 +3055,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     fun reset() = work({ env.reset() }) {
         passkeyRefused = false
         accountPage = null
-        joinProblem = null
+        membership.forget()
         unenrolled = false
         adding = false
         addProblem = null
@@ -3059,7 +3093,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         result.onFailure(::failed)
         passkeyRefused = false
         accountPage = null
-        joinProblem = null
+        membership.forget()
         unenrolled = false
         env.orgReport = null
         connecting = false
@@ -3069,9 +3103,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** Runs the join of the device again, after one that failed while store files were listed. */
     fun retryJoin() {
-        if (working) return
-        joinProblem = null
-        render()
+        if (!working) membership.retry()
     }
 
     /**
@@ -3094,6 +3126,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     fun resume() {
         pendingDevices.expire(env.locks)
+        membership.resumed()
         if (env.restoreError != null && !working) retryRestore() else render()
     }
 
@@ -3112,7 +3145,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 if (!info.signsIn) throw NoSignInException(values.server)
                 env.save()
             } catch (error: Exception) {
+                // Forgetting drops the organization, which the form shows again to correct.
                 env.forgetServer()
+                env.setup = values
                 throw error
             }
         }) { result ->
@@ -3120,7 +3155,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onSuccess {
                 connecting = false
                 passkeyRefused = false
-                joinProblem = null
+                membership.forget()
                 deviceArrived()
                 render()
             }
@@ -3174,7 +3209,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onFailure(::failed)
             result.onSuccess { signedIn ->
                 passkeyRefused = !signedIn
-                if (signedIn) deviceArrived()
+                if (signedIn) {
+                    membership.signedIn()
+                    deviceArrived()
+                }
                 render()
             }
         }
@@ -3206,6 +3244,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
             result.onSuccess {
                 passkeyRefused = false
+                membership.signedIn()
                 deviceArrived()
                 render()
             }
@@ -3305,30 +3344,6 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         )
     }
 
-    /**
-     * Joins the organization of the set-up. A failure while store files
-     * are listed is kept and named beside them; without files it fills the
-     * screen, whose Retry joins again.
-     */
-    private fun join(device: DeviceInterface) {
-        val org = env.managed.organization ?: env.setup.org
-        val genesis = env.managed.genesisHash ?: env.setup.genesis
-        busy(R.string.join_running)
-        work({ env.persisting { device.join(org, genesis) } }) { result ->
-            result.onFailure { error ->
-                if (env.vault.files.listed().isEmpty()) return@work failed(error)
-                joinProblem = error
-                render()
-            }
-            result.onSuccess {
-                joinProblem = null
-                unenrolled = false
-                deviceArrived()
-                render()
-            }
-        }
-    }
-
     private fun locked(device: DeviceInterface) {
         forgetEdits()
         // Store files open whatever the device's approval says.
@@ -3337,7 +3352,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val id = device.deviceId()
         val org = device.organization()
         val code = approvalCode(fingerprint)
-        val route = Route.Locked(fingerprint, code, approvalLink(org.orEmpty(), id, fingerprint), approveCommand(id, code, org), env.keyTier)
+        val route = Route.Locked(fingerprint, code, approvalLink(org.orEmpty(), id, fingerprint), approveCommand(id, code, org), env.keyTier, membership.waiting)
         ui = MainUi(route = route)
         work({ env.persisting { device.enrollment() to device.refresh() } }) { result ->
             if (ui.route != route) return@work
@@ -3362,7 +3377,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                     LockStatus(env.describe(error), canUnlock = offline, if (offline) Tone.WARNING else Tone.ERROR, approval = true)
                 },
             )
-            ui = ui.copy(lockStatus = if (files) status.copy(canUnlock = true) else status)
+            val active = result.getOrNull()?.second?.active == true
+            if (active) membership.active()
+            ui = ui.copy(
+                route = if (active) route.copy(membership = null) else route,
+                lockStatus = if (files) status.copy(canUnlock = true) else status,
+            )
         }
     }
 

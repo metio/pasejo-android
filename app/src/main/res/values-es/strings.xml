@@ -17,7 +17,7 @@
     <string name="action_unlock">Desbloquear</string>
 
     <string name="setup_title">Configurar pasejo</string>
-    <string name="setup_explanation">Introduce el servidor, el identificador de la organización y la huella de la organización que te dio un administrador. La clave de checkpoint es opcional; si se indica, el servidor debe presentarla.</string>
+    <string name="setup_explanation">Introduce la dirección de tu servidor. Si un administrador te dio el identificador y la huella de una organización, introduce ambos y este teléfono se unirá a ella cuando inicies sesión. Sin ellos, crearás una organización o te unirás a una después. La clave de checkpoint es opcional; si se indica, el servidor debe presentarla.</string>
     <string name="setup_server">URL del servidor (https://…)</string>
     <string name="setup_org">Identificador de la organización</string>
     <string name="setup_genesis">Huella de la organización</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">URL del servidor</string>
     <string name="restriction_server_url_description">La URL https del servidor pasejo.</string>
     <string name="restriction_organization">Identificador de la organización</string>
-    <string name="restriction_organization_description">La organización a la que se une este dispositivo.</string>
+    <string name="restriction_organization_description">La organización a la que se une este dispositivo. Con la huella, el dispositivo se une por sí solo; sin ella, la persona introduce la huella. Desde el dispositivo no se puede crear ninguna organización.</string>
     <string name="restriction_genesis_hash">Huella de la organización</string>
-    <string name="restriction_genesis_hash_description">El hash del génesis de la organización, fijado en el primer uso.</string>
+    <string name="restriction_genesis_hash_description">El hash del génesis de la organización, o la huella que pasejo muestra para él. El dispositivo no se une a ninguna organización con otra huella.</string>
     <string name="restriction_checkpoint_key">Clave de checkpoint</string>
     <string name="restriction_checkpoint_key_description">La clave de checkpoint del servidor, fijada en el primer uso.</string>
     <string name="restriction_max_unlock_seconds">Periodo máximo de desbloqueo</string>
@@ -497,7 +497,6 @@
     <string name="action_sign_up">Crear una cuenta</string>
     <string name="account_title">Tu cuenta</string>
     <string name="account_pending">Hay una llave de acceso para %1$s guardada que espera su cuenta.</string>
-    <string name="account_no_organization">Tu cuenta en %1$s aún no tiene organización.</string>
     <string name="account_founding_waits">La creación de la organización %1$s en %2$s no ha terminado. Puede que el servidor ya la tenga. Empezar de nuevo renuncia a ella en este teléfono.</string>
     <string name="founding_checking">Comprobando si tu cuenta puede crear una organización…</string>
     <string name="founding_forbidden">Este servidor no permite que tu cuenta cree organizaciones. Pide a un administrador de una organización existente que te añada, o al operador del servidor que te permita crear una.</string>
@@ -836,4 +835,27 @@
     <string name="lost_webhook">El secreto del webhook se descartó antes de que lo guardaras. Reemplaza el secreto.</string>
     <string name="admin_rotating_device">Este teléfono no podría abrir las claves nuevas del almacén: su propia clave no es poscuántica o una política la excluye. No se cambió nada.</string>
     <string name="admin_recovery_recipient">Las claves del almacén no se pueden cifrar para el destinatario de recuperación de la organización. No se cambió nada.</string>
+    <string name="action_choose_organization">Crear una organización o unirse a una</string>
+    <string name="action_join_organization">Unirse a una organización</string>
+    <string name="action_join">Unirse</string>
+    <string name="action_join_without">Continuar sin la invitación</string>
+    <string name="choice_explanation">Has iniciado sesión en %1$s. Crea tu propia organización o únete a una a la que te haya invitado un administrador.</string>
+    <string name="founding_server_decides">El servidor no indicó si tu cuenta puede crear una organización. Lo decide cuando la creas.</string>
+    <string name="join_explanation">Pega la invitación que te envió un administrador o introduce sus valores. La huella demuestra que el servidor te muestra la organización correcta. Una invitación no te convierte en miembro: un administrador todavía tiene que añadirte y aprobar este teléfono.</string>
+    <string name="join_paste">Pegar la invitación</string>
+    <string name="join_paste_hint">pasejo extrae del texto la organización, la huella y el token de invitación. No se envía nada hasta que te unes.</string>
+    <string name="join_token">Token de invitación (opcional)</string>
+    <string name="join_token_hint">El token solo permanece en la memoria y desaparece de ella en cuanto se envía.</string>
+    <string name="join_spent_unusable">Comprueba el token de invitación e introdúcelo de nuevo, o pide a un administrador una invitación nueva.</string>
+    <string name="join_spent_other_organization">Comprueba la organización con un administrador y pide una invitación a ella.</string>
+    <string name="join_spent_unknown">Puede que el servidor ya haya gastado la invitación. Introduce su token de nuevo o continúa sin ella.</string>
+    <string name="join_without_explanation">Continúa sin la invitación si te registraste con su enlace o si un intento anterior la gastó. De lo contrario, un administrador tiene que añadirte a mano.</string>
+    <string name="paste_incomplete">Este texto no es una invitación completa. Necesita la dirección del servidor, la organización y su huella.</string>
+    <string name="paste_ambiguous">Este texto indica más de un servidor, organización, huella o invitación. Pega una sola invitación.</string>
+    <string name="paste_other_server">Esta invitación es para %1$s y has iniciado sesión en %2$s. No se ha conservado nada de ella.</string>
+    <string name="paste_other_organization">Esta invitación es para una organización distinta de la fijada para este dispositivo. No se ha conservado nada de ella.</string>
+    <string name="invalid_invitation_unusable">El servidor no acepta esta invitación. Puede estar mal escrita, caducada, revocada o ya gastada.</string>
+    <string name="invalid_invitation_other_organization">Esta invitación es para otra organización y ya está gastada. Este teléfono no se ha unido a ninguna.</string>
+    <string name="locked_invited">Tu invitación llegó a la organización. Un administrador te añade primero como miembro y después aprueba este teléfono.</string>
+    <string name="locked_not_invited">Pide a un administrador que te añada como miembro, salvo que tu invitación ya lo haya solicitado, y que después apruebe este teléfono.</string>
 </resources>

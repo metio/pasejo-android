@@ -7,17 +7,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.FilePasskey
-import wtf.metio.pasejo.core.Founding
-import wtf.metio.pasejo.core.FoundingRefusal
-import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PendingPasskeySignUp
 
 /**
- * The main screen hands a device whose sign-up is not over to the sign-up,
- * and only in a build that has it: without it, the screen routes as it
- * always did.
+ * The main screen hands a device whose passkey waits for its account to the
+ * sign-up, and only in a build that has it.
  */
 class AccountRouteTest {
     private fun model(device: FakeDevice, signUp: Boolean): Pair<MainModel, FakeEnvironment> {
@@ -39,30 +35,13 @@ class AccountRouteTest {
         }
         val (model, env) = model(device, signUp = true)
         model.render()
-        assertEquals(Route.Account("https://pasejo.example", pending = true), model.ui.route)
+        assertEquals(Route.Account("https://pasejo.example"), model.ui.route)
         model.signUp()
         assertEquals(1, env.signUpsStarted)
     }
 
     @Test
-    fun anAccountWithoutAnOrganizationContinuesInTheSignUp() {
-        val device = FakeDevice().apply { organization = null }
-        val (model, env) = model(device, signUp = true)
-        env.setup = SetupValues("https://pasejo.example", "", "", "")
-        model.render()
-        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
-    }
-
-    @Test
-    fun anOrganizationToJoinWinsOverTheSignUp() {
-        val device = FakeDevice().apply { organization = null }
-        val (model, _) = model(device, signUp = true)
-        model.render()
-        assertTrue(model.ui.route !is Route.Account)
-    }
-
-    @Test
-    fun aBuildWithoutTheSignUpRoutesAsBefore() {
+    fun aBuildWithoutTheSignUpOffersTheSignIn() {
         val device = FakeDevice().apply {
             signedIn = false
             organization = null
@@ -73,120 +52,6 @@ class AccountRouteTest {
         assertEquals(Route.SignIn("https://pasejo.example"), model.ui.route)
         model.signUp()
         assertEquals(1, env.signUpsStarted)
-    }
-
-    private fun accountWithoutOrganization(founding: Founding): Triple<MainModel, FakeEnvironment, FakeDevice> {
-        val device = FakeDevice().apply {
-            organization = null
-            this.founding = founding
-        }
-        val (model, env) = model(device, signUp = true)
-        env.setup = SetupValues("https://pasejo.example", "", "", "")
-        return Triple(model, env, device)
-    }
-
-    @Test
-    fun anAccountTheServerInvitesShowsItsRequestAndOpensTheRequest() {
-        val (model, env, device) = accountWithoutOrganization(
-            Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true),
-        )
-        model.render()
-        // The route is drawn before the server answers.
-        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
-        env.finishAll()
-        assertEquals(
-            Route.Account("https://pasejo.example", pending = false, request = FoundingRequestState.NONE, mayRequest = true),
-            model.ui.route,
-        )
-        model.requestEarlyAccess()
-        assertEquals(1, env.requestsStarted)
-        // Back from the sign-up, the server is asked again.
-        model.render()
-        env.finishAll()
-        assertEquals(2, device.foundingAsked)
-    }
-
-    @Test
-    fun aWaitingRequestIsShownWithoutOfferingAnother() {
-        val (model, env, _) = accountWithoutOrganization(
-            Founding(mayFound = false, request = FoundingRequestState.PENDING, inviteOnly = true, mayRequest = false),
-        )
-        model.render()
-        env.finishAll()
-        assertEquals(
-            Route.Account("https://pasejo.example", pending = false, request = FoundingRequestState.PENDING),
-            model.ui.route,
-        )
-    }
-
-    @Test
-    fun anAccountThatMayFoundOrAServerThatCannotSayShowsNoRequest() {
-        val (model, env, device) = accountWithoutOrganization(
-            Founding(mayFound = true, request = FoundingRequestState.GRANTED, inviteOnly = true, mayRequest = false),
-        )
-        model.render()
-        env.finishAll()
-        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
-
-        device.founding = Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true)
-        device.foundingError = MobileException.Network("offline")
-        model.signUp()
-        model.render()
-        env.finishAll()
-        model.render()
-        env.finishAll()
-        assertEquals(Route.Account("https://pasejo.example", pending = false), model.ui.route)
-        // A failed answer is not asked again on every redraw.
-        assertEquals(2, device.foundingAsked)
-    }
-
-    private val waits = Route.Account("https://pasejo.example", pending = false, founding = "acme")
-
-    @Test
-    fun aFoundingThatWaitsIsNamedWithoutAskingWhetherTheAccountMayFound() {
-        val (model, env, device) = accountWithoutOrganization(
-            Founding(mayFound = false, request = FoundingRequestState.NONE, inviteOnly = true, mayRequest = true),
-        )
-        device.waitingFounding = "acme"
-        model.render()
-        env.finishAll()
-        assertEquals(waits, model.ui.route)
-        assertEquals(0, device.foundingAsked)
-    }
-
-    @Test
-    fun aFoundingThatWaitsComesBeforeAManagedOrSetUpOrganization() {
-        for (managed in listOf(true, false)) {
-            val device = FakeDevice().apply {
-                organization = null
-                waitingFounding = "acme"
-            }
-            val (model, env) = model(device, signUp = true)
-            if (managed) {
-                env.managed = ManagedConfig(serverUrl = "https://pasejo.example", organization = "company", genesisHash = "genesis")
-                env.setup = SetupValues("https://pasejo.example", "", "", "")
-            }
-            model.render()
-            env.finishAll()
-            assertEquals("managed: $managed", waits, model.ui.route)
-            assertEquals("managed: $managed", 0, device.joins)
-        }
-    }
-
-    @Test
-    fun withoutTheSignUpAFoundingThatWaitsIsNamedBesideTheStoreFiles() {
-        val device = FakeDevice().apply {
-            organization = null
-            waitingFounding = "acme"
-        }
-        val env = FakeEnvironment(device, StoreFile("file-1", "content://1", "private", "private.age"))
-        val model = MainModel(env)
-        env.redraw = model::render
-        model.render()
-        env.finishAll()
-        val stores = model.ui.route as Route.Stores
-        assertTrue(stores.join)
-        assertEquals(env.describe(MobileException.Founding(FoundingRefusal.WAITING)), stores.deviceProblem)
     }
 
     @Test

@@ -26,6 +26,14 @@ class AppSession {
     /** The organization's administration, kept here for the same reasons; the lock takes its secrets. */
     val adminDesk = AdminDesk(::locks)
 
+    /**
+     * How far the person got in giving the phone an organization, kept here
+     * because it holds what they typed, which a rotation must not lose and
+     * no storage may hold.
+     */
+    @Volatile
+    var membership: MembershipStep = MembershipStep.Closed
+
     /** The stores lock. */
     fun locked() {
         // Counted first, so that an answer arriving in between is already behind the lock.
@@ -36,6 +44,7 @@ class AppSession {
     /** The server device is gone, and everything said about its organization with it. */
     fun forgotten() {
         orgReport = null
+        membership = MembershipStep.Closed
         adminDesk.send(AdminEvent.Forgotten)
     }
 }

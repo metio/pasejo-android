@@ -188,10 +188,10 @@ fun invalidText(reason: InvalidReason): Int = when (reason) {
     InvalidReason.NOT_SHARED -> R.string.invalid_store_not_shared
     InvalidReason.EPOCH_KEYS -> R.string.invalid_store_epoch_keys
     InvalidReason.APP_LINKS, InvalidReason.NOT_A_HOST_NAME -> R.string.invalid_app_links
-    // The core never refuses a request of this app for these reasons: it asks for nothing unsupported, redeems no invitation and sets no recovery recipient.
-    InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.INVITATION_FOR_OTHER_ORGANIZATION,
-    InvalidReason.NOT_A_RECIPIENT_KEY,
-    -> R.string.error_unexpected
+    InvalidReason.INVITATION_UNUSABLE -> R.string.invalid_invitation_unusable
+    InvalidReason.INVITATION_FOR_OTHER_ORGANIZATION -> R.string.invalid_invitation_other_organization
+    // The core never refuses a request of this app for these reasons: it asks for nothing unsupported and sets no recovery recipient.
+    InvalidReason.UNSUPPORTED, InvalidReason.NOT_A_RECIPIENT_KEY -> R.string.error_unexpected
 }
 
 /**

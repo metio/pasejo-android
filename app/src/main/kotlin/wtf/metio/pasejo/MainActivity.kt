@@ -167,7 +167,27 @@ class MainActivity : ComponentActivity() {
                 onMigrate = model::migrate,
                 onSignUp = if (signUpAvailable) model::signUp else null,
             )
-            is Route.Account -> AccountScreen(current, model::signUp, model::requestEarlyAccess, model::forgetServer)
+            is Route.Account -> AccountScreen(current.server, model::signUp, model::forgetServer)
+            is Route.Choice -> ChoiceScreen(
+                current,
+                onFound = model::openFounding,
+                onRequest = model::openFoundingRequest,
+                onJoin = model::openJoin,
+                onFinish = model::finishFounding,
+                onStartOver = model::forgetServer,
+                onBack = model::back,
+            )
+            is Route.FoundOrganization -> FoundOrganizationScreen(current, model::found, model::back)
+            is Route.RequestFounding -> FoundingRequestScreen(current.note, current.maxNote, current.problem, model::sendFoundingRequest, model::back)
+            is Route.JoinOrganization -> JoinOrganizationScreen(
+                current,
+                onEdit = model::editJoin,
+                onPaste = model::pasteInvitation,
+                onJoin = model::joinOrganization,
+                onJoinWithout = model::joinWithoutInvitation,
+                onStartOver = model::forgetServer,
+                onBack = model::back,
+            )
             is Route.AddRepository -> AddRepositoryScreen(
                 current,
                 onSubmit = model::submitRepository,
@@ -201,7 +221,8 @@ class MainActivity : ComponentActivity() {
                 onSignIn = if (current.signIn) model::signIn else null,
                 deviceProblem = current.deviceProblem,
                 onJoin = if (current.join) model::retryJoin else null,
-                onForget = if (current.join) model::forgetServer else null,
+                onForget = if (current.join || current.choose) model::forgetServer else null,
+                onChoose = if (current.choose) model::openChoice else null,
             ) { confirmingReset = true }
             is Route.Setup -> SetupScreen(
                 current.server,
@@ -222,6 +243,7 @@ class MainActivity : ComponentActivity() {
                 model::unlock,
                 code = current.code,
                 link = current.link,
+                membership = current.membership,
                 onCheckAgain = model::checkAgain,
             ) {
                 confirmingReset = true
@@ -243,7 +265,8 @@ class MainActivity : ComponentActivity() {
                 onSignUp = if (signUpAvailable) model::signUp else null,
                 onRetryRestore = if (current.restoreFailed) model::retryRestore else null,
                 onRetryJoin = if (current.join) model::retryJoin else null,
-                onForgetServer = if (current.join || current.restoreFailed) model::forgetServer else null,
+                onForgetServer = if (current.join || current.choose || current.restoreFailed) model::forgetServer else null,
+                onChoose = if (current.choose) model::openChoice else null,
                 onSignIn = if (current.signIn) model::signIn else null,
                 onAddFile = model::addFile,
                 onConnect = model::connect,
@@ -480,9 +503,7 @@ class MainActivity : ComponentActivity() {
         override val deviceName: String get() = Build.MODEL
         override val hasCamera: Boolean get() = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
         override val signUpAvailable: Boolean get() = this@MainActivity.signUpAvailable
-        override fun startSignUp(request: Boolean) {
-            startActivity(signUpIntent().putExtra(SIGN_UP_REQUEST, request))
-        }
+        override fun startSignUp() = startActivity(signUpIntent())
         override fun signInWithPasskey(device: DeviceInterface, passkey: StoredPasskey) = device.signInWithPasskey(
             passkeyClient(appOrigin(this@MainActivity), verified = true),
             app.vault.files.passkeyStores,
@@ -500,6 +521,11 @@ class MainActivity : ComponentActivity() {
                 app.orgReport = report
             }
         override val adminDesk get() = app.adminDesk
+        override var membership: MembershipStep
+            get() = app.membership
+            set(step) {
+                app.membership = step
+            }
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()
         override fun requestKeyRotation() = app.keys.fileKeys.request()
@@ -563,8 +589,5 @@ class MainActivity : ComponentActivity() {
         const val REDIRECT = "$REDIRECT_SCHEME:/auth"
         private const val CLIP_LABEL = "pasejo"
         private const val SIGN_UP_ACTIVITY = "wtf.metio.pasejo.hosted.SignUpActivity"
-
-        /** The sign-up's extra that opens its request for early access. */
-        private const val SIGN_UP_REQUEST = "wtf.metio.pasejo.hosted.REQUEST"
     }
 }

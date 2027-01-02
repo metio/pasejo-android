@@ -17,7 +17,7 @@
     <string name="action_unlock">잠금 해제</string>
 
     <string name="setup_title">pasejo 설정</string>
-    <string name="setup_explanation">관리자에게 받은 서버, 조직 식별자, 조직 지문을 입력하세요. 체크포인트 키는 선택 사항이며, 입력하면 서버가 그 키를 제시해야 합니다.</string>
+    <string name="setup_explanation">서버 주소를 입력하세요. 관리자에게 조직의 식별자와 지문을 받았다면 둘 다 입력하세요. 로그인하면 이 휴대전화가 그 조직에 참여합니다. 없으면 로그인한 뒤 조직을 만들거나 조직에 참여합니다. 체크포인트 키는 선택 사항이며, 입력하면 서버가 그 키를 제시해야 합니다.</string>
     <string name="setup_server">서버 URL (https://…)</string>
     <string name="setup_org">조직 식별자</string>
     <string name="setup_genesis">조직 지문</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">서버 URL</string>
     <string name="restriction_server_url_description">pasejo 서버의 https URL입니다.</string>
     <string name="restriction_organization">조직 식별자</string>
-    <string name="restriction_organization_description">이 기기가 가입하는 조직입니다.</string>
+    <string name="restriction_organization_description">이 기기가 참여하는 조직입니다. 지문도 설정하면 기기가 스스로 참여하고, 설정하지 않으면 사용자가 지문을 입력합니다. 이 기기에서는 조직을 만들 수 없습니다.</string>
     <string name="restriction_genesis_hash">조직 지문</string>
-    <string name="restriction_genesis_hash_description">조직 제네시스의 해시로, 처음 사용할 때 고정됩니다.</string>
+    <string name="restriction_genesis_hash_description">조직 제네시스의 해시 또는 pasejo가 표시하는 그 지문입니다. 기기는 지문이 다른 조직에 참여하지 않습니다.</string>
     <string name="restriction_checkpoint_key">체크포인트 키</string>
     <string name="restriction_checkpoint_key_description">서버의 체크포인트 키로, 처음 사용할 때 고정됩니다.</string>
     <string name="restriction_max_unlock_seconds">최대 잠금 해제 시간</string>
@@ -497,7 +497,6 @@
     <string name="action_sign_up">계정 만들기</string>
     <string name="account_title">내 계정</string>
     <string name="account_pending">%1$s용 패스키가 저장되어 계정을 기다리고 있습니다.</string>
-    <string name="account_no_organization">%1$s의 계정에는 아직 조직이 없습니다.</string>
     <string name="account_founding_waits">%2$s에서 조직 %1$s 만들기가 끝나지 않았습니다. 서버에 이미 있을 수 있습니다. 처음부터 다시 시작하면 이 휴대전화에서 그 조직을 포기합니다.</string>
     <string name="founding_checking">계정으로 조직을 만들 수 있는지 확인하는 중…</string>
     <string name="founding_forbidden">이 서버에서는 계정으로 조직을 만들 수 없습니다. 기존 조직의 관리자에게 추가를 요청하거나, 서버 운영자에게 조직을 만들 수 있게 해 달라고 요청하세요.</string>
@@ -836,4 +835,27 @@
     <string name="lost_webhook">웹훅의 비밀이 보관하기 전에 삭제되었습니다. 비밀을 교체하세요.</string>
     <string name="admin_rotating_device">이 휴대전화는 저장소의 새 키를 열 수 없습니다. 이 휴대전화의 키가 양자 내성이 아니거나 정책에서 제외되었습니다. 아무것도 변경되지 않았습니다.</string>
     <string name="admin_recovery_recipient">저장소의 키를 조직의 복구 수신자용으로 암호화할 수 없습니다. 아무것도 변경되지 않았습니다.</string>
+    <string name="action_choose_organization">조직 만들기 또는 참여</string>
+    <string name="action_join_organization">조직에 참여</string>
+    <string name="action_join">참여</string>
+    <string name="action_join_without">초대 없이 계속</string>
+    <string name="choice_explanation">%1$s에 로그인되어 있습니다. 직접 조직을 만들거나 관리자가 초대한 조직에 참여하세요.</string>
+    <string name="founding_server_decides">계정으로 조직을 만들 수 있는지 서버가 알려 주지 않았습니다. 만들 때 서버가 결정합니다.</string>
+    <string name="join_explanation">관리자가 보낸 초대를 붙여넣거나 값을 입력하세요. 지문은 서버가 올바른 조직을 보여 준다는 것을 증명합니다. 초대만으로는 구성원이 되지 않습니다. 관리자가 사용자를 추가하고 이 휴대전화를 승인해야 합니다.</string>
+    <string name="join_paste">초대 붙여넣기</string>
+    <string name="join_paste_hint">pasejo가 텍스트에서 조직, 지문, 초대 토큰을 가져옵니다. 참여하기 전에는 아무것도 전송되지 않습니다.</string>
+    <string name="join_token">초대 토큰 (선택 사항)</string>
+    <string name="join_token_hint">토큰은 메모리에만 남아 있으며 전송하면 사라집니다.</string>
+    <string name="join_spent_unusable">초대 토큰을 확인해 다시 입력하거나 관리자에게 새 초대를 요청하세요.</string>
+    <string name="join_spent_other_organization">관리자에게 조직을 확인하고 그 조직의 초대를 요청하세요.</string>
+    <string name="join_spent_unknown">서버가 초대를 이미 사용했을 수 있습니다. 토큰을 다시 입력하거나 초대 없이 계속하세요.</string>
+    <string name="join_without_explanation">초대 링크로 가입했거나 이전 시도에서 초대가 사용되었다면 초대 없이 계속하세요. 그렇지 않으면 관리자가 직접 추가해야 합니다.</string>
+    <string name="paste_incomplete">이 텍스트는 완전한 초대가 아닙니다. 서버 주소, 조직, 조직 지문이 필요합니다.</string>
+    <string name="paste_ambiguous">이 텍스트에는 서버, 조직, 지문 또는 초대가 둘 이상 있습니다. 초대를 하나만 붙여넣으세요.</string>
+    <string name="paste_other_server">이 초대는 %1$s의 초대이며, 현재 %2$s에 로그인되어 있습니다. 초대 내용은 보관하지 않았습니다.</string>
+    <string name="paste_other_organization">이 초대는 이 기기에 설정된 조직이 아닌 다른 조직의 초대입니다. 초대 내용은 보관하지 않았습니다.</string>
+    <string name="invalid_invitation_unusable">서버가 이 초대를 받아들이지 않습니다. 잘못 입력했거나 만료, 취소 또는 이미 사용된 초대일 수 있습니다.</string>
+    <string name="invalid_invitation_other_organization">이 초대는 다른 조직의 초대이며 이제 사용되었습니다. 이 휴대전화는 어떤 조직에도 참여하지 않았습니다.</string>
+    <string name="locked_invited">초대가 조직에 전달되었습니다. 관리자가 먼저 사용자를 구성원으로 추가한 다음 이 휴대전화를 승인합니다.</string>
+    <string name="locked_not_invited">초대로 이미 요청하지 않았다면 관리자에게 구성원으로 추가해 달라고 요청한 다음, 이 휴대전화를 승인해 달라고 요청하세요.</string>
 </resources>

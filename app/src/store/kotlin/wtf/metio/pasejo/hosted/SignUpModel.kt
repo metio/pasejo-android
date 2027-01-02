@@ -19,6 +19,7 @@ import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasskeySignUp
 import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.persisting
+import wtf.metio.pasejo.settleFounding
 import wtf.metio.pasejo.withIdentities
 
 /** What the sign-up shows at one moment. */
@@ -130,7 +131,6 @@ class PasskeyNotWrittenException(val result: SaveResult) : Exception()
  */
 class SignUpModel(
     private val env: SignUpEnvironment,
-    request: Boolean = false,
     private val changed: (SignUpUi) -> Unit = {},
 ) {
     var ui: SignUpUi = SignUpUi.Busy("")
@@ -154,7 +154,7 @@ class SignUpModel(
     private var askedFounding = Asked.NOT_YET
 
     /** Whether the person asks for early access, which the server must still offer. */
-    private var requesting = request
+    private var requesting = false
     private var note = ""
 
     /** Draws the step the device's state calls for. The device is read only while no request runs. */
@@ -455,23 +455,14 @@ class SignUpModel(
     }
 
     /**
-     * Sends the founding that `prepare` names. The device state is saved
-     * before the request, so an app that ends after it finishes the same
-     * founding at the next start instead of founding a second organization;
-     * a save that fails sends nothing. The step that follows is read from
-     * the device and not from the error, since the core alone knows whether
-     * the founding still waits, and the phone may be in its organization
-     * although the save after the answer failed.
+     * Sends the founding that `prepare` names. The step that follows is
+     * read from the device and not from the error, since the core alone
+     * knows whether the founding still waits.
      */
     private fun settleFounding(device: DeviceInterface, prepare: () -> String) {
         problem = null
         busy(R.string.sign_up_founding)
-        env.background({
-            val name = prepare()
-            env.save()
-            runCatching { env.persisting { device.finishFounding() } }.onFailure { if (device.organization() == null) throw it }
-            name
-        }) { result ->
+        env.background({ env.settleFounding(device, prepare) }) { result ->
             result.onSuccess {
                 founded = it
                 // The next unlock opens the passkeys store and the new

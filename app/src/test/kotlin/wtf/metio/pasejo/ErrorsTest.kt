@@ -21,8 +21,7 @@ import wtf.metio.pasejo.core.WriteRefusal
 class ErrorsTest {
     /** The reasons no request of this app leads to. */
     private val unmet = setOf(
-        InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.INVITATION_FOR_OTHER_ORGANIZATION,
-        InvalidReason.NOT_A_RECIPIENT_KEY,
+        InvalidReason.UNSUPPORTED, InvalidReason.NOT_A_RECIPIENT_KEY,
     )
 
     @Test

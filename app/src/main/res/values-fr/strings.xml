@@ -17,7 +17,7 @@
     <string name="action_unlock">Déverrouiller</string>
 
     <string name="setup_title">Configurer pasejo</string>
-    <string name="setup_explanation">Saisissez le serveur, l’identifiant de l’organisation et l’empreinte de l’organisation qu’un administrateur vous a donnés. La clé de checkpoint est facultative ; si elle est indiquée, le serveur doit la présenter.</string>
+    <string name="setup_explanation">Saisissez l’adresse de votre serveur. Si un administrateur vous a donné l’identifiant et l’empreinte d’une organisation, saisissez les deux : ce téléphone la rejoindra après votre connexion. Sans eux, vous créerez ou rejoindrez ensuite une organisation. La clé de checkpoint est facultative ; si elle est indiquée, le serveur doit la présenter.</string>
     <string name="setup_server">URL du serveur (https://…)</string>
     <string name="setup_org">Identifiant de l’organisation</string>
     <string name="setup_genesis">Empreinte de l’organisation</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">URL du serveur</string>
     <string name="restriction_server_url_description">L’URL https du serveur pasejo.</string>
     <string name="restriction_organization">Identifiant de l’organisation</string>
-    <string name="restriction_organization_description">L’organisation que rejoint cet appareil.</string>
+    <string name="restriction_organization_description">L’organisation que rejoint cet appareil. Avec l’empreinte, l’appareil la rejoint de lui-même ; sans elle, la personne saisit l’empreinte. Aucune organisation ne peut être créée depuis l’appareil.</string>
     <string name="restriction_genesis_hash">Empreinte de l’organisation</string>
-    <string name="restriction_genesis_hash_description">Le hash de la genèse de l’organisation, épinglé à la première utilisation.</string>
+    <string name="restriction_genesis_hash_description">Le hash de la genèse de l’organisation, ou l’empreinte que pasejo affiche pour lui. L’appareil ne rejoint aucune organisation ayant une autre empreinte.</string>
     <string name="restriction_checkpoint_key">Clé de checkpoint</string>
     <string name="restriction_checkpoint_key_description">La clé de checkpoint du serveur, épinglée à la première utilisation.</string>
     <string name="restriction_max_unlock_seconds">Durée maximale de déverrouillage</string>
@@ -497,7 +497,6 @@
     <string name="action_sign_up">Créer un compte</string>
     <string name="account_title">Votre compte</string>
     <string name="account_pending">Une clé d’accès pour %1$s est enregistrée et attend son compte.</string>
-    <string name="account_no_organization">Votre compte sur %1$s n’a pas encore d’organisation.</string>
     <string name="account_founding_waits">La création de l’organisation %1$s sur %2$s n’est pas terminée. Le serveur l’a peut-être déjà. Recommencer y renonce sur ce téléphone.</string>
     <string name="founding_checking">Vérification que votre compte peut créer une organisation…</string>
     <string name="founding_forbidden">Ce serveur ne permet pas à votre compte de créer des organisations. Demandez à un administrateur d’une organisation existante de vous ajouter, ou à l’opérateur du serveur de vous autoriser à en créer une.</string>
@@ -836,4 +835,27 @@
     <string name="lost_webhook">Le secret du webhook a été effacé avant que vous ne le conserviez. Remplacez le secret.</string>
     <string name="admin_rotating_device">Ce téléphone ne pourrait pas ouvrir les nouvelles clés du coffre : sa propre clé n’est pas post-quantique, ou une politique l’exclut. Rien n’a été modifié.</string>
     <string name="admin_recovery_recipient">Les clés du coffre ne peuvent pas être chiffrées pour le destinataire de récupération de l’organisation. Rien n’a été modifié.</string>
+    <string name="action_choose_organization">Créer ou rejoindre une organisation</string>
+    <string name="action_join_organization">Rejoindre une organisation</string>
+    <string name="action_join">Rejoindre</string>
+    <string name="action_join_without">Continuer sans l’invitation</string>
+    <string name="choice_explanation">Vous êtes connecté à %1$s. Créez votre propre organisation ou rejoignez celle à laquelle un administrateur vous a invité.</string>
+    <string name="founding_server_decides">Le serveur n’a pas indiqué si votre compte peut créer une organisation. Il en décide au moment de la création.</string>
+    <string name="join_explanation">Collez l’invitation qu’un administrateur vous a envoyée, ou saisissez ses valeurs. L’empreinte prouve que le serveur vous montre la bonne organisation. Une invitation ne fait pas de vous un membre : un administrateur doit encore vous ajouter et approuver ce téléphone.</string>
+    <string name="join_paste">Coller l’invitation</string>
+    <string name="join_paste_hint">pasejo extrait du texte l’organisation, l’empreinte et le jeton d’invitation. Rien n’est envoyé avant que vous ne rejoigniez l’organisation.</string>
+    <string name="join_token">Jeton d’invitation (facultatif)</string>
+    <string name="join_token_hint">Le jeton reste uniquement en mémoire et en disparaît dès son envoi.</string>
+    <string name="join_spent_unusable">Vérifiez le jeton d’invitation et saisissez-le à nouveau, ou demandez une nouvelle invitation à un administrateur.</string>
+    <string name="join_spent_other_organization">Vérifiez l’organisation avec un administrateur et demandez une invitation à celle-ci.</string>
+    <string name="join_spent_unknown">Le serveur a peut-être déjà consommé l’invitation. Saisissez à nouveau son jeton ou continuez sans elle.</string>
+    <string name="join_without_explanation">Continuez sans l’invitation si vous vous êtes inscrit avec son lien ou si une tentative précédente l’a consommée. Sinon, un administrateur doit vous ajouter à la main.</string>
+    <string name="paste_incomplete">Ce texte n’est pas une invitation complète. Il faut l’adresse du serveur, l’organisation et son empreinte.</string>
+    <string name="paste_ambiguous">Ce texte indique plusieurs serveurs, organisations, empreintes ou invitations. Collez une seule invitation.</string>
+    <string name="paste_other_server">Cette invitation concerne %1$s, et vous êtes connecté à %2$s. Rien n’en a été conservé.</string>
+    <string name="paste_other_organization">Cette invitation concerne une autre organisation que celle définie pour cet appareil. Rien n’en a été conservé.</string>
+    <string name="invalid_invitation_unusable">Le serveur n’accepte pas cette invitation. Elle est peut-être mal saisie, expirée, révoquée ou déjà consommée.</string>
+    <string name="invalid_invitation_other_organization">Cette invitation concerne une autre organisation et est désormais consommée. Ce téléphone n’a rejoint aucune organisation.</string>
+    <string name="locked_invited">Votre invitation est parvenue à l’organisation. Un administrateur vous ajoute d’abord comme membre, puis approuve ce téléphone.</string>
+    <string name="locked_not_invited">Demandez à un administrateur de vous ajouter comme membre, sauf si votre invitation l’a déjà demandé, puis d’approuver ce téléphone.</string>
 </resources>
