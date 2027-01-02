@@ -7,6 +7,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import wtf.metio.pasejo.core.AdminRefusal
+import wtf.metio.pasejo.core.AuditFailure
+import wtf.metio.pasejo.core.AuditRefusal
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.PasskeyRefusal
@@ -78,6 +80,23 @@ class ErrorsTest {
         val texts = PasskeyRefusal.entries.map { errorText(MobileException.Passkey(it)).first }
         assertEquals(PasskeyRefusal.entries.size, texts.distinct().size)
         assertEquals(false, R.string.error_unexpected in texts)
+    }
+
+    @Test
+    fun everyAuditRefusalHasATextOfItsOwn() {
+        val texts = AuditRefusal.entries.map { errorText(MobileException.Audit(it)).first }
+        assertEquals(AuditRefusal.entries.size, texts.distinct().size)
+        assertEquals(false, R.string.error_unexpected in texts)
+    }
+
+    @Test
+    fun everyAuditFailureSaysWhatFailedBeforeTheAdviceAndKeepsTheCoresReasonOut() {
+        val texts = AuditFailure.entries.map { errorText(MobileException.AuditFailed(it, "event 7 is altered")) }
+        assertEquals(AuditFailure.entries.size, texts.distinct().size)
+        for ((text, args) in texts) {
+            assertEquals(R.string.audit_failed, text)
+            assertEquals(emptyList<Any>(), (args.single() as Phrase).args)
+        }
     }
 
     @Test

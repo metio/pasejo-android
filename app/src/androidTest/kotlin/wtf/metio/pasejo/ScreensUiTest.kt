@@ -39,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -1630,5 +1631,139 @@ class ScreensUiTest {
         offered = true
         compose.onNodeWithTag("organization").performClick()
         compose.waitUntil(5_000) { opened == 1 }
+    }
+
+    private fun event(seq: Long, outcome: AuditOutcome = AuditOutcome.Ok) =
+        AuditRow(seq, 1_000, actor = "Ann", device = null, action = "object.read", outcome = outcome, store = "team", detail = "note $seq")
+
+    private val auditEvents = AuditEvents(listOf(event(1), event(2, AuditOutcome.Denied)), next = null, periods = listOf(OfflinePeriod(1_000, null)))
+    private val auditSummary = AuditSummary(events = 9, checkpoints = 4, cosignatures = 2, lastSeq = 9, tree = 5, anchoredSeq = 8)
+    private val auditActions = mutableListOf<String>()
+
+    /** Shows the audit screen over `chain`, in front on `tab`, and returns how to change the chain. */
+    private fun audit(chain: AuditChain, tab: AuditTab = AuditTab.ORGANIZATION): (AuditChain) -> Unit {
+        var shown by mutableStateOf(chain)
+        compose.setContent {
+            PasejoTheme {
+                val other = AuditChain()
+                AuditScreen(
+                    if (tab == AuditTab.ORGANIZATION) Route.Audit(tab, shown, other) else Route.Audit(tab, other, shown),
+                    onTab = { auditActions += "tab $it" },
+                    onVerify = { auditActions += "verify" },
+                    onMore = { auditActions += "more" },
+                    onNewest = { auditActions += "newest" },
+                    onRefresh = { auditActions += "refresh" },
+                    onRetry = { auditActions += "retry" },
+                    onBack = {},
+                )
+            }
+        }
+        return { shown = it }
+    }
+
+    private fun inAudit(tag: String) = compose.onNodeWithTag("audit-list").performScrollToNode(hasTestTag(tag)).let { compose.onNodeWithTag(tag) }
+
+    private fun inAuditText(content: String) = compose.onNodeWithTag("audit-list").performScrollToNode(hasText(content, substring = true))
+
+    @Test
+    fun theOrganizationsTrailShowsItsPeriodsAboveItsEventsAndMarksDeniedOnes() {
+        audit(AuditChain(AuditPages.Read(auditEvents)))
+        compose.onNodeWithTag("audit-tab-org").assertIsSelected()
+        inAuditText(text(R.string.audit_offline_open, dateTime(1_000)))
+        inAudit("audit-event-1").assertIsDisplayed()
+        inAudit("audit-event-2").assertIsDisplayed()
+        inAuditText("note 2")
+        compose.onAllNodesWithTag("audit-denied", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithTag("audit-more").assertDoesNotExist()
+        compose.onNodeWithTag("audit-unverified").assertDoesNotExist()
+        compose.onNodeWithTag("audit-tab-account").performClick()
+        compose.waitUntil(5_000) { auditActions == listOf("tab ACCOUNT") }
+    }
+
+    @Test
+    fun aTrailReadsOnAndTriesAFailedReadAgain() {
+        val show = audit(AuditChain(AuditPages.Read(auditEvents.copy(next = 2))), AuditTab.ACCOUNT)
+        compose.onNodeWithTag("audit-tab-account").assertIsSelected()
+        inAudit("audit-more").performClick()
+        compose.waitUntil(5_000) { auditActions == listOf("more") }
+        show(AuditChain(AuditPages.Failed(auditEvents, AuditRead(2, append = true), "offline")))
+        inAudit("audit-retry").performClick()
+        compose.waitUntil(5_000) { auditActions == listOf("more", "retry") }
+        inAudit("audit-event-2").assertIsDisplayed()
+        show(AuditChain(AuditPages.Reading(auditEvents)))
+        compose.onNodeWithTag("audit-refresh").assertIsNotEnabled()
+        show(AuditChain(AuditPages.Read(AuditEvents(emptyList(), null, emptyList()))))
+        inAuditText(text(R.string.audit_empty))
+    }
+
+    @Test
+    fun aVerificationShowsItsProgressAndWhatItCovered() {
+        val pages = AuditPages.Read(auditEvents)
+        val show = audit(AuditChain(pages))
+        compose.onNodeWithText(text(R.string.audit_not_run)).assertIsDisplayed()
+        inAudit("audit-verify").assertIsEnabled().performClick()
+        compose.waitUntil(5_000) { auditActions == listOf("verify") }
+        // An endless progress animation never lets the screen come to rest.
+        compose.mainClock.autoAdvance = false
+        show(AuditChain(pages, AuditCheck.Running(AuditCheck.NotRun)))
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("audit-progress").assertExists()
+        compose.onNodeWithTag("audit-verify").assertIsNotEnabled()
+        show(AuditChain(pages, AuditCheck.Verified(auditSummary)))
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText(text(R.string.audit_verified_cosigned, "9", "4", "2")).assertExists()
+        compose.onNodeWithText(text(R.string.audit_anchored, "8", "5")).assertExists()
+        inAudit("audit-newest").performClick()
+        compose.waitUntil(5_000) { auditActions == listOf("verify", "newest") }
+        show(AuditChain(pages, AuditCheck.Verified(auditSummary.copy(cosignatures = null, anchoredSeq = null))))
+        inAuditText(text(R.string.audit_verified, "9", "4"))
+        inAuditText(text(R.string.audit_not_anchored))
+    }
+
+    @Test
+    fun aTrailThatDoesNotVerifyMarksItsEventsAndAnOutageDoesNot() {
+        val pages = AuditPages.Read(auditEvents)
+        val show = audit(AuditChain(pages, AuditCheck.Untrusted("altered")))
+        compose.onNodeWithText("altered").assertIsDisplayed()
+        inAudit("audit-unverified").assertIsDisplayed()
+        show(AuditChain(pages, AuditCheck.Interrupted("offline")))
+        inAuditText("offline")
+        inAudit("audit-event-1")
+        compose.onNodeWithTag("audit-unverified").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTrailThePhoneIsNotShownSaysWhyAndOffersNoVerification() {
+        val show = audit(AuditChain(AuditPages.Unavailable(AuditUnavailable.NOT_OFFERED)))
+        compose.onNodeWithText(text(R.string.audit_not_offered)).assertIsDisplayed()
+        compose.onNodeWithTag("audit-verify").assertDoesNotExist()
+        show(AuditChain(AuditPages.Unavailable(AuditUnavailable.NOT_PERMITTED)))
+        compose.onNodeWithText(text(R.string.audit_not_permitted)).assertIsDisplayed()
+        compose.onNodeWithTag("audit-verify").assertDoesNotExist()
+    }
+
+    @Test
+    fun theStoresMenuOffersTheAuditLogOnlyWithItsCallback() {
+        var opened = 0
+        var offered by mutableStateOf(false)
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    emptyList(), offline = false, autofill = null,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    onAudit = if (offered) ({ opened++ }) else null,
+                )
+            }
+        }
+        compose.onNodeWithTag("stores-menu").performClick()
+        compose.onNodeWithTag("export-google").assertIsDisplayed()
+        compose.onNodeWithTag("audit-log").assertDoesNotExist()
+        offered = true
+        compose.onNodeWithTag("audit-log").performClick()
+        compose.waitUntil(5_000) { opened == 1 }
+        compose.onNodeWithTag("audit-log").assertDoesNotExist()
     }
 }

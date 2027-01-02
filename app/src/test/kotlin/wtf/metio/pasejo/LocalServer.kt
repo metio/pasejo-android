@@ -251,8 +251,9 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
 
 /**
  * Stands between a phone and `server`, as a server that lies would. It
- * passes every request on unchanged, and the answer to the list of
- * enrollments through [rewrite].
+ * passes every request on unchanged, and the answers to the list of
+ * enrollments and to the pages of the audit trails through [rewrite] and
+ * [rewriteEvents].
  */
 class TamperingProxy(private val server: LocalServer) : AutoCloseable {
     private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -261,6 +262,10 @@ class TamperingProxy(private val server: LocalServer) : AutoCloseable {
     /** What becomes of the listed enrollments. */
     @Volatile
     var rewrite: (JSONArray) -> Unit = {}
+
+    /** What becomes of the events of an audit page. */
+    @Volatile
+    var rewriteEvents: (JSONArray) -> Unit = {}
 
     init {
         http.createContext("/", ::forward)
@@ -285,6 +290,11 @@ class TamperingProxy(private val server: LocalServer) : AutoCloseable {
         if (status == 200 && exchange.requestMethod == "GET" && exchange.requestURI.path.endsWith("/enrollments")) {
             val answer = JSONObject(body.decodeToString())
             rewrite(answer.getJSONArray("enrollments"))
+            body = answer.toString().toByteArray()
+        }
+        if (status == 200 && exchange.requestMethod == "GET" && exchange.requestURI.path.endsWith("/audit")) {
+            val answer = JSONObject(body.decodeToString())
+            rewriteEvents(answer.getJSONArray("events"))
             body = answer.toString().toByteArray()
         }
         for ((name, values) in connection.headerFields) {
