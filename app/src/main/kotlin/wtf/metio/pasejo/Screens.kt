@@ -78,7 +78,6 @@ import kotlinx.coroutines.delay
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.FillMatch
-import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PasswordRefusal
 import wtf.metio.pasejo.core.StoreView
@@ -245,13 +244,15 @@ fun SetupScreen(
     TierNotice(tier)
     Button(
         onClick = { onContinue(SetupValues(serverValue.trim(), orgValue.trim(), genesisValue.trim(), checkpointValue.trim())) },
-        enabled = listOf(serverValue, orgValue, genesisValue).all { it.isNotBlank() },
+        // One of the two alone joins nothing, unless the managed configuration fixes it for the join form.
+        enabled = serverValue.isNotBlank() && (org.managed || genesis.managed || orgValue.isBlank() == genesisValue.isBlank()),
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.action_continue)) }
 }
 
+/** One value of the set-up or the join form, which the managed configuration may fix. */
 @Composable
-private fun SetupInput(
+fun SetupInput(
     tag: String,
     label: Int,
     value: String,
@@ -318,34 +319,13 @@ fun WelcomeScreen(
 }
 
 /**
- * A server account whose sign-up is not over: its passkey waits for the
- * account, or the account has no organization yet. On a server that founds
- * by invitation, it shows where the account's request for early access
- * stands and offers one. The sign-up continues it; starting over forgets
- * the server device and keeps the store files, the passkey included.
+ * A server account whose passkey is saved and waits for it. The sign-up
+ * continues it; starting over forgets the server device and keeps the
+ * store files, the passkey included.
  */
 @Composable
-fun AccountScreen(
-    route: Route.Account,
-    onContinue: () -> Unit,
-    onRequest: () -> Unit,
-    onStartOver: () -> Unit,
-) = Page(title = null) {
-    Hero(
-        stringResource(R.string.account_title),
-        stringResource(if (route.pending) R.string.account_pending else R.string.account_no_organization, route.server),
-    )
-    when (route.request) {
-        FoundingRequestState.PENDING -> Notice(stringResource(R.string.founding_request_pending), Tone.INFO, Icons.Filled.Info)
-        FoundingRequestState.DECLINED -> Notice(stringResource(R.string.founding_request_declined), Tone.WARNING, Icons.Filled.Warning)
-        FoundingRequestState.NONE -> Notice(stringResource(R.string.founding_request_intro), Tone.INFO, Icons.Filled.Info)
-        FoundingRequestState.GRANTED, null -> Unit
-    }
-    if (route.mayRequest) {
-        Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().testTag("account-request")) {
-            Text(stringResource(R.string.action_founding_request))
-        }
-    }
+fun AccountScreen(server: String, onContinue: () -> Unit, onStartOver: () -> Unit) = Page(title = null) {
+    Hero(stringResource(R.string.account_title), stringResource(R.string.account_pending, server))
     Button(onClick = onContinue, modifier = Modifier.fillMaxWidth().testTag("account-continue")) {
         Text(stringResource(R.string.action_continue))
     }
@@ -656,6 +636,7 @@ fun LockedScreen(
     code: String,
     link: String,
     onCheckAgain: () -> Unit,
+    membership: Int? = null,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title))
@@ -667,6 +648,7 @@ fun LockedScreen(
     }
     // Until the check answers, the device may be active or unknown to the
     // server, and neither needs an approval.
+    if (status?.approval == true && membership != null) Notice(stringResource(membership), Tone.INFO, Icons.Filled.Info)
     if (status?.approval == true) ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.locked_approval_code), style = MaterialTheme.typography.bodyMedium)
@@ -703,7 +685,8 @@ fun LockedScreen(
  * A server device whose session ended offers its sign-in through
  * [onSignIn]; one whose join failed names why in [deviceProblem],
  * offers the join again through [onJoin] and forgetting the device
- * through [onForget].
+ * through [onForget]; one without an organization offers to create or
+ * join one through [onChoose].
  */
 @Composable
 fun FilesLockedScreen(
@@ -713,6 +696,7 @@ fun FilesLockedScreen(
     deviceProblem: String? = null,
     onJoin: (() -> Unit)? = null,
     onForget: (() -> Unit)? = null,
+    onChoose: (() -> Unit)? = null,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title), stringResource(R.string.files_locked_explanation))
@@ -721,14 +705,14 @@ fun FilesLockedScreen(
         Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
         Text(stringResource(R.string.action_unlock))
     }
-    ServerProblem(deviceProblem, onSignIn, onJoin, onForget)
+    ServerProblem(deviceProblem, onSignIn, onJoin, onForget, onChoose)
     ResetButton(onReset)
 }
 
 /**
  * What a server device that is not usable shows: why, in [deviceProblem],
- * its sign-in through [onSignIn], another attempt through [onRetry], and
- * forgetting the device through [onForget] after a confirmation, which
+ * its sign-in through [onSignIn], another attempt through [onRetry],
+ * creating or joining an organization through [onChoose], and forgetting the device through [onForget] after a confirmation, which
  * keeps the keys and the store files.
  */
 @Composable
@@ -737,6 +721,7 @@ private fun ServerProblem(
     onSignIn: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onForget: (() -> Unit)?,
+    onChoose: (() -> Unit)?,
 ) {
     if (deviceProblem != null) Notice(stringResource(R.string.stores_device_problem, deviceProblem), Tone.WARNING, Icons.Filled.Warning)
     if (onSignIn != null) {
@@ -744,6 +729,11 @@ private fun ServerProblem(
     }
     if (onRetry != null) {
         OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_retry)) }
+    }
+    if (onChoose != null) {
+        OutlinedButton(onClick = onChoose, modifier = Modifier.fillMaxWidth().testTag("choose-organization")) {
+            Text(stringResource(R.string.action_choose_organization))
+        }
     }
     if (onForget != null) {
         var confirming by remember { mutableStateOf(false) }
@@ -797,6 +787,7 @@ fun StoresScreen(
     onRetryRestore: (() -> Unit)? = null,
     onRetryJoin: (() -> Unit)? = null,
     onForgetServer: (() -> Unit)? = null,
+    onChoose: (() -> Unit)? = null,
     onAddFile: () -> Unit = {},
     onConnect: () -> Unit = {},
     problem: String? = null,
@@ -869,7 +860,7 @@ fun StoresScreen(
         if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
         if (outdated != null) Notice(stringResource(R.string.policy_outdated, outdated), Tone.WARNING, Icons.Filled.Warning)
         keyMove.forEach { Notice(it, Tone.INFO, Icons.Filled.Info) }
-        ServerProblem(deviceProblem, onSignIn, onRetryRestore ?: onRetryJoin, onForgetServer)
+        ServerProblem(deviceProblem, onSignIn, onRetryRestore ?: onRetryJoin, onForgetServer, onChoose)
         if (problem != null) Notice(problem, Tone.ERROR, Icons.Filled.Warning)
         var removing by remember { mutableStateOf<StoreRow?>(null) }
         var deleting by remember { mutableStateOf<StoreRow?>(null) }

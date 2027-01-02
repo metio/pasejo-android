@@ -17,7 +17,7 @@
     <string name="action_unlock">Entsperren</string>
 
     <string name="setup_title">pasejo einrichten</string>
-    <string name="setup_explanation">Gib den Server, die Kennung der Organisation und den Fingerabdruck der Organisation ein, die du von einer Administratorin oder einem Administrator erhalten hast. Der Checkpoint-Schlüssel ist optional; wenn er angegeben ist, muss der Server ihn vorweisen.</string>
+    <string name="setup_explanation">Gib die Adresse deines Servers ein. Wenn du von einem Admin die Kennung und den Fingerabdruck einer Organisation erhalten hast, gib beide ein; dieses Telefon tritt ihr dann nach der Anmeldung bei. Ohne sie legst du danach eine Organisation an oder trittst einer bei. Der Checkpoint-Schlüssel ist optional; wenn er angegeben ist, muss der Server ihn vorweisen.</string>
     <string name="setup_server">Server-URL (https://…)</string>
     <string name="setup_org">Kennung der Organisation</string>
     <string name="setup_genesis">Fingerabdruck der Organisation</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">Server-URL</string>
     <string name="restriction_server_url_description">Die https-URL des pasejo-Servers.</string>
     <string name="restriction_organization">Kennung der Organisation</string>
-    <string name="restriction_organization_description">Die Organisation, der dieses Gerät beitritt.</string>
+    <string name="restriction_organization_description">Die Organisation, der dieses Gerät beitritt. Mit dem Fingerabdruck tritt das Gerät von selbst bei; ohne ihn gibt die Person den Fingerabdruck ein. Auf dem Gerät lässt sich keine Organisation anlegen.</string>
     <string name="restriction_genesis_hash">Fingerabdruck der Organisation</string>
-    <string name="restriction_genesis_hash_description">Der Hash der Genesis der Organisation, bei der ersten Verwendung festgehalten.</string>
+    <string name="restriction_genesis_hash_description">Der Hash der Genesis der Organisation oder der Fingerabdruck, den pasejo dafür ausgibt. Das Gerät tritt keiner Organisation mit einem anderen bei.</string>
     <string name="restriction_checkpoint_key">Checkpoint-Schlüssel</string>
     <string name="restriction_checkpoint_key_description">Der Checkpoint-Schlüssel des Servers, bei der ersten Verwendung festgehalten.</string>
     <string name="restriction_max_unlock_seconds">Längste Entsperrdauer</string>
@@ -309,7 +309,9 @@
     <string name="invalid_server_path">Die Serveradresse darf nur den Server nennen, ohne Pfad oder Abfrage.</string>
     <string name="invalid_organization">Die Organisation ist keine gültige Kennung. Prüfe sie auf Tippfehler.</string>
     <string name="invalid_genesis">Der Fingerabdruck der Organisation ist ungültig. Prüfe ihn auf Tippfehler.</string>
+    <string name="invalid_fingerprint_mismatch">Die Organisation auf dem Server ist nicht die, die dieser Fingerabdruck bezeichnet. Dieses Telefon ist keiner Organisation beigetreten. Prüfe die Organisation und den Fingerabdruck mit einem Admin.</string>
     <string name="invalid_other_organization">Dieses Gerät gehört bereits zu einer anderen Organisation.</string>
+    <string name="invalid_organization_name">Der Name der Organisation ist zu lang. Wähle einen kürzeren.</string>
     <string name="invalid_not_joined">Dieses Gerät ist noch keiner Organisation beigetreten.</string>
     <string name="invalid_not_approved">Die Organisation hat dieses Gerät noch nicht freigegeben.</string>
     <string name="invalid_no_sign_in">Es läuft keine Anmeldung. Starte die Anmeldung erneut.</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">Älteste erlaubte pasejo-Version</string>
     <string name="restriction_min_client_version_description">Die älteste Version, die Werte lesen darf, geschrieben als JJJJ.M.T.</string>
     <string name="error_outdated">Diese Organisation verwendet ein neueres pasejo. Aktualisiere die App.</string>
+    <string name="error_server_outdated">Dieser Server ist zu alt, um die Schlüssel eines Speichers zu ändern. Sein Betreiber muss ihn aktualisieren. Es wurde nichts geändert.</string>
     <string name="policy_denied">%1$s %2$s</string>
     <string name="policy_forbidden">Die Richtlinie %1$s verbietet das.</string>
     <string name="policy_limit">Die Richtlinie %1$s erlaubt höchstens %2$d Sekunden.</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">Lege den Passkey und das Konto an…</string>
     <string name="sign_up_confirming">Prüfe, ob das Konto existiert…</string>
     <string name="sign_up_founding">Lege die Organisation an…</string>
+    <string name="sign_up_founding_waits">Das Anlegen der Organisation %1$s ist nicht abgeschlossen. Der Server hat sie vielleicht schon. Abschließen legt keine zweite an.</string>
     <string name="sign_up_no_passkeys">%1$s erlaubt nicht, Konten mit einem Passkey aus dieser App anzulegen.</string>
     <string name="sign_up_not_written">Der Passkey-Speicher konnte nicht geschrieben werden, daher wurde kein Konto angelegt.</string>
     <string name="sign_up_pending">Ein Passkey ist gespeichert und wartet auf sein Konto. Der Server nimmt ihn bis %1$s an.</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">Eine Organisation zu gründen braucht ein Abonnement beim gehosteten Dienst. Es in der App abzuschließen ist noch nicht möglich.</string>
     <string name="sign_up_organization">Name der Organisation</string>
     <string name="action_sign_up_found">Organisation anlegen</string>
+    <string name="action_sign_up_finish_founding">Abschließen</string>
     <string name="action_later">Später</string>
     <string name="sign_up_done_title">Fertig</string>
     <string name="sign_up_done">%1$s existiert, mit diesem Telefon als erstem Gerät. Entsperre, um ihre Speicher zu öffnen.</string>
@@ -492,7 +497,7 @@
     <string name="action_sign_up">Konto anlegen</string>
     <string name="account_title">Dein Konto</string>
     <string name="account_pending">Ein Passkey für %1$s ist gespeichert und wartet auf sein Konto.</string>
-    <string name="account_no_organization">Dein Konto bei %1$s hat noch keine Organisation.</string>
+    <string name="account_founding_waits">Das Anlegen der Organisation %1$s bei %2$s ist nicht abgeschlossen. Der Server hat sie vielleicht schon. Neu zu beginnen gibt sie auf diesem Telefon auf.</string>
     <string name="founding_checking">Prüfe, ob dein Konto eine Organisation anlegen darf…</string>
     <string name="founding_forbidden">Dieser Server erlaubt deinem Konto nicht, Organisationen anzulegen. Bitte einen Admin einer bestehenden Organisation, dich hinzuzufügen, oder den Betreiber des Servers, es dir zu erlauben.</string>
     <string name="founding_request_intro">Dieser Dienst ist im frühen Zugang: Organisationen werden auf Einladung angelegt. Bitte um frühen Zugang, und der Betreiber erlaubt deinem Konto, eine anzulegen.</string>
@@ -505,6 +510,9 @@
     <string name="founding_note_too_long">Die Notiz darf höchstens %1$d Zeichen lang sein.</string>
     <string name="founding_note_control">Schreib die Notiz in eine Zeile, ohne Steuerzeichen.</string>
     <string name="founding_no_requests">Dieser Server nimmt keine Anfragen nach frühem Zugang an.</string>
+    <string name="founding_waiting">Dieses Telefon hat das Anlegen einer Organisation nicht abgeschlossen und kann daher keiner anderen beitreten. Vergiss den Server, um jene Organisation aufzugeben.</string>
+    <string name="founding_other_account">Ein anderes Konto hat begonnen, diese Organisation anzulegen. Melde dich mit jenem Konto an, um es abzuschließen. Es wurde nichts gesendet.</string>
+    <string name="founding_clock_set_back">Die Uhr dieses Telefons ging vor, als du begonnen hast, die Organisation anzulegen; daher wurde nichts angelegt. Prüfe Datum und Uhrzeit und lege sie dann erneut an.</string>
     <string name="keys_files_unseal_description">Den Schlüssel der Speicherdateien dieses Telefons öffnen</string>
     <string name="keys_rotate_seal_description">Den neuen Speicherdatei-Schlüssel dieses Telefons mit deiner Displaysperre versiegeln</string>
     <string name="key_rotate">Schlüssel ersetzen</string>
@@ -825,4 +833,29 @@
     <string name="lost_invitation">Das Token der Einladung %1$s wurde verworfen, bevor du es aufbewahrt hast. Widerrufe die Einladung und erstelle eine neue.</string>
     <string name="lost_scim">Das SCIM-Token %1$s wurde verworfen, bevor du es aufbewahrt hast. Widerrufe es und erstelle ein neues.</string>
     <string name="lost_webhook">Das Geheimnis des Webhooks wurde verworfen, bevor du es aufbewahrt hast. Ersetze das Geheimnis.</string>
+    <string name="admin_rotating_device">Dieses Telefon könnte die neuen Schlüssel des Speichers nicht öffnen: Sein eigener Schlüssel ist nicht post-quantensicher, oder eine Richtlinie schließt ihn aus. Es wurde nichts geändert.</string>
+    <string name="admin_recovery_recipient">Die Schlüssel des Speichers lassen sich nicht für den Wiederherstellungsempfänger der Organisation verschlüsseln. Es wurde nichts geändert.</string>
+    <string name="action_choose_organization">Organisation anlegen oder beitreten</string>
+    <string name="action_join_organization">Einer Organisation beitreten</string>
+    <string name="action_join">Beitreten</string>
+    <string name="action_join_without">Ohne die Einladung fortfahren</string>
+    <string name="choice_explanation">Du bist bei %1$s angemeldet. Lege eine eigene Organisation an oder tritt einer bei, zu der dich ein Admin eingeladen hat.</string>
+    <string name="founding_server_decides">Der Server hat nicht gesagt, ob dein Konto eine Organisation anlegen darf. Er entscheidet, wenn du eine anlegst.</string>
+    <string name="join_explanation">Füge die Einladung ein, die dir ein Admin geschickt hat, oder gib ihre Werte ein. Der Fingerabdruck belegt, dass der Server dir die richtige Organisation zeigt. Eine Einladung macht dich nicht zum Mitglied: Ein Admin nimmt dich noch auf und gibt dieses Telefon frei.</string>
+    <string name="join_paste">Einladung einfügen</string>
+    <string name="join_paste_hint">pasejo entnimmt dem Text die Organisation, den Fingerabdruck und den Einladungstoken. Gesendet wird erst, wenn du beitrittst.</string>
+    <string name="join_token">Einladungstoken (optional)</string>
+    <string name="join_token_hint">Der Token bleibt nur im Arbeitsspeicher und verschwindet, sobald er gesendet ist.</string>
+    <string name="join_spent_unusable">Prüfe den Einladungstoken und gib ihn erneut ein, oder bitte einen Admin um eine neue Einladung.</string>
+    <string name="join_spent_other_organization">Prüfe die Organisation mit einem Admin und bitte um eine Einladung zu ihr.</string>
+    <string name="join_spent_unknown">Der Server hat die Einladung vielleicht schon verbraucht. Gib ihren Token erneut ein oder fahre ohne sie fort.</string>
+    <string name="join_without_explanation">Fahre ohne die Einladung fort, wenn du dich über ihren Link registriert hast oder ein früherer Versuch sie verbraucht hat. Sonst muss dich ein Admin von Hand aufnehmen.</string>
+    <string name="paste_incomplete">Dieser Text ist keine vollständige Einladung. Er braucht die Adresse des Servers, die Organisation und ihren Fingerabdruck.</string>
+    <string name="paste_ambiguous">Dieser Text nennt mehr als einen Server, eine Organisation, einen Fingerabdruck oder eine Einladung. Füge eine einzelne Einladung ein.</string>
+    <string name="paste_other_server">Diese Einladung gilt für %1$s, und du bist bei %2$s angemeldet. Nichts davon wurde behalten.</string>
+    <string name="paste_other_organization">Diese Einladung gilt für eine andere Organisation als die für dieses Gerät festgelegte. Nichts davon wurde behalten.</string>
+    <string name="invalid_invitation_unusable">Der Server nimmt diese Einladung nicht an. Sie ist vielleicht vertippt, abgelaufen, widerrufen oder schon verbraucht.</string>
+    <string name="invalid_invitation_other_organization">Diese Einladung gilt für eine andere Organisation und ist jetzt verbraucht. Dieses Telefon ist keiner Organisation beigetreten.</string>
+    <string name="locked_invited">Ein Admin gibt dieses Telefon frei. Bist du noch kein Mitglied, nimmt der Admin dich zuerst auf.</string>
+    <string name="locked_not_invited">Bitte einen Admin, dich als Mitglied aufzunehmen, falls deine Einladung das nicht schon getan hat, und dann dieses Telefon freizugeben.</string>
 </resources>

@@ -75,6 +75,7 @@ class OrgChangesTest {
         assertEquals(Phrase(R.string.change_refused, listOf("last admin")), changeErrorText(MobileException.Refused("last admin")))
         assertEquals(Phrase(R.string.team_name_taken), changeErrorText(MobileException.Admin(AdminRefusal.TeamExists("Ops"))))
         assertTrue(refuses(MobileException.Refused("last admin")))
+        assertTrue("nothing was changed", refuses(MobileException.ServerOutdated()))
         assertFalse(refuses(MobileException.Network("down")))
         assertFalse(refuses(MobileException.Verification("a checkpoint")))
         assertFalse(refuses(IllegalStateException()))

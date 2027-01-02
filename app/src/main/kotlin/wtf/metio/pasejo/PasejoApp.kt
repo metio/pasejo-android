@@ -66,6 +66,7 @@ class PasejoApp : Application() {
 
     var orgReport: OrgChangeReport? by session::orgReport
     val adminDesk: AdminDesk get() = session.adminDesk
+    var membership: MembershipStep by session::membership
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
 
@@ -331,12 +332,17 @@ class PasejoApp : Application() {
         keys.create(supportedTier(), authenticate)
     }
 
-    /** Signs out and forgets the server device, keeping the keys. */
+    /**
+     * Signs out and forgets the server device, keeping the keys. The
+     * set-up keeps its server and loses its organization, which another
+     * account would otherwise join by itself.
+     */
     fun forgetServer() {
         lock()
         runCatching { device?.signOut() }
         device = null
         session.forgotten()
+        getSharedPreferences("setup", MODE_PRIVATE).edit().remove("org").remove("genesis").apply()
         policy = null
         restoreError = null
         states.delete()

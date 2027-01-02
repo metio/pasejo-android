@@ -4,7 +4,7 @@
 package wtf.metio.pasejo
 
 import java.io.File
-import java.io.FileNotFoundException
+import java.io.IOException
 import org.json.JSONObject
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -14,18 +14,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
-import wtf.metio.pasejo.core.DecryptionIdentity
 import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.DeviceInterface
-import wtf.metio.pasejo.core.DeviceSigner
 import wtf.metio.pasejo.core.FileStores
 import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.MobileException
-import wtf.metio.pasejo.core.PasskeyClient
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.maxFoundingNote
-import wtf.metio.pasejo.hosted.SignUpEnvironment
 import wtf.metio.pasejo.hosted.SignUpModel
 import wtf.metio.pasejo.hosted.SignUpUi
 
@@ -37,7 +34,6 @@ import wtf.metio.pasejo.hosted.SignUpUi
  */
 class SignUpServerTest {
     companion object {
-        private val CERTIFICATE = "the app's signing certificate".toByteArray()
         private val OTHER_CERTIFICATE = "another app's signing certificate".toByteArray()
 
         private lateinit var provider: OidcProvider
@@ -51,6 +47,9 @@ class SignUpServerTest {
         /** Accepts the app's sign-ups but lets no account found an organization. */
         private lateinit var noFounding: LocalServer
 
+        /** Takes no passkeys, so its sign-in leads straight to the identity provider, and lets every account found an organization. */
+        private lateinit var browser: LocalServer
+
         private fun binary() = File(requireNotNull(System.getProperty("pasejo.server")) { "pasejo.server is not set" })
 
         private fun passkeys(certificate: ByteArray) =
@@ -63,6 +62,7 @@ class SignUpServerTest {
             open = LocalServer(binary(), provider, passkeys(CERTIFICATE) + "[orgs]\ncreation = \"anyone\"\n")
             otherApp = LocalServer(binary(), provider, passkeys(OTHER_CERTIFICATE))
             noFounding = LocalServer(binary(), provider, passkeys(CERTIFICATE) + "[orgs]\ncreation = \"nobody\"\n")
+            browser = LocalServer(binary(), provider, "[orgs]\ncreation = \"anyone\"\n")
         }
 
         @AfterClass
@@ -71,91 +71,13 @@ class SignUpServerTest {
             if (::open.isInitialized) open.close()
             if (::otherApp.isInitialized) otherApp.close()
             if (::noFounding.isInitialized) noFounding.close()
+            if (::browser.isInitialized) browser.close()
             if (::provider.isInitialized) provider.close()
         }
     }
 
-    /** Documents as bytes, since a store file is binary. */
-    private class Documents : StoreDocuments {
-        val bytes = HashMap<String, ByteArray>()
-        override fun read(uri: String) = bytes[uri] ?: throw FileNotFoundException(uri)
-        override fun write(uri: String, bytes: ByteArray) {
-            this.bytes[uri] = bytes
-        }
-        override fun release(uri: String) = Unit
-        override fun delete(uri: String) {
-            bytes.remove(uri)
-        }
-    }
-
-    /** One phone: a real core and real keys, with requests that run at once. */
-    private class Phone(
-        override val defaultServer: String,
-        val identity: DecryptionIdentity = pqIdentity(),
-        val signer: DeviceSigner = softwareSigner(),
-    ) : SignUpEnvironment {
-        val core = FileStores()
-        val list = FakeStoreFileList()
-        val docs = Documents()
-        override val vault = Vault({ device }, FileSource(core, list, docs))
-        override var device: DeviceInterface? = null
-        override val requests = InFlight()
-        override val restoreError: Throwable? = null
-        override var locks = 0
-        var saved: String? = null
-        val documentsAsked = mutableListOf<String>()
-        var closed = false
-        var period = false
-
-        override fun unlocked() = storesOpen(period, device, vault.files::unlocked)
-        override fun lock() {
-            period = false
-            locks++
-            device?.lock()
-            vault.lock()
-        }
-        override fun save() {
-            saved = device?.state()
-        }
-        override fun text(id: Int, vararg args: Any) = "text $id ${args.toList()}"
-        override fun describe(error: Throwable) = errorText(error).let { (text, args) -> text(text, *args.toTypedArray()) }
-        override fun authenticate(done: (Result<() -> Identities>) -> Unit) = done(Result.success { Identities(identity) })
-        override fun opened() {
-            period = true
-        }
-        override fun <T> background(work: () -> T, done: (Result<T>) -> Unit) {
-            requests.started()
-            val result = runCatching(work)
-            requests.finished({ done(result) }) {}
-        }
-
-        override val deviceName = "phone"
-        override fun ensureKeys() = Unit
-        override fun create(server: String): DeviceInterface = Device.create(server, "phone", signer, identity, emptyList()).also { device = it }
-        override fun forgetServer() {
-            lock()
-            runCatching { device?.signOut() }
-            device = null
-        }
-        override fun createDocument(name: String) {
-            documentsAsked += name
-        }
-        var certificate = CERTIFICATE
-        override fun passkeyClient(verified: Boolean): PasskeyClient = passkeyClient(appOriginOf(certificate), verified)
-        override fun copy(value: String, seconds: Int) = Unit
-        val browsed = mutableListOf<String>()
-        var browseError: Throwable? = null
-        override fun browse(url: String) {
-            browseError?.let { throw it }
-            browsed += url
-        }
-        override fun close() {
-            closed = true
-        }
-    }
-
-    private fun signUp(server: LocalServer, certificate: ByteArray = CERTIFICATE): Pair<Phone, SignUpModel> {
-        val phone = Phone(server.url).apply { this.certificate = certificate }
+    private fun signUp(server: LocalServer, certificate: ByteArray = CERTIFICATE): Pair<SignUpPhone, SignUpModel> {
+        val phone = SignUpPhone(server.url).apply { this.certificate = certificate }
         val model = SignUpModel(phone)
         model.render()
         model.choose(server.url, "Alice")
@@ -164,7 +86,7 @@ class SignUpServerTest {
         return phone to model
     }
 
-    private fun storePasskeys(phone: Phone) = phone.vault.files.passkeys().flatMap { it.second }
+    private fun storePasskeys(phone: SignUpPhone) = phone.vault.files.passkeys().flatMap { it.second }
 
     @Test
     fun aPhoneSignsUpWithAPasskeyItKeepsAndFoundsItsOrganization() {
@@ -198,7 +120,7 @@ class SignUpServerTest {
     }
 
     /** Keeps a passkey for `server` as `name` in the passkeys store, which no account holds. */
-    private fun unknownPasskey(phone: Phone, server: LocalServer, name: String) {
+    private fun unknownPasskey(phone: SignUpPhone, server: LocalServer, name: String) {
         val file = phone.vault.files.listed().single()
         val abandoned = Device.create(server.url, "phone", softwareSigner(), phone.identity, emptyList())
         val saved = phone.vault.files.savePasskey(file.id, { stores, current ->
@@ -208,7 +130,7 @@ class SignUpServerTest {
     }
 
     /** Signs `phone` in with `candidates` as the main screen does; the outcome and the names tried. */
-    private fun signIn(phone: Phone, candidates: List<StoredPasskey>): Pair<Boolean, List<String>> {
+    private fun signIn(phone: SignUpPhone, candidates: List<StoredPasskey>): Pair<Boolean, List<String>> {
         val device = requireNotNull(phone.device)
         val tried = mutableListOf<String>()
         return signInWithStored(candidates) {
@@ -249,7 +171,7 @@ class SignUpServerTest {
 
     @Test
     fun lostRecoveryCodesLeadToTheAccountPageAndBackToTheFounding() {
-        val phone = Phone(open.url)
+        val phone = SignUpPhone(open.url)
         val device = phone.create(open.url)
         val file = StoreFile("file-passkeys", "content://passkeys", SignUpModel.PASSKEYS, "passkeys.age")
         phone.vault.files.create(file, "phone", phone.identity)
@@ -303,6 +225,7 @@ class SignUpServerTest {
         val device = requireNotNull(phone.device)
         assertTrue(device.signedIn())
         assertNull(device.organization())
+        assertNull(device.pendingFounding())
     }
 
     @Test
@@ -318,7 +241,7 @@ class SignUpServerTest {
     @Test
     fun aRefusedAccountRequestsEarlyAccessFromTheHostedServiceAndFollowsItsRequest() {
         LocalServer(binary(), provider, "[orgs]\ncreation = \"nobody\"\n").use { server -> HostedFront(server.url).use { front ->
-            val phone = Phone(front.url)
+            val phone = SignUpPhone(front.url)
             val device = phone.create(front.url)
             provider.subject = "dora"
             val callback = server.followToCallback(device.startSignIn(MainActivity.REDIRECT))
@@ -350,9 +273,10 @@ class SignUpServerTest {
             assertEquals(FoundingRequestState.DECLINED, found.founding?.request)
             assertTrue(requireNotNull(found.founding).mayRequest)
 
-            // Opened from the account screen, the sign-up starts at the request.
-            val again = SignUpModel(phone, request = true)
+            // A sign-up opened again offers another request after the refusal.
+            val again = SignUpModel(phone)
             again.render()
+            again.requestAccess()
             assertTrue(again.ui.toString(), again.ui is SignUpUi.Request)
             again.sendRequest("")
             assertEquals(FoundingRequestState.PENDING, (again.ui as SignUpUi.Found).founding?.request)
@@ -367,7 +291,7 @@ class SignUpServerTest {
 
     @Test
     fun aSignUpTheAppEndedInTheMiddleOfFinishesAfterARestore() {
-        val phone = Phone(open.url)
+        val phone = SignUpPhone(open.url)
         val device = phone.create(open.url)
         assertTrue(device.connect(null).passkeys)
         val file = StoreFile("file-passkeys", "content://passkeys", SignUpModel.PASSKEYS, "passkeys.age")
@@ -381,7 +305,7 @@ class SignUpServerTest {
         assertEquals(-50, registration.getJSONObject("response").getInt("publicKeyAlgorithm"))
 
         // The app ends: a new process restores the device from the kept state, with the file as written.
-        val restarted = Phone(open.url, phone.identity, phone.signer)
+        val restarted = SignUpPhone(open.url, phone.identity, phone.signer)
         restarted.list.add(file)
         restarted.docs.bytes.putAll(phone.docs.bytes)
         restarted.device = Device.restore(requireNotNull(phone.saved), phone.signer, emptyList())
@@ -406,7 +330,7 @@ class SignUpServerTest {
 
     @Test
     fun aSaveThatIsNotWrittenStartsNoSignUp() {
-        val phone = Phone(open.url)
+        val phone = SignUpPhone(open.url)
         val device = phone.create(open.url)
         val file = StoreFile("file-passkeys", "content://passkeys", SignUpModel.PASSKEYS, "passkeys.age")
         phone.vault.files.create(file, "phone", phone.identity)
@@ -421,5 +345,121 @@ class SignUpServerTest {
         assertEquals(SaveResult.NeedsIdentity, saved)
         assertNull(phone.saved)
         assertNull(device.pendingPasskeySignUp())
+    }
+
+    /** Signs `device` in at the identity provider as `subject`. */
+    private fun signInAs(device: DeviceInterface, subject: String) {
+        provider.subject = subject
+        val callback = browser.followToCallback(device.startSignIn(MainActivity.REDIRECT))
+        device.finishSignIn(requireNotNull(callback.location) { "no redirect to the app: $callback" })
+    }
+
+    /** A phone whose account `subject` has no organization yet, which reaches the server through `proxy`. */
+    private fun withoutOrganization(proxy: TamperingProxy, subject: String): Pair<SignUpPhone, SignUpModel> {
+        val phone = SignUpPhone(proxy.url)
+        signInAs(phone.create(proxy.url), subject)
+        phone.save()
+        return phone to SignUpModel(phone).apply { render() }
+    }
+
+    /** The app ends and starts again with the state it saved last. */
+    private fun restarted(phone: SignUpPhone): Pair<SignUpPhone, SignUpModel> {
+        val next = SignUpPhone(phone.defaultServer, phone.identity, phone.signer)
+        next.saved = phone.saved
+        next.device = Device.restore(requireNotNull(phone.saved), phone.signer, emptyList())
+        return next to SignUpModel(next).apply { render() }
+    }
+
+    private fun waits(problem: Throwable?, phone: SignUpPhone) = SignUpUi.FoundingWaits("acme", problem?.let(phone::describe))
+
+    private val done = SignUpUi.Done("acme", SignUpModel.PASSKEYS)
+
+    @Test
+    fun aFoundingSavedBeforeItsRequestFinishesAfterARestore() = TamperingProxy(browser).use { proxy ->
+        val (phone, _) = withoutOrganization(proxy, "erin")
+        assertEquals("acme", requireNotNull(phone.device).beginFounding("acme"))
+        phone.save()
+        val (next, model) = restarted(phone)
+        assertEquals(waits(null, next), model.ui)
+        model.finishFounding()
+        assertEquals(done, model.ui)
+        assertEquals(listOf(201), proxy.foundings)
+        assertNull("the finished founding is saved", Device.restore(requireNotNull(next.saved), next.signer, emptyList()).pendingFounding())
+    }
+
+    @Test
+    fun aFoundingWhoseAnswerIsLostFoundsOneOrganization() = TamperingProxy(browser).use { proxy ->
+        val (phone, model) = withoutOrganization(proxy, "frank")
+        proxy.dropFounding = true
+        model.found("acme")
+        val waiting = model.ui as SignUpUi.FoundingWaits
+        assertEquals("acme", waiting.name)
+        assertTrue(waiting.problem.orEmpty(), waiting.problem.orEmpty().startsWith("text ${R.string.error_network} "))
+        assertEquals(0, phone.locks)
+        val (_, again) = restarted(phone)
+        assertTrue("${again.ui}", again.ui is SignUpUi.FoundingWaits)
+        again.finishFounding()
+        assertEquals(done, again.ui)
+        assertEquals(listOf(201), proxy.foundings)
+    }
+
+    @Test
+    fun anAppThatEndsAfterTheRequestTakesTheOrganizationItFounded() = TamperingProxy(browser).use { proxy ->
+        val (phone, model) = withoutOrganization(proxy, "grace")
+        // The app ends before it saves the answer, so the state from before the request is the last one.
+        proxy.founded = { phone.saves += IOException("the app ended") }
+        model.found("acme")
+        val founded = requireNotNull(requireNotNull(phone.device).organization())
+        proxy.founded = {}
+        val (next, again) = restarted(phone)
+        assertEquals(waits(null, next), again.ui)
+        again.finishFounding()
+        assertEquals(done, again.ui)
+        assertEquals(founded, requireNotNull(next.device).organization())
+        assertEquals(listOf(201), proxy.foundings)
+    }
+
+    @Test
+    fun aFoundingThatCannotBeSavedIsNotSent() = TamperingProxy(browser).use { proxy ->
+        val (phone, model) = withoutOrganization(proxy, "heidi")
+        val full = IOException("disk full")
+        phone.saves += full
+        model.found("acme")
+        assertEquals(waits(full, phone), model.ui)
+        assertEquals(emptyList<Int>(), proxy.foundings)
+        model.finishFounding()
+        assertEquals(done, model.ui)
+        assertEquals(listOf(201), proxy.foundings)
+    }
+
+    @Test
+    fun aFoundingWaitsForTheAccountThatBeganIt() = TamperingProxy(browser).use { proxy ->
+        val (phone, model) = withoutOrganization(proxy, "ivan")
+        val device = requireNotNull(phone.device)
+        phone.saves += IOException("disk full")
+        model.found("acme")
+        device.signOut()
+        model.finishFounding()
+        assertEquals(waits(MobileException.NotSignedIn(), phone), model.ui)
+        signInAs(device, "judy")
+        model.finishFounding()
+        assertEquals(waits(MobileException.Founding(FoundingRefusal.OTHER_ACCOUNT), phone), model.ui)
+        assertEquals(emptyList<Int>(), proxy.foundings)
+        signInAs(device, "ivan")
+        model.finishFounding()
+        assertEquals(done, model.ui)
+        assertEquals(listOf(201), proxy.foundings)
+    }
+
+    @Test
+    fun aNameThatIsTooLongReturnsToTheForm() = TamperingProxy(browser).use { proxy ->
+        val (phone, model) = withoutOrganization(proxy, "mallory")
+        val name = "x".repeat(201)
+        model.found(name)
+        val found = model.ui as SignUpUi.Found
+        assertEquals(name, found.name)
+        assertEquals("text ${R.string.invalid_organization_name} []", found.problem)
+        assertNull(requireNotNull(phone.device).pendingFounding())
+        assertEquals(emptyList<Int>(), proxy.foundings)
     }
 }

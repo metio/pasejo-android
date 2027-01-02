@@ -17,7 +17,7 @@
     <string name="action_unlock">解锁</string>
 
     <string name="setup_title">设置 pasejo</string>
-    <string name="setup_explanation">请输入管理员提供给你的服务器、组织标识符和组织指纹。检查点密钥为可选项；如果填写，服务器必须出示该密钥。</string>
+    <string name="setup_explanation">请输入服务器地址。如果管理员给了你组织的标识符和指纹，请两项都填写，登录后这部手机会加入该组织。如果没有，你可以在登录后创建或加入组织。检查点密钥为可选项；如果填写，服务器必须出示该密钥。</string>
     <string name="setup_server">服务器 URL (https://…)</string>
     <string name="setup_org">组织标识符</string>
     <string name="setup_genesis">组织指纹</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">服务器 URL</string>
     <string name="restriction_server_url_description">pasejo 服务器的 https URL。</string>
     <string name="restriction_organization">组织标识符</string>
-    <string name="restriction_organization_description">此设备加入的组织。</string>
+    <string name="restriction_organization_description">此设备加入的组织。如果同时设置了指纹，设备会自动加入；否则由用户输入指纹。无法从此设备创建组织。</string>
     <string name="restriction_genesis_hash">组织指纹</string>
-    <string name="restriction_genesis_hash_description">组织创世记录的哈希，在首次使用时固定。</string>
+    <string name="restriction_genesis_hash_description">组织创世记录的哈希，或 pasejo 为其显示的指纹。设备不会加入指纹不同的组织。</string>
     <string name="restriction_checkpoint_key">检查点密钥</string>
     <string name="restriction_checkpoint_key_description">服务器的检查点密钥，在首次使用时固定。</string>
     <string name="restriction_max_unlock_seconds">最长解锁时间</string>
@@ -309,7 +309,9 @@
     <string name="invalid_server_path">服务器地址只能指定服务器，不能包含路径或查询。</string>
     <string name="invalid_organization">组织不是有效的标识符。请检查是否有拼写错误。</string>
     <string name="invalid_genesis">组织指纹无效。请检查是否有拼写错误。</string>
+    <string name="invalid_fingerprint_mismatch">服务器上的组织不是此指纹所指的组织。未加入任何组织。请与管理员核对组织和指纹。</string>
     <string name="invalid_other_organization">此设备已属于另一个组织。</string>
+    <string name="invalid_organization_name">组织名称太长。请选择较短的名称。</string>
     <string name="invalid_not_joined">此设备尚未加入任何组织。</string>
     <string name="invalid_not_approved">组织尚未批准此设备。</string>
     <string name="invalid_no_sign_in">没有正在进行的登录。请重新开始登录。</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">允许的最旧 pasejo 版本</string>
     <string name="restriction_min_client_version_description">可以读取值的最旧版本，格式为 YYYY.M.D。</string>
     <string name="error_outdated">此组织使用更新的 pasejo。请更新应用。</string>
+    <string name="error_server_outdated">此服务器版本过旧，无法更改存储库的密钥。服务器运营者需要升级它。未作任何更改。</string>
     <string name="policy_denied">%1$s%2$s</string>
     <string name="policy_forbidden">策略 %1$s 禁止此操作。</string>
     <string name="policy_limit">策略 %1$s 最多允许 %2$d 秒。</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">正在创建通行密钥和账号…</string>
     <string name="sign_up_confirming">正在检查账号是否存在…</string>
     <string name="sign_up_founding">正在创建组织…</string>
+    <string name="sign_up_founding_waits">组织 %1$s 的创建尚未完成。服务器上可能已有该组织。完成创建不会产生第二个组织。</string>
     <string name="sign_up_no_passkeys">%1$s 不允许用此应用的通行密钥创建账号。</string>
     <string name="sign_up_not_written">无法写入 passkeys 存储库，因此未创建账号。</string>
     <string name="sign_up_pending">一个通行密钥已保存，正在等待它的账号。服务器在 %1$s 之前接受它。</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">创建组织需要订阅托管服务。目前还不能在应用中购买订阅。</string>
     <string name="sign_up_organization">组织名称</string>
     <string name="action_sign_up_found">创建组织</string>
+    <string name="action_sign_up_finish_founding">完成创建</string>
     <string name="action_later">稍后</string>
     <string name="sign_up_done_title">完成</string>
     <string name="sign_up_done">%1$s 已创建，这部手机是它的第一台设备。解锁即可打开它的存储库。</string>
@@ -492,7 +497,7 @@
     <string name="action_sign_up">创建账号</string>
     <string name="account_title">你的账号</string>
     <string name="account_pending">%1$s 的通行密钥已保存，正在等待它的账号。</string>
-    <string name="account_no_organization">你在 %1$s 的账号还没有组织。</string>
+    <string name="account_founding_waits">在 %2$s 上创建组织 %1$s 尚未完成。服务器上可能已有该组织。重新开始会在这部手机上放弃它。</string>
     <string name="founding_checking">正在检查你的账号能否创建组织…</string>
     <string name="founding_forbidden">此服务器不允许你的账号创建组织。请现有组织的管理员添加你，或请服务器运营者允许你创建组织。</string>
     <string name="founding_request_intro">本服务处于抢先体验阶段：组织需受邀创建。申请抢先体验后，运营者会允许你的账号创建一个组织。</string>
@@ -505,6 +510,9 @@
     <string name="founding_note_too_long">备注最多 %1$d 个字符。</string>
     <string name="founding_note_control">请把备注写在一行内，不要包含控制字符。</string>
     <string name="founding_no_requests">此服务器不接受抢先体验申请。</string>
+    <string name="founding_waiting">这部手机尚未完成一个组织的创建，因此无法加入其他组织。要放弃那个组织，请忘记服务器。</string>
+    <string name="founding_other_account">此组织由另一个账号开始创建。请用那个账号登录以完成创建。未发送任何内容。</string>
+    <string name="founding_clock_set_back">开始创建组织时这部手机的时钟偏快，因此未创建任何内容。请检查日期和时间，然后重新创建。</string>
     <string name="keys_files_unseal_description">打开此手机存储文件的密钥</string>
     <string name="keys_rotate_seal_description">用屏幕锁密封此手机新的存储文件密钥</string>
     <string name="key_rotate">更换密钥</string>
@@ -825,4 +833,29 @@
     <string name="lost_invitation">邀请 %1$s 的令牌在你保存之前已被丢弃。请撤销该邀请并重新创建。</string>
     <string name="lost_scim">SCIM 令牌 %1$s 在你保存之前已被丢弃。请撤销并重新创建。</string>
     <string name="lost_webhook">Webhook 的密钥在你保存之前已被丢弃。请更换密钥。</string>
+    <string name="admin_rotating_device">这部手机将无法打开存储库的新密钥：它自己的密钥不是抗量子密钥，或被策略排除。未作任何更改。</string>
+    <string name="admin_recovery_recipient">无法将存储库的密钥加密给组织的恢复接收者。未作任何更改。</string>
+    <string name="action_choose_organization">创建或加入组织</string>
+    <string name="action_join_organization">加入组织</string>
+    <string name="action_join">加入</string>
+    <string name="action_join_without">不使用邀请继续</string>
+    <string name="choice_explanation">你已登录 %1$s。创建自己的组织，或加入管理员邀请你加入的组织。</string>
+    <string name="founding_server_decides">服务器没有说明你的账号是否可以创建组织。创建时由服务器决定。</string>
+    <string name="join_explanation">粘贴管理员发给你的邀请，或输入其中的值。指纹可证明服务器向你展示的是正确的组织。邀请不会让你成为成员：管理员仍需添加你并批准这部手机。</string>
+    <string name="join_paste">粘贴邀请</string>
+    <string name="join_paste_hint">pasejo 会从文本中提取组织、指纹和邀请令牌。在你加入之前不会发送任何内容。</string>
+    <string name="join_token">邀请令牌（可选）</string>
+    <string name="join_token_hint">令牌只保留在内存中，发送后即从内存中移除。</string>
+    <string name="join_spent_unusable">请检查邀请令牌并重新输入，或向管理员索取新的邀请。</string>
+    <string name="join_spent_other_organization">请与管理员核对组织，并索取该组织的邀请。</string>
+    <string name="join_spent_unknown">服务器可能已经用掉了邀请。请重新输入其令牌，或不使用邀请继续。</string>
+    <string name="join_without_explanation">如果你是通过邀请链接注册的，或之前的尝试已用掉邀请，请不使用邀请继续。否则需要管理员手动添加你。</string>
+    <string name="paste_incomplete">这段文本不是完整的邀请。其中需要有服务器地址、组织及其指纹。</string>
+    <string name="paste_ambiguous">这段文本包含多个服务器、组织、指纹或邀请。请只粘贴一份邀请。</string>
+    <string name="paste_other_server">此邀请用于 %1$s，而你登录的是 %2$s。未保留其中任何内容。</string>
+    <string name="paste_other_organization">此邀请所属的组织不是为此设备设置的组织。未保留其中任何内容。</string>
+    <string name="invalid_invitation_unusable">服务器不接受此邀请。它可能输入有误、已过期、已撤销或已被使用。</string>
+    <string name="invalid_invitation_other_organization">此邀请属于另一个组织，并且现已用掉。这部手机未加入任何组织。</string>
+    <string name="locked_invited">管理员会批准这部手机。如果你还不是成员，管理员会先添加你。</string>
+    <string name="locked_not_invited">如果你的邀请尚未提出请求，请让管理员将你添加为成员，然后批准这部手机。</string>
 </resources>

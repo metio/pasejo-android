@@ -7,16 +7,18 @@ import java.io.File
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
+import wtf.metio.pasejo.core.Device
 import wtf.metio.pasejo.core.FillRequest
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.WriteRefusal
 
 /**
- * Writes to a server's store from the screens' models, against a pasejo
+ * Joins, foundings and writes to a server's store from the screens' models, against a pasejo
  * server this test starts with a provider that signs anyone in. Alice's
  * computer founds the organization and its store `team`; her phone is an
  * approved device of hers, and Bob's phone reads the store as a reader.
@@ -28,6 +30,8 @@ class ServerWritesTest {
         private lateinit var alice: CommandLine
         private lateinit var phone: Phone
         private lateinit var bobsPhone: Phone
+        private lateinit var org: String
+        private lateinit var genesis: String
 
         private fun binary(property: String) = File(requireNotNull(System.getProperty(property)) { "$property is not set" })
 
@@ -38,7 +42,10 @@ class ServerWritesTest {
             server = LocalServer(binary("pasejo.server"), provider)
             alice = CommandLine(binary("pasejo.cli"), server, provider)
             alice.login("alice")
-            val (org, genesis) = alice.createOrg("acme")
+            alice.createOrg("acme").let { (id, hash) ->
+                org = id
+                genesis = hash
+            }
             alice.ok("store", "create-remote", "team", "--default")
             alice.ok("secret", "add", "mail", input = "hunter2\nuser: alice\n")
             phone = server.enrolled(provider, "alice", org, genesis)
@@ -72,6 +79,105 @@ class ServerWritesTest {
     private fun team(phone: Phone): StoreView = phone.device.stores().single { it.label == "team" }
 
     private fun secretOnTheComputer(name: String) = alice.ok("secret", "show", name)
+
+    @Test
+    fun aWrongFingerprintPinsNothingAndTheRightOneJoinsAfterIt() {
+        val device = Device.create(server.url, "carol's phone", softwareSigner(), pqIdentity(), emptyList())
+        provider.subject = "carol"
+        device.finishSignIn(requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location))
+        val env = FakeEnvironment(device)
+        val model = MainModel(env)
+        env.redraw = model::render
+        // Another well-formed hash: the first character carries six whole bits.
+        val wrong = (if (genesis.first() == 'A') "B" else "A") + genesis.drop(1)
+        env.setup = SetupValues(server.url, org, wrong, "")
+        model.render()
+        env.finishAll()
+        val form = model.ui.route as Route.JoinOrganization
+        assertEquals(env.text(R.string.invalid_fingerprint_mismatch), form.problem)
+        assertEquals(JoinDraft(org, wrong), form.draft)
+        assertNull(device.organization())
+
+        model.editJoin(form.draft.copy(fingerprint = genesis))
+        model.joinOrganization()
+        env.finishAll()
+        assertEquals(org, device.organization())
+        assertTrue("${model.ui.route}", model.ui.route is Route.Locked)
+        assertTrue(device.enrollment().pending)
+    }
+
+    /** The main screen of `subject`'s phone, signed in from the set-up with the server alone. */
+    private fun withoutOrganization(subject: String, url: String = server.url): Triple<MainModel, FakeEnvironment, Device> {
+        val device = Device.create(url, "$subject's phone", softwareSigner(), pqIdentity(), emptyList())
+        provider.subject = subject
+        device.finishSignIn(requireNotNull(server.followToCallback(device.startSignIn(MainActivity.REDIRECT)).location))
+        val env = FakeEnvironment(device)
+        env.setup = SetupValues(url, "", "", "")
+        val model = MainModel(env)
+        env.redraw = model::render
+        model.render()
+        env.finishAll()
+        assertTrue("${model.ui.route}", model.ui.route is Route.Choice)
+        return Triple(model, env, device)
+    }
+
+    @Test
+    fun anInvitationOutlivesAWrongFingerprintAndIsSpentByTheRightOne() {
+        val printed = alice.ok("org", "invitation", "create")
+        val token = requireNotNull(Regex("pasejo-invite-[A-Za-z0-9_-]{43}").find(printed)) { printed }.value
+        val fingerprint = requireNotNull(Regex("[0-9a-f]{8}( [0-9a-f]{8}){4}").find(printed)) { printed }.value
+        // The form takes only servers with a certificate, which the local one has not.
+        val secure = server.url.replace("http://", "https://")
+        assertEquals(PastedInvitation.Found(secure, org, fingerprint, token), parseInvitation(printed.replace(server.url, secure)))
+        val (model, env, device) = withoutOrganization("dora")
+        model.openJoin()
+        model.editJoin(JoinDraft(org, (if (fingerprint.first() == 'a') "b" else "a") + fingerprint.drop(1), token))
+        model.joinOrganization()
+        env.finishAll()
+        val form = model.ui.route as Route.JoinOrganization
+        assertEquals(env.text(R.string.invalid_fingerprint_mismatch), form.problem)
+        assertEquals("the token was not sent", token, form.draft.token)
+        assertNull(device.organization())
+        assertFalse("no device waits for an approval", alice.ok("org", "devices").contains(device.deviceId()))
+
+        model.editJoin(form.draft.copy(fingerprint = fingerprint))
+        model.joinOrganization()
+        env.finishAll()
+        assertEquals(R.string.locked_invited, (model.ui.route as Route.Locked).membership)
+        assertTrue("the computer lists the waiting phone", alice.ok("org", "devices").contains(device.deviceId()))
+        assertTrue(device.enrollment().pending)
+        assertFalse("the device state holds the token", device.state().contains(token.removePrefix("pasejo-invite-")))
+
+        // The token is used up, and its next holder still gets to wait for an admin.
+        val (second, secondEnv, secondDevice) = withoutOrganization("erin")
+        second.openJoin()
+        second.editJoin(JoinDraft(org, fingerprint, token))
+        second.joinOrganization()
+        secondEnv.finishAll()
+        val spent = second.ui.route as Route.JoinOrganization
+        assertEquals(SpentToken.UNUSABLE, spent.spent)
+        assertEquals("", spent.draft.token)
+        second.joinWithoutInvitation()
+        secondEnv.finishAll()
+        assertEquals(R.string.locked_not_invited, (second.ui.route as Route.Locked).membership)
+        assertTrue(secondDevice.enrollment().pending)
+    }
+
+    @Test
+    fun aFoundingFromTheMainScreenWhoseAnswerIsLostFoundsOneOrganization() = TamperingProxy(server).use { proxy ->
+        val (model, env, device) = withoutOrganization("frank", proxy.url)
+        proxy.dropFounding = true
+        model.openFounding()
+        model.found("Frank's")
+        env.finishAll()
+        assertEquals("Frank's", (model.ui.route as Route.Choice).pendingFounding)
+        assertNull(device.organization())
+        model.finishFounding()
+        env.finishAll()
+        assertTrue("${model.ui.route}", model.ui.route is Route.Locked)
+        assertEquals("Frank's", device.refresh().name)
+        assertEquals(listOf(201), proxy.foundings)
+    }
 
     @Test
     fun aSecretAddedOnThePhoneReachesTheComputer() {

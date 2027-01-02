@@ -100,7 +100,7 @@ class ScreensUiTest {
     )
 
     @Test
-    fun continuingNeedsTheServerTheOrganizationAndItsFingerprint() {
+    fun continuingNeedsTheServerAndNeverHalfAnOrganization() {
         var entered: SetupValues? = null
         compose.setContent {
             PasejoTheme {
@@ -110,6 +110,7 @@ class ScreensUiTest {
         val proceed = compose.onNodeWithText(text(R.string.action_continue))
         proceed.assertIsNotEnabled()
         compose.onNodeWithTag("setup-server").performTextInput(" https://pasejo.example.com ")
+        proceed.assertIsEnabled()
         compose.onNodeWithTag("setup-org").performTextInput("0123")
         proceed.assertIsNotEnabled()
         compose.onNodeWithTag("setup-genesis").performTextInput("abcd")

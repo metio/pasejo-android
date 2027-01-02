@@ -11,7 +11,7 @@ module routes_test {
     admin: "", isAdmin: true,
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
-    device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
+    device: "none", membership: "", files: Set(), period: false, deviceOpen: false, filesOpen: false,
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
@@ -292,4 +292,24 @@ module routes_test {
       .then(does("openCopy"))
       .then(all { assert(route == "Transfer"), does("grantRevoked") })
       .then(all { assert(route == "Entry"), assert(not(offered(route, s).contains("openCopy"))), unchanged_all })
+
+  /** A device that signed in without an organization joins one by hand, and the next unlock opens its stores. */
+  run joiningByHandLeadsToTheLockedScreenTest =
+    start(fresh.with("device", "signedOut"))
+      .then(all { assert(route == "SignIn"), does("signInUnjoined") })
+      .then(all { assert(route == "Choice"), does("openJoin") })
+      .then(all { assert(route == "JoinOrganization"), does("back") })
+      .then(all { assert(route == "Choice"), does("openJoin") })
+      .then(does("joinByHand"))
+      .then(all { assert(route == "Locked"), does("unlock") })
+      .then(all { assert(route == "Stores"), unchanged_all })
+
+  /** With store files listed, the choice opens from them and leads back to them. */
+  run theChoiceLeadsBackToTheStoreFilesTest =
+    start(fresh.with("device", "unjoined").with("files", Set("file")))
+      .then(all { assert(route == "FilesLocked"), does("openChoice") })
+      .then(all { assert(route == "ChoiceCancellable"), does("openFounding") })
+      .then(all { assert(route == "FoundOrganization"), does("back") })
+      .then(all { assert(route == "ChoiceCancellable"), does("back") })
+      .then(all { assert(route == "FilesLocked"), unchanged_all })
 }

@@ -17,7 +17,7 @@
     <string name="action_unlock">ロック解除</string>
 
     <string name="setup_title">pasejo の設定</string>
-    <string name="setup_explanation">管理者から受け取ったサーバー、組織の識別子、組織のフィンガープリントを入力してください。チェックポイント鍵は任意です。入力した場合、サーバーはその鍵を提示する必要があります。</string>
+    <string name="setup_explanation">サーバーのアドレスを入力してください。管理者から組織の識別子とフィンガープリントを受け取った場合は両方を入力すると、サインイン後にこのスマートフォンがその組織に参加します。ない場合は、サインイン後に組織を作成するか、組織に参加します。チェックポイント鍵は任意です。入力した場合、サーバーはその鍵を提示する必要があります。</string>
     <string name="setup_server">サーバー URL (https://…)</string>
     <string name="setup_org">組織の識別子</string>
     <string name="setup_genesis">組織のフィンガープリント</string>
@@ -115,9 +115,9 @@
     <string name="restriction_server_url">サーバー URL</string>
     <string name="restriction_server_url_description">pasejo サーバーの https URL。</string>
     <string name="restriction_organization">組織の識別子</string>
-    <string name="restriction_organization_description">このデバイスが参加する組織。</string>
+    <string name="restriction_organization_description">このデバイスが参加する組織。フィンガープリントも設定すると自動で参加し、設定しない場合は利用者がフィンガープリントを入力します。このデバイスから組織を作成することはできません。</string>
     <string name="restriction_genesis_hash">組織のフィンガープリント</string>
-    <string name="restriction_genesis_hash_description">組織のジェネシスのハッシュ。初回使用時に固定されます。</string>
+    <string name="restriction_genesis_hash_description">組織のジェネシスのハッシュ、または pasejo が表示するそのフィンガープリント。これと異なる組織には参加しません。</string>
     <string name="restriction_checkpoint_key">チェックポイント鍵</string>
     <string name="restriction_checkpoint_key_description">サーバーのチェックポイント鍵。初回使用時に固定されます。</string>
     <string name="restriction_max_unlock_seconds">最長のロック解除時間</string>
@@ -309,7 +309,9 @@
     <string name="invalid_server_path">サーバーのアドレスにはパスやクエリを含めず、サーバーだけを指定してください。</string>
     <string name="invalid_organization">組織が有効な識別子ではありません。入力ミスがないか確認してください。</string>
     <string name="invalid_genesis">組織のフィンガープリントが無効です。入力ミスがないか確認してください。</string>
+    <string name="invalid_fingerprint_mismatch">サーバー上の組織は、このフィンガープリントが示す組織ではありません。どの組織にも参加していません。組織とフィンガープリントを管理者に確認してください。</string>
     <string name="invalid_other_organization">このデバイスはすでに別の組織に属しています。</string>
+    <string name="invalid_organization_name">組織名が長すぎます。短い名前にしてください。</string>
     <string name="invalid_not_joined">このデバイスはまだ組織に参加していません。</string>
     <string name="invalid_not_approved">組織はまだこのデバイスを承認していません。</string>
     <string name="invalid_no_sign_in">進行中のサインインはありません。もう一度サインインを開始してください。</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">許可する最も古い pasejo リリース</string>
     <string name="restriction_min_client_version_description">値を読み取れる最も古いリリース。YYYY.M.D の形式で指定します。</string>
     <string name="error_outdated">この組織は新しい pasejo を使用しています。アプリを更新してください。</string>
+    <string name="error_server_outdated">このサーバーは古いため、ストアの鍵を変更できません。サーバーの運用者がアップグレードする必要があります。何も変更されていません。</string>
     <string name="policy_denied">%1$s%2$s</string>
     <string name="policy_forbidden">ポリシー %1$s により禁止されています。</string>
     <string name="policy_limit">ポリシー %1$s で許可されるのは最大 %2$d 秒です。</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">パスキーとアカウントを作成しています…</string>
     <string name="sign_up_confirming">アカウントがあるか確認しています…</string>
     <string name="sign_up_founding">組織を作成しています…</string>
+    <string name="sign_up_founding_waits">組織 %1$s の作成が完了していません。サーバーにはすでに作成されている可能性があります。完了しても、2 つ目の組織は作成されません。</string>
     <string name="sign_up_no_passkeys">%1$s では、このアプリのパスキーでアカウントを作成できません。</string>
     <string name="sign_up_not_written">passkeys ストアを書き込めなかったため、アカウントは作成されていません。</string>
     <string name="sign_up_pending">パスキーが保存され、アカウントの作成を待っています。サーバーは %1$s まで受け付けます。</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">組織を作成するにはホスティングサービスのサブスクリプションが必要です。アプリからの購入はまだできません。</string>
     <string name="sign_up_organization">組織名</string>
     <string name="action_sign_up_found">組織を作成</string>
+    <string name="action_sign_up_finish_founding">完了する</string>
     <string name="action_later">後で</string>
     <string name="sign_up_done_title">完了</string>
     <string name="sign_up_done">%1$s を作成しました。このスマートフォンが最初のデバイスです。ロックを解除してストアを開いてください。</string>
@@ -492,7 +497,7 @@
     <string name="action_sign_up">アカウントを作成</string>
     <string name="account_title">アカウント</string>
     <string name="account_pending">%1$s のパスキーが保存され、アカウントの作成を待っています。</string>
-    <string name="account_no_organization">%1$s のアカウントにはまだ組織がありません。</string>
+    <string name="account_founding_waits">%2$s での組織 %1$s の作成が完了していません。サーバーにはすでに作成されている可能性があります。最初からやり直すと、このスマートフォンではその組織を取りやめます。</string>
     <string name="founding_checking">アカウントで組織を作成できるか確認しています…</string>
     <string name="founding_forbidden">このサーバーでは、あなたのアカウントは組織を作成できません。既存の組織の管理者に追加を依頼するか、サーバーの運用者に作成の許可を依頼してください。</string>
     <string name="founding_request_intro">このサービスはアーリーアクセス中です。組織は招待制で作成されます。アーリーアクセスをリクエストすると、運用者があなたのアカウントに組織の作成を許可します。</string>
@@ -505,6 +510,9 @@
     <string name="founding_note_too_long">メモは%1$d文字以内にしてください。</string>
     <string name="founding_note_control">メモは制御文字を使わず、1行で書いてください。</string>
     <string name="founding_no_requests">このサーバーはアーリーアクセスのリクエストを受け付けていません。</string>
+    <string name="founding_waiting">このスマートフォンでは組織の作成が完了していないため、別の組織に参加できません。作成中の組織を取りやめるには、サーバーを削除してください。</string>
+    <string name="founding_other_account">この組織の作成は別のアカウントが始めました。完了するには、そのアカウントでサインインしてください。何も送信されていません。</string>
+    <string name="founding_clock_set_back">組織の作成を始めたときにこのスマートフォンの時計が進んでいたため、何も作成されませんでした。日付と時刻を確認して、もう一度作成してください。</string>
     <string name="keys_files_unseal_description">この端末のストアファイルの鍵を開きます</string>
     <string name="keys_rotate_seal_description">この端末の新しいストアファイル用の鍵を画面ロックで封印します</string>
     <string name="key_rotate">鍵を置き換える</string>
@@ -825,4 +833,29 @@
     <string name="lost_invitation">招待 %1$s のトークンは、保管する前に破棄されました。招待を取り消して新しく作成してください。</string>
     <string name="lost_scim">SCIM トークン %1$s は、保管する前に破棄されました。取り消して新しく作成してください。</string>
     <string name="lost_webhook">Webhook のシークレットは、保管する前に破棄されました。シークレットを交換してください。</string>
+    <string name="admin_rotating_device">このスマートフォンはストアの新しい鍵を開けません。このスマートフォンの鍵が耐量子ではないか、ポリシーで除外されています。何も変更されていません。</string>
+    <string name="admin_recovery_recipient">ストアの鍵を組織の復旧用受信者宛てに暗号化できません。何も変更されていません。</string>
+    <string name="action_choose_organization">組織を作成または組織に参加</string>
+    <string name="action_join_organization">組織に参加</string>
+    <string name="action_join">参加</string>
+    <string name="action_join_without">招待なしで続ける</string>
+    <string name="choice_explanation">%1$s にサインインしています。自分の組織を作成するか、管理者に招待された組織に参加してください。</string>
+    <string name="founding_server_decides">あなたのアカウントが組織を作成できるかどうか、サーバーから回答がありませんでした。作成するときにサーバーが判断します。</string>
+    <string name="join_explanation">管理者から届いた招待を貼り付けるか、その値を入力してください。フィンガープリントは、サーバーが正しい組織を示していることを証明します。招待だけではメンバーになりません。管理者があなたを追加し、このスマートフォンを承認する必要があります。</string>
+    <string name="join_paste">招待を貼り付け</string>
+    <string name="join_paste_hint">pasejo がテキストから組織、フィンガープリント、招待トークンを取り出します。参加するまで何も送信されません。</string>
+    <string name="join_token">招待トークン (任意)</string>
+    <string name="join_token_hint">トークンはメモリー内だけに保持され、送信すると消えます。</string>
+    <string name="join_spent_unusable">招待トークンを確認してもう一度入力するか、管理者に新しい招待を依頼してください。</string>
+    <string name="join_spent_other_organization">組織を管理者に確認し、その組織への招待を依頼してください。</string>
+    <string name="join_spent_unknown">サーバーが招待をすでに使用済みにした可能性があります。トークンをもう一度入力するか、招待なしで続けてください。</string>
+    <string name="join_without_explanation">招待のリンクから登録した場合や、以前の試行で招待が使用済みになった場合は、招待なしで続けてください。それ以外の場合は、管理者が手動であなたを追加する必要があります。</string>
+    <string name="paste_incomplete">このテキストは完全な招待ではありません。サーバーのアドレス、組織、そのフィンガープリントが必要です。</string>
+    <string name="paste_ambiguous">このテキストには複数のサーバー、組織、フィンガープリント、または招待が含まれています。招待を 1 つだけ貼り付けてください。</string>
+    <string name="paste_other_server">この招待は %1$s のものですが、%2$s にサインインしています。招待の内容は保持されていません。</string>
+    <string name="paste_other_organization">この招待は、このデバイスに設定された組織とは別の組織のものです。招待の内容は保持されていません。</string>
+    <string name="invalid_invitation_unusable">サーバーはこの招待を受け付けません。入力の誤り、期限切れ、取り消し、または使用済みの可能性があります。</string>
+    <string name="invalid_invitation_other_organization">この招待は別の組織のもので、使用済みになりました。このスマートフォンはどの組織にも参加していません。</string>
+    <string name="locked_invited">管理者がこのスマートフォンを承認します。まだメンバーでない場合は、管理者が先にあなたを追加します。</string>
+    <string name="locked_not_invited">招待でまだ依頼していない場合は、メンバーとしての追加を管理者に依頼し、その後このスマートフォンの承認を依頼してください。</string>
 </resources>

@@ -38,12 +38,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import java.util.Date
 import wtf.metio.pasejo.Busy
+import wtf.metio.pasejo.FoundingForm
+import wtf.metio.pasejo.FoundingRequestNotice
+import wtf.metio.pasejo.FoundingRequestScreen
 import wtf.metio.pasejo.Hero
 import wtf.metio.pasejo.Notice
 import wtf.metio.pasejo.Page
 import wtf.metio.pasejo.R
 import wtf.metio.pasejo.Tone
-import wtf.metio.pasejo.core.FoundingRequestState
 
 /** The step of the sign-up that `ui` names. */
 @Composable
@@ -59,7 +61,8 @@ fun SignUpContent(ui: SignUpUi, model: SignUpModel) = when (ui) {
         onKept = model::codesKept,
     )
     is SignUpUi.Found -> FoundScreen(ui, model::found, model::requestAccess, model::back)
-    is SignUpUi.Request -> RequestScreen(ui, model::sendRequest, model::cancelRequest)
+    is SignUpUi.FoundingWaits -> FoundingWaitsScreen(ui, model::finishFounding, model::back)
+    is SignUpUi.Request -> FoundingRequestScreen(ui.note, ui.maxNote, ui.problem, model::sendRequest, model::cancelRequest)
     is SignUpUi.Done -> DoneScreen(ui, model::done)
 }
 
@@ -175,7 +178,6 @@ fun RecoveryCodesScreen(
 @Composable
 fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onRequest: () -> Unit, onLater: () -> Unit) =
     Page(title = stringResource(R.string.sign_up_found_title)) {
-        var name by rememberSaveable(ui.name) { mutableStateOf(ui.name) }
         val founding = ui.founding
         Text(stringResource(R.string.sign_up_found_explanation), style = MaterialTheme.typography.bodyMedium)
         if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
@@ -192,18 +194,7 @@ fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onRequest: () -> 
                 if (ui.problem != null && founding == null) {
                     Text(stringResource(R.string.sign_up_found_subscription), style = MaterialTheme.typography.bodyMedium)
                 }
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.sign_up_organization)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("sign-up-organization"),
-                )
-                Button(
-                    onClick = { onFound(name.trim()) },
-                    enabled = name.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth().testTag("sign-up-found"),
-                ) { Text(stringResource(R.string.action_sign_up_found)) }
+                FoundingForm(ui.name, onFound)
             }
         }
         OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
@@ -211,34 +202,21 @@ fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onRequest: () -> 
         }
     }
 
-/** Where the account's request for early access stands, on a server that founds by invitation. */
+/**
+ * A founding that is not settled, as after a lost answer or after the app
+ * ended during the request. The name is fixed, since the server may hold
+ * the organization under it already. "Later" keeps the founding waiting.
+ */
 @Composable
-fun FoundingRequestNotice(state: FoundingRequestState) = when (state) {
-    FoundingRequestState.NONE -> Notice(stringResource(R.string.founding_request_intro), Tone.INFO, Icons.Filled.Info)
-    FoundingRequestState.PENDING -> Notice(stringResource(R.string.founding_request_pending), Tone.INFO, Icons.Filled.Info)
-    FoundingRequestState.DECLINED -> Notice(stringResource(R.string.founding_request_declined), Tone.WARNING, Icons.Filled.Warning)
-    FoundingRequestState.GRANTED -> Notice(stringResource(R.string.founding_request_granted), Tone.INFO, Icons.Filled.CheckCircle)
-}
-
-/** A request for early access, with an optional note for the operator. */
-@Composable
-fun RequestScreen(ui: SignUpUi.Request, onSend: (String) -> Unit, onCancel: () -> Unit) =
-    Page(title = stringResource(R.string.action_founding_request), onBack = onCancel) {
-        var note by rememberSaveable(ui.note) { mutableStateOf(ui.note) }
-        Text(stringResource(R.string.founding_request_intro), style = MaterialTheme.typography.bodyMedium)
+fun FoundingWaitsScreen(ui: SignUpUi.FoundingWaits, onFinish: () -> Unit, onLater: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_found_title)) {
+        Text(stringResource(R.string.sign_up_founding_waits, ui.name), style = MaterialTheme.typography.bodyMedium)
         if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it },
-            label = { Text(stringResource(R.string.founding_request_note)) },
-            supportingText = { Text("${note.trim().codePointCount(0, note.trim().length)} / ${ui.maxNote}") },
-            modifier = Modifier.fillMaxWidth().testTag("sign-up-request-note"),
-        )
-        Button(onClick = { onSend(note) }, modifier = Modifier.fillMaxWidth().testTag("sign-up-request-send")) {
-            Text(stringResource(R.string.action_founding_request))
+        Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().testTag("sign-up-finish-founding")) {
+            Text(stringResource(R.string.action_sign_up_finish_founding))
         }
-        TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().testTag("sign-up-request-cancel")) {
-            Text(stringResource(R.string.action_back))
+        OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
+            Text(stringResource(R.string.action_later))
         }
     }
 

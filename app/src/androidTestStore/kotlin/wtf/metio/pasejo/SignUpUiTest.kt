@@ -4,9 +4,6 @@
 package wtf.metio.pasejo
 
 import android.content.Intent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -31,8 +28,8 @@ import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.hosted.ExplainScreen
 import wtf.metio.pasejo.hosted.FoundScreen
+import wtf.metio.pasejo.hosted.FoundingWaitsScreen
 import wtf.metio.pasejo.hosted.RecoveryCodesScreen
-import wtf.metio.pasejo.hosted.RequestScreen
 import wtf.metio.pasejo.hosted.SignUpActivity
 import wtf.metio.pasejo.hosted.SignUpUi
 
@@ -133,10 +130,9 @@ class SignUpUiTest {
         var continued = 0
         var startedOver = 0
         compose.setContent {
-            PasejoTheme { AccountScreen(Route.Account("https://app.pasejo.org", pending = true), { continued++ }, {}) { startedOver++ } }
+            PasejoTheme { AccountScreen("https://app.pasejo.org", { continued++ }) { startedOver++ } }
         }
         compose.onNodeWithText(text(R.string.account_pending, "https://app.pasejo.org")).assertIsDisplayed()
-        compose.onNodeWithTag("account-request").assertDoesNotExist()
         compose.onNodeWithTag("account-continue").performClick()
         compose.onNodeWithTag("account-start-over").performClick()
         assertEquals(1, continued)
@@ -144,18 +140,16 @@ class SignUpUiTest {
     }
 
     @Test
-    fun anAccountTheServerInvitesOffersARequestOrShowsTheWaitingOne() {
-        var requested = 0
-        var route by mutableStateOf(
-            Route.Account("https://app.pasejo.org", pending = false, request = FoundingRequestState.DECLINED, mayRequest = true),
-        )
-        compose.setContent { PasejoTheme { AccountScreen(route, {}, { requested++ }) {} } }
-        compose.onNodeWithText(text(R.string.founding_request_declined)).assertIsDisplayed()
-        compose.onNodeWithTag("account-request").performScrollTo().performClick()
-        assertEquals(1, requested)
-        route = route.copy(request = FoundingRequestState.PENDING, mayRequest = false)
-        compose.onNodeWithText(text(R.string.founding_request_pending)).assertIsDisplayed()
-        compose.onNodeWithTag("account-request").assertDoesNotExist()
+    fun aFoundingThatWaitsNamesTheOrganizationAndFinishesOrWaitsOn() {
+        var finished = 0
+        var later = 0
+        compose.setContent { PasejoTheme { FoundingWaitsScreen(SignUpUi.FoundingWaits("acme", "offline"), { finished++ }) { later++ } } }
+        compose.onNodeWithText(text(R.string.sign_up_founding_waits, "acme")).assertIsDisplayed()
+        compose.onNodeWithText("offline").assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-organization").assertDoesNotExist()
+        compose.onNodeWithTag("sign-up-finish-founding").performScrollTo().performClick()
+        compose.onNodeWithTag("sign-up-later").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1 to 1, finished to later) }
     }
 
     @Test
@@ -182,7 +176,7 @@ class SignUpUiTest {
     fun theRequestSendsItsNoteOrGoesBack() {
         var sent: String? = null
         var cancelled = 0
-        compose.setContent { PasejoTheme { RequestScreen(SignUpUi.Request("", 280, "too long"), { sent = it }) { cancelled++ } } }
+        compose.setContent { PasejoTheme { FoundingRequestScreen("", 280, "too long", { sent = it }) { cancelled++ } } }
         compose.onNodeWithText("too long").assertIsDisplayed()
         compose.onNodeWithTag("sign-up-request-note").performTextInput("a team of five")
         compose.onNodeWithText("14 / 280").assertIsDisplayed()

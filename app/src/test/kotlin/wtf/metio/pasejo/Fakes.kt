@@ -48,6 +48,7 @@ import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRecipient
@@ -72,6 +73,7 @@ import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.RecoveredStore
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
+import wtf.metio.pasejo.core.ServerStatus
 import wtf.metio.pasejo.core.StoreChange
 import wtf.metio.pasejo.core.StoreGrants
 import wtf.metio.pasejo.core.StoreRoleKind
@@ -300,18 +302,31 @@ class FakeDevice : DeviceInterface {
     override fun fingerprint() = FAKE_FINGERPRINT.also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
     /**
-     * Joins as the core does: a device pinned to another organization is
-     * refused, and the organization is pinned only once the server knows
-     * the device, so a failed join leaves the device as it was.
+     * Joins as the core does: a device pinned to another organization, or
+     * with a founding that waits, is refused, and the organization is
+     * pinned only once the server knows the device, so a failed join leaves
+     * the device as it was.
      */
     override fun join(org: String, genesis: String): Enrollment {
         call("join")
         joins++
+        joined += Joined(org, genesis, null)
+        return enroll(org, genesis)
+    }
+
+    /** What every join was given, in order; [joins] counts them. */
+    data class Joined(val org: String, val genesis: String, val invitation: String?)
+    val joined = mutableListOf<Joined>()
+    private var pinned: String? = "genesis"
+
+    private fun enroll(org: String, genesis: String): Enrollment {
         if (organization != null && organization != org) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
+        if (waitingFounding != null) throw MobileException.Founding(FoundingRefusal.WAITING)
         joinError?.let { throw it }
         val enrolled = enrollment ?: Enrollment(pending = true, active = false)
         enrollment = enrolled
         organization = org
+        pinned = genesis
         return enrolled
     }
     override fun lock() {
@@ -354,7 +369,32 @@ class FakeDevice : DeviceInterface {
         unlocked = true
         return stores()
     }
-    override fun foundOrganization(name: String): OrgInfo = unused()
+    /** The name of the founding that waits to be finished, which the device state holds. */
+    var waitingFounding: String? = null
+
+    /** What the next calls of [finishFounding] throw, in order; without one left the founding succeeds. */
+    val finishErrors = ArrayDeque<Throwable>()
+    override fun beginFounding(name: String): String {
+        if (organization != null) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
+        return waitingFounding ?: name.trim().also { waitingFounding = it }
+    }
+    override fun pendingFounding(): String? = waitingFounding
+
+    /** As in the core, a refusal for good and a clock that was set back give the founding up, and any other failure keeps it. */
+    override fun finishFounding(): OrgInfo {
+        val name = waitingFounding ?: throw MobileException.Founding(FoundingRefusal.NO_FOUNDING)
+        finishErrors.removeFirstOrNull()?.let { error ->
+            val over = error is MobileException.Refused || error is MobileException.Plan || error is MobileException.Policy ||
+                (error is MobileException.Founding && error.refusal == FoundingRefusal.CLOCK_SET_BACK)
+            if (over) waitingFounding = null
+            throw error
+        }
+        waitingFounding = null
+        organization = "org-1"
+        pinned = "founded"
+        enrollment = Enrollment(pending = false, active = true)
+        return OrgInfo(name, active = true, offlineReads = false)
+    }
 
     /** What the server says about the account founding an organization; it does not say. */
     var founding = Founding(mayFound = null, request = null, inviteOnly = false, mayRequest = false)
@@ -536,9 +576,15 @@ class FakeDevice : DeviceInterface {
     override fun createStore(label: String): StoreView = unused()
     override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
     override fun emergencySignIn(userVerified: Boolean): ULong = unused()
+    override fun genesis(): String? = pinned.takeIf { organization != null }
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
     override fun invitations(): List<InvitationView> = admin("invitations") { invitationList.toList() }
-    override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
+    override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment {
+        call("joinWithInvitation")
+        joins++
+        joined += Joined(org, genesis, invitation)
+        return enroll(org, genesis)
+    }
     override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
     override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
     override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
@@ -577,6 +623,7 @@ class FakeDevice : DeviceInterface {
     override fun webhook(): WebhookView? = admin("webhook") { hook }
     override fun recoverOrg(identity: ByteArray): List<RecoveredStore> = unused()
     override fun workloadNotices(change: OrgChange): List<WorkloadNotice> = unused()
+    override fun status(): ServerStatus = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), otp = otp.toList(), writable = writable && !offline)).also { call("stores") }
@@ -1505,9 +1552,15 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
      */
     private var forgotten: FakeDevice? = null
 
+    /** As PasejoApp forgets the organization of the set-up with the device. */
+    private fun forgetOrganization() {
+        session.forgotten()
+        setup = setup.copy(org = "", genesis = "")
+    }
+
     override fun reset() {
         keysDeleted = true
-        session.forgotten()
+        forgetOrganization()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
         vault.forget(pendingRepositories)
@@ -1535,7 +1588,7 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
     }
     override fun forgetServer() {
         resetInsideRequest = inRequest
-        session.forgotten()
+        forgetOrganization()
         forgotten = device as? FakeDevice ?: forgotten
         device = null
     }
@@ -1583,15 +1636,12 @@ open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : 
     /** Whether this build has the sign-up; off, as in a build without the hosted package. */
     override var signUpAvailable = false
     var signUpsStarted = 0
-
-    /** The sign-ups started at the request for early access. */
-    var requestsStarted = 0
-    override fun startSignUp(request: Boolean) {
+    override fun startSignUp() {
         signUpsStarted++
-        if (request) requestsStarted++
     }
     override var orgReport: OrgChangeReport? by session::orgReport
     override val adminDesk get() = session.adminDesk
+    override var membership: MembershipStep by session::membership
 
     /** What was shared with another app, in order. */
     val shared = mutableListOf<String>()

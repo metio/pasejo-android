@@ -19,6 +19,7 @@ import wtf.metio.pasejo.core.PasskeyRefusal
 import wtf.metio.pasejo.core.PasskeySignUp
 import wtf.metio.pasejo.core.maxFoundingNote
 import wtf.metio.pasejo.persisting
+import wtf.metio.pasejo.settleFounding
 import wtf.metio.pasejo.withIdentities
 
 /** What the sign-up shows at one moment. */
@@ -60,6 +61,14 @@ sealed interface SignUpUi {
      * note of at most `maxNote` characters.
      */
     data class Request(val note: String, val maxNote: Int, val problem: String?) : SignUpUi
+
+    /**
+     * The founding of the organization `name` was prepared and is not
+     * settled: the server may hold the organization already. Finishing it is
+     * safe to repeat and founds no second one. `problem` says why it did not
+     * finish.
+     */
+    data class FoundingWaits(val name: String, val problem: String?) : SignUpUi
 
     /** The organization exists; the passkeys store `store` holds the account passkey on this phone alone. */
     data class Done(val organization: String, val store: String) : SignUpUi
@@ -122,7 +131,6 @@ class PasskeyNotWrittenException(val result: SaveResult) : Exception()
  */
 class SignUpModel(
     private val env: SignUpEnvironment,
-    request: Boolean = false,
     private val changed: (SignUpUi) -> Unit = {},
 ) {
     var ui: SignUpUi = SignUpUi.Busy("")
@@ -146,7 +154,7 @@ class SignUpModel(
     private var askedFounding = Asked.NOT_YET
 
     /** Whether the person asks for early access, which the server must still offer. */
-    private var requesting = request
+    private var requesting = false
     private var note = ""
 
     /** Draws the step the device's state calls for. The device is read only while no request runs. */
@@ -161,6 +169,8 @@ class SignUpModel(
             founded != null -> SignUpUi.Done(founded!!, PASSKEYS)
             device == null -> SignUpUi.Explain(server, name, problem)
             device.pendingPasskeySignUp() != null -> SignUpUi.Pending(device.pendingPasskeySignUp()!!.expires.toLong(), problem)
+            // A founding waits also once the session ended, so it comes before the signed-in steps.
+            device.organization() == null && device.pendingFounding() != null -> SignUpUi.FoundingWaits(device.pendingFounding()!!, problem)
             device.signedIn() && device.organization() == null -> foundStep()
             created -> SignUpUi.Explain(server, name, problem)
             else -> SignUpUi.Explain(server, name, env.text(R.string.sign_up_blocked), blocked = true)
@@ -431,11 +441,30 @@ class SignUpModel(
         if (env.requests.busy || name.isBlank()) return
         val device = env.device ?: return render()
         organization = name.trim()
+        settleFounding(device) { device.beginFounding(organization) }
+    }
+
+    /** Finishes the founding kept in the device state, whose answer was lost or whose request was never sent. */
+    fun finishFounding() {
+        if (env.requests.busy) return
+        val device = env.device ?: return render()
+        val waiting = device.pendingFounding() ?: return render()
+        // A founding the server refuses leads back to the form with its name.
+        organization = waiting
+        settleFounding(device) { waiting }
+    }
+
+    /**
+     * Sends the founding that `prepare` names. The step that follows is
+     * read from the device and not from the error, since the core alone
+     * knows whether the founding still waits.
+     */
+    private fun settleFounding(device: DeviceInterface, prepare: () -> String) {
         problem = null
         busy(R.string.sign_up_founding)
-        env.background({ env.persisting { device.foundOrganization(organization) } }) { result ->
+        env.background({ env.settleFounding(device, prepare) }) { result ->
             result.onSuccess {
-                founded = it.name
+                founded = it
                 // The next unlock opens the passkeys store and the new
                 // organization's stores with one authentication.
                 env.lock()

@@ -34,8 +34,6 @@ import wtf.metio.pasejo.secure
  * the main screen starts it by its class name and offers the sign-up only
  * when the activity resolves. A build that leaves out the package and the
  * activity's manifest entry has no sign-up and nothing else changes.
- * Started with [EXTRA_REQUEST], it opens the request for early access when
- * the server offers one.
  */
 class SignUpActivity : ComponentActivity() {
     private val app get() = application as PasejoApp
@@ -59,7 +57,7 @@ class SignUpActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         secure()
-        model = SignUpModel(Environment(), request = intent.getBooleanExtra(EXTRA_REQUEST, false)) { ui = it }
+        model = SignUpModel(Environment()) { ui = it }
         setContent {
             PasejoTheme {
                 BackHandler { model.back() }
@@ -98,8 +96,6 @@ class SignUpActivity : ComponentActivity() {
         /** The hosted pasejo service. */
         const val HOSTED_SERVER = "https://app.pasejo.org"
 
-        /** Whether to open the request for early access; the main screen names it by this value. */
-        const val EXTRA_REQUEST = "wtf.metio.pasejo.hosted.REQUEST"
         private const val CLIP_LABEL = "pasejo"
     }
 }

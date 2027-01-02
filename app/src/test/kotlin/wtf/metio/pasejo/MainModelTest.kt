@@ -378,7 +378,7 @@ class MainModelTest {
         assertEquals(Route.Failed("text ${R.string.error_unexpected} []"), model.ui.route)
     }
 
-    private fun passkey(name: String, user: String = "me", rpId: String = "pasejo.example") = FilePasskey(name, rpId, user, user, "AQ")
+    private fun passkey(name: String, user: String = "me", rpId: String = "pasejo.example") = FilePasskey(name, rpId, user, user, "AQ", algorithm = -7, postQuantum = false)
 
     /** A signed-out device beside an open store file that holds `passkeys` for its server. */
     private fun withPasskeys(vararg passkeys: FilePasskey): Pair<MainModel, FakeEnvironment> {
@@ -899,6 +899,8 @@ class MainModelTest {
         assertEquals("a restored device is not restored again", 1, env.restores)
     }
 
+    private val managedOrganization = ManagedConfig(organization = "company", genesisHash = "hash")
+
     @Test
     fun aDeviceThatCannotJoinLeavesTheStoreFilesReachableAndOffersTheJoinAgain() {
         val refusal = MobileException.Refused("unknown organization")
@@ -908,6 +910,7 @@ class MainModelTest {
             joinError = refusal
         }
         val (model, env) = model(device, personal)
+        env.managed = managedOrganization
         env.documents(personal to "mail=hunter2")
         env.periodOpen = false
         model.render()
@@ -941,6 +944,7 @@ class MainModelTest {
             joinError = refusal
         }
         val (model, env) = model(device, personal)
+        env.managed = managedOrganization
         env.documents(personal to "mail=hunter2")
         env.periodOpen = false
         model.render()
@@ -970,6 +974,7 @@ class MainModelTest {
             joinError = MobileException.Network("unreachable")
         }
         val (model, env) = model(device, personal)
+        env.managed = managedOrganization
         env.documents(personal to "mail=hunter2")
         env.periodOpen = false
         model.render()
@@ -988,6 +993,7 @@ class MainModelTest {
             joinError = MobileException.Network("unreachable")
         }
         val (model, env) = model(device)
+        env.managed = managedOrganization
         model.render()
         env.finishAll()
         assertTrue(model.ui.route is Route.Failed)
