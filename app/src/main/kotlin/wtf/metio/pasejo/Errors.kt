@@ -62,6 +62,18 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     else -> R.string.error_unexpected to emptyList()
 }
 
+/**
+ * The text of a failed request about an access review where it has one of
+ * its own: `refused` takes the English reason of a refusal, and a missing
+ * review or grant was there when the list was read. `null` leaves the error
+ * to [errorText].
+ */
+fun reviewErrorText(refused: Int, error: Throwable): Phrase? = when (error) {
+    is MobileException.NotFound -> Phrase(R.string.review_gone)
+    is MobileException.Refused -> Phrase(refused, listOf(error.reason))
+    else -> null
+}
+
 /** The text of a write to a server store that the core or the server refused. */
 fun writeRefusalText(refusal: WriteRefusal): Pair<Int, List<Any>> = when (refusal) {
     WriteRefusal.ReadOnly -> R.string.write_read_only to emptyList()

@@ -9,7 +9,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "The pasejo Authors"
 SPDX-License-Identifier = "0BSD"
 
-# The "smartphone", "dns", "commit", "description" and "groups" glyphs of Google's Material Symbols.
+# The "smartphone", "dns", "commit", "description", "groups" and "fact_check" glyphs of Google's Material Symbols.
 [[annotations]]
 path = [
     "app/src/main/res/drawable/ic_smartphone.xml",
@@ -17,6 +17,7 @@ path = [
     "app/src/main/res/drawable/ic_repository.xml",
     "app/src/main/res/drawable/ic_file.xml",
     "app/src/main/res/drawable/ic_groups.xml",
+    "app/src/main/res/drawable/ic_fact_check.xml",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Google LLC"

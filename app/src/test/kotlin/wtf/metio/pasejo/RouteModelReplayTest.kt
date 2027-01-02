@@ -14,6 +14,7 @@ import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.OrgRole
+import wtf.metio.pasejo.core.ReviewDecision
 import wtf.metio.pasejo.core.RoleChoice
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TransferMode
@@ -55,6 +56,9 @@ private class Replay(private val trace: String, private val states: JSONArray) {
     )
     private val model = MainModel(env)
 
+    /** Whether the server lists an access review, which a device set up again still finds there. */
+    private var reviewsExist = first.optBoolean("reviewsExist", true)
+
     init {
         env.redraw = model::render
         // The document exists whether it is listed or not, so choosing it lists it.
@@ -72,10 +76,17 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         (env.device as? FakeDevice)?.let {
             it.unlocked = false
             it.writable = env.createWritable
+            arrange(it)
         }
         // Traces written before the model had pending devices hold no field, as if none waited.
         for (number in 1..counter(first, "pendingDevices")) env.createPending += ownPending("0$number".repeat(16))
         (env.device as? FakeDevice)?.pendingOwn = env.createPending
+    }
+
+    /** Gives `device` the stores and the access reviews the trace starts with; older traces open no reviews. */
+    private fun arrange(device: FakeDevice) {
+        if (!first.optBoolean("mayOpenReview", true)) device.adminView = device.adminView.copy(stores = emptyList())
+        if (!reviewsExist) device.reviewViews = emptyList()
     }
 
     fun run() {
@@ -134,7 +145,11 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             "editRepository" -> model.editRepository()
             "cancelRepository" -> model.cancelRepository()
             "unlock" -> model.unlock()
-            "create" -> model.create(env.setup)
+            "create" -> {
+                model.create(env.setup)
+                env.finishAll()
+                arrange(fake)
+            }
             "signIn" -> {
                 model.signIn()
                 env.finishAll()
@@ -193,6 +208,17 @@ private class Replay(private val trace: String, private val states: JSONArray) {
                 fake.administerError = null
             }
             "refuse" -> model.refuse(env.createPending.first().device)
+            "openReviews" -> model.openReviews()
+            "refreshReviews" -> model.refreshReviews()
+            "showReview" -> model.showReview((model.ui.route as Route.Reviews).board!!.reviews.first().review)
+            "startReview" -> model.startReview()
+            "submitReview" -> {
+                submitReview()
+                reviewsExist = true
+            }
+            "submitRefused" -> refused { submitReview() }
+            "decideReview" -> decideReview()
+            "decideRefused" -> refused { decideReview() }
             "openSync" -> if (model.ui.route is Route.Entries) model.openSync() else model.openSync(REPOSITORY)
             "removeFile" -> model.removeFile(row(fileId))
             "removeRepo" -> model.removeFile(row(REPOSITORY))
@@ -255,6 +281,33 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             }
             else -> error("$trace: unknown action $action")
         }
+    }
+
+    private fun submitReview() {
+        model.chooseReviewStore("s1")
+        if ("user-alice" !in (model.ui.route as Route.OpenReview).draft.reviewers) model.toggleReviewer("user-alice")
+        model.chooseReviewDay(utcDayOf(env.now()))
+        model.submitReview()
+    }
+
+    private fun decideReview() {
+        val row = (model.ui.route as Route.Review).row
+        val item = row.items.first { it.decidable }
+        model.decide(row.review, item.holder, if (item.decision == ReviewDecision.KEEP) ReviewDecision.REVOKE else ReviewDecision.KEEP)
+    }
+
+    /** Runs `action` against a server that refuses it, and checks that the screen says so. */
+    private fun refused(action: () -> Unit) {
+        fake.reviewRefusal = MobileException.Refused("refused")
+        action()
+        env.finishAll()
+        fake.reviewRefusal = null
+        val problem = when (val route = model.ui.route) {
+            is Route.Review -> route.problem
+            is Route.OpenReview -> route.problem
+            else -> null
+        }
+        assertTrue("$trace: ${model.ui.route}", problem != null)
     }
 
     /** Takes the store `id` as the target, checks and confirms; the name is new there, so nothing is replaced. */
@@ -325,6 +378,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
             "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
+            "Reviews", "Review", "OpenReview",
             "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
