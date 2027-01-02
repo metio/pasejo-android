@@ -1590,6 +1590,13 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     override var orgReport: OrgChangeReport? = null
     override var auditChecks: AuditChecks? = null
 
+    /** The errors worded by [phrase], which logs the unexpected ones in the app. */
+    val phrased = mutableListOf<Throwable>()
+    override fun phrase(error: Throwable): Phrase {
+        phrased += error
+        return errorText(error).let { (text, args) -> Phrase(text, args) }
+    }
+
     /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
     var confirmation: Result<Unit>? = Result.success(Unit)
     val prompts = ArrayDeque<(Result<Unit>) -> Unit>()

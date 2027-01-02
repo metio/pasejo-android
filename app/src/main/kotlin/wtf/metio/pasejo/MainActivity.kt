@@ -489,6 +489,7 @@ class MainActivity : ComponentActivity() {
             set(report) {
                 app.orgReport = report
             }
+        override fun phrase(error: Throwable) = phraseOf(error)
         override var auditChecks: AuditChecks?
             get() = app.auditChecks
             set(checks) {

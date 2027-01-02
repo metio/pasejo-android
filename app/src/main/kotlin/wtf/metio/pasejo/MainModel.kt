@@ -532,6 +532,9 @@ interface MainEnvironment : Platform {
     /** The last change of the organization; it outlives the screens, and a new or forgotten device clears it. */
     var orgReport: OrgChangeReport?
 
+    /** What to say about an error on a screen of any language, as [describe] words it; an unexpected one is logged. */
+    fun phrase(error: Throwable): Phrase
+
     /** What the verifications of the audit trails said; it outlives the screens, and ends with the session or the device. */
     var auditChecks: AuditChecks?
 
@@ -1262,7 +1265,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         keepAudit(device, tab, chain.copy(check = running))
         ui = MainUi(route = shownAudit(device, tab))
         env.audits.run({ device.verifyAudit(tab) }) { answer ->
-            answerAudit(device, tab) { it.verified(running, answer) }
+            answerAudit(device, tab) { it.verified(running, answer, env::phrase) }
         }
     }
 

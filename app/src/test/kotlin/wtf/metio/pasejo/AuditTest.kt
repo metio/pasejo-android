@@ -61,12 +61,14 @@ class AuditTest {
     private val intact = Result.success(AuditSummary(1, 1, 0, 250, null, null))
     private val word = { error: Throwable -> error::class.simpleName.orEmpty() }
 
-    private fun phrase(answer: Result<*>) = errorText(answer.exceptionOrNull()!!).let { (text, args) -> Phrase(text, args) }
+    private fun phrase(error: Throwable) = errorText(error).let { (text, args) -> Phrase(text, args) }
+
+    private fun phrase(answer: Result<*>) = phrase(answer.exceptionOrNull()!!)
 
     /** The check after a verification that answered with `answer` over `chain`. */
     private fun verified(chain: AuditChain, answer: Result<AuditSummary>): AuditChain {
         val running = AuditCheck.Running(chain.check)
-        return chain.copy(check = running).verified(running, answer)
+        return chain.copy(check = running).verified(running, answer, ::phrase)
     }
 
     @Test
@@ -91,7 +93,7 @@ class AuditTest {
     @Test
     fun anAnswerNobodyWaitsForChangesNothing() {
         val waiting = AuditChain(AuditPages.Reading(null), AuditCheck.Running(AuditCheck.NotRun))
-        assertSame(waiting, waiting.verified(AuditCheck.Running(AuditCheck.NotRun), intact))
+        assertSame(waiting, waiting.verified(AuditCheck.Running(AuditCheck.NotRun), intact, ::phrase))
         assertSame(waiting, waiting.answered(AuditPages.Reading(null), AuditRead.FIRST, Result.failure(MobileException.Network("down")), word))
     }
 

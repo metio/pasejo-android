@@ -128,7 +128,11 @@ class AuditRouteTest {
     @Test
     fun theOfflineReadPeriodsComeWithTheFirstEventsThatShow() {
         for (next in listOf(MainModel::newestAudit, MainModel::retryAudit)) {
-            val device = FakeDevice().apply { auditErrors[AuditTab.ORGANIZATION] = MobileException.Network("down") }
+            val device = FakeDevice().apply {
+                trails[AuditTab.ORGANIZATION] = trail(250)
+                verifications[AuditTab.ORGANIZATION] = Result.success(AuditVerification(250u, 1u, 0u, 250u, null, null))
+                auditErrors[AuditTab.ORGANIZATION] = MobileException.Network("down")
+            }
             val env = environment(device)
             val model = env.model()
             fun chain() = (model.ui.route as Route.Audit).chain
@@ -137,9 +141,10 @@ class AuditRouteTest {
             assertNull(chain().pages.events)
             model.verifyAudit()
             env.finishVerifications()
-            // A newest read that fails leaves a retry that is not the first page.
+            // The trail is longer than a page, so neither read starts at its first event.
             model.newestAudit()
             env.finishAll()
+            assertEquals(AuditRead(150), (chain().pages as AuditPages.Failed).read)
             device.auditErrors.clear()
             next(model)
             env.finishAll()
@@ -226,6 +231,16 @@ class AuditRouteTest {
         env.finishAll()
         assertTrue(shown.chain.check is AuditCheck.Verified)
         assertEquals(listOf(1L, 2L, 3L), rows)
+    }
+
+    @Test
+    fun anUnexpectedErrorOfAVerificationReachesTheLog() {
+        val error = IllegalStateException("broken")
+        device.verifications[AuditTab.ORGANIZATION] = Result.failure(error)
+        open()
+        verify()
+        assertEquals(AuditCheck.Interrupted(Phrase(R.string.error_unexpected)), shown.chain.check)
+        assertEquals(listOf<Throwable>(error), env.phrased)
     }
 
     @Test

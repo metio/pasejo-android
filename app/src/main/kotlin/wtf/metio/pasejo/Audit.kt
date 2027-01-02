@@ -151,17 +151,17 @@ data class AuditChain(val pages: AuditPages = AuditPages.Unread, val check: Audi
     }
 
     /** The trail once the verification [running] answered with `answer`. */
-    fun verified(running: AuditCheck.Running, answer: Result<AuditSummary>): AuditChain {
+    fun verified(running: AuditCheck.Running, answer: Result<AuditSummary>, phrase: (Throwable) -> Phrase): AuditChain {
         if (check !== running) return this
         return answer.fold(
             { copy(check = AuditCheck.Verified(it)) },
             { error ->
                 val refused = unavailable(error)
-                val problem = errorText(error).let { (text, args) -> Phrase(text, args) }
                 when {
-                    error is MobileException.AuditFailed -> copy(check = AuditCheck.Untrusted(problem))
+                    error is MobileException.AuditFailed -> copy(check = AuditCheck.Untrusted(phrase(error)))
                     refused != null -> AuditChain(AuditPages.Unavailable(refused), running.distrust ?: AuditCheck.NotRun)
-                    else -> copy(check = running.distrust ?: AuditCheck.Interrupted(problem))
+                    // Worded also behind a standing failure, since wording an unexpected error logs it.
+                    else -> copy(check = phrase(error).let { running.distrust ?: AuditCheck.Interrupted(it) })
                 }
             },
         )
