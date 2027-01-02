@@ -293,6 +293,7 @@ class MainActivity : ComponentActivity() {
                 onChange = model::changeOrg,
                 onTeam = model::openTeam,
                 onDismissReport = model::dismissReport,
+                onReviews = model::openReviews,
             )
             is Route.OrgTeam -> OrgTeamScreen(
                 current,
@@ -313,6 +314,35 @@ class MainActivity : ComponentActivity() {
                 current.review,
                 current.sending,
                 onConfirm = model::confirmSettings,
+                onBack = model::back,
+            )
+            is Route.Reviews -> ReviewsScreen(
+                current.board,
+                current.loading,
+                current.problem,
+                onRefresh = model::refreshReviews,
+                onShow = model::showReview,
+                onStart = model::startReview,
+                onBack = model::back,
+            )
+            is Route.Review -> ReviewScreen(
+                current.row,
+                current.problem,
+                current.notice,
+                current.sending,
+                onDecide = { holder, decision -> model.decide(current.row.review, holder, decision) },
+                onBack = model::back,
+            )
+            is Route.OpenReview -> OpenReviewScreen(
+                current.stores,
+                current.reviewers,
+                current.draft,
+                current.problem,
+                current.sending,
+                onStore = model::chooseReviewStore,
+                onReviewer = model::toggleReviewer,
+                onDay = model::chooseReviewDay,
+                onSubmit = model::submitReview,
                 onBack = model::back,
             )
             is Route.Entries -> EntriesScreen(

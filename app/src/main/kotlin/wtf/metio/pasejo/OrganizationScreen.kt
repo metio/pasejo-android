@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -36,11 +37,11 @@ import wtf.metio.pasejo.core.OrgChange
 
 /**
  * The organization of the server device: its members, active devices, the
- * The organization of the server device: its members, active devices, the
  * waiting devices the server lists to this phone, trusted SPIFFE domains,
  * machine identities, teams and stores with their grants, and the way to
- * its settings. [org] is what the last load left, shown beside a [problem]
- * of a later one; Refresh reads it again. With [controls] a member's row
+ * its settings and, from the top bar, the access reviews. [org] is what
+ * the last load left, shown beside a [problem] of a later one; Refresh
+ * reads it again. With [controls] a member's row
  * changes them, a team's opens it, and a team can be created; [report] says
  * what became of the last change.
  */
@@ -58,10 +59,19 @@ fun OrganizationScreen(
     onChange: (ChangeReview) -> Unit = {},
     onTeam: (String) -> Unit = {},
     onDismissReport: () -> Unit = {},
+    onReviews: () -> Unit = {},
 ) = Page(
     title = org?.name?.ifEmpty { null } ?: stringResource(R.string.organization_title),
     onBack = onBack,
-    actions = { RefreshAction(loading, onRefresh) },
+    actions = {
+        // Reviewers need not be admins, so everybody gets to the reviews.
+        if (org != null) {
+            IconButton(onClick = onReviews, enabled = !loading, modifier = Modifier.testTag("organization-reviews")) {
+                Icon(painterResource(R.drawable.ic_fact_check), contentDescription = stringResource(R.string.reviews_title))
+            }
+        }
+        RefreshAction(loading, onRefresh)
+    },
 ) {
     if (report != null) ChangeReport(report, onDismissReport)
     LoadState(org != null, loading, problem, onRefresh)
@@ -81,19 +91,19 @@ fun OrganizationScreen(
     if (naming) NewTeamDialog(org, onReview, onChange) { naming = false }
 }
 
-/** The top bar's button that reads the organization again. */
+/** The top bar's button that reads what the screen shows again. */
 @Composable
-fun RefreshAction(loading: Boolean, onRefresh: () -> Unit) = IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("organization-refresh")) {
+fun RefreshAction(loading: Boolean, onRefresh: () -> Unit, tag: String = "organization-refresh") = IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag(tag)) {
     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.organization_refresh))
 }
 
-/** What a load of the organization is doing: a spinner before the first content, and why the last load failed with a way to try again. */
+/** What a load is doing: a spinner, with the text [reading], before the first content, and why the last load failed with a way to try again. */
 @Composable
-fun LoadState(content: Boolean, loading: Boolean, problem: String?, onRetry: () -> Unit) {
+fun LoadState(content: Boolean, loading: Boolean, problem: String?, onRetry: () -> Unit, reading: Int = R.string.organization_reading) {
     if (loading && !content) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator()
-            Text(stringResource(R.string.organization_reading), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(reading), style = MaterialTheme.typography.bodyLarge)
         }
     }
     if (problem != null) {

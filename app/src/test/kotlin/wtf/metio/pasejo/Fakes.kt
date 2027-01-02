@@ -12,10 +12,12 @@ import wtf.metio.pasejo.core.InvitationView
 import wtf.metio.pasejo.core.OfflineReadPeriod
 import wtf.metio.pasejo.core.PurgeResult
 import wtf.metio.pasejo.core.ReviewDecision
+import wtf.metio.pasejo.core.ReviewItemView
 import wtf.metio.pasejo.core.ReviewView
 import wtf.metio.pasejo.core.RotationView
 import wtf.metio.pasejo.core.ScimToken
 import wtf.metio.pasejo.core.ScimTokenView
+import wtf.metio.pasejo.core.UserName
 import wtf.metio.pasejo.core.WebhookSet
 import wtf.metio.pasejo.core.WebhookView
 import wtf.metio.pasejo.core.DeviceApproval
@@ -147,6 +149,26 @@ fun orgView() = OrgAdminView(
     ),
     trustDomains = emptyList(),
 )
+
+/**
+ * A review of `store` as the server answers it, opened by Bob and due at
+ * 2,000 ms. By default Alice reviews the two grants of `s1` in [orgView]:
+ * her team's, on which she does not decide, and Bob's.
+ */
+fun reviewView(
+    review: String = "review-1",
+    store: String = "s1",
+    reviewers: List<UserName> = listOf(ALICE),
+    due: ULong = 2_000u,
+    created: ULong = 100u,
+    items: List<ReviewItemView> = listOf(
+        ReviewItemView(GrantHolder.Team("team-ops"), "Ops", StoreRoleKind.READER, null, null),
+        ReviewItemView(GrantHolder.User("user-bob"), "bob@example.com", StoreRoleKind.WRITER, null, null),
+    ),
+) = ReviewView(review, store, reviewers, due, created, BOB, items, complete = items.all { it.decision != null })
+
+val ALICE = UserName("user-alice", "Alice", "alice@example.com")
+val BOB = UserName("user-bob", "", "bob@example.com")
 
 /** The organization as the log has it once `change` of a role or a team is recorded. */
 fun OrgAdminView.with(change: OrgChange): OrgAdminView = when (change) {
@@ -400,6 +422,54 @@ class FakeDevice : DeviceInterface {
         return adminView
     }
 
+    /** The access reviews [reviews] lists, which opening and deciding change. */
+    var reviewViews = listOf(reviewView())
+
+    /** What [reviews] throws while it is set. */
+    var reviewsError: Throwable? = null
+
+    /** What [openReview] and [decideReview] throw while it is set, before they change anything. */
+    var reviewRefusal: Throwable? = null
+    var reviewLoads = 0
+
+    /** The reviews opened, as store, reviewers and due time. */
+    val openedReviews = mutableListOf<Triple<String, List<String>, ULong>>()
+
+    /** The decisions made, as review, holder and decision. */
+    val decisions = mutableListOf<Triple<String, GrantHolder, ReviewDecision>>()
+
+    override fun reviews(): List<ReviewView> {
+        call("reviews")
+        reviewLoads++
+        reviewsError?.let { throw it }
+        return reviewViews
+    }
+    override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView {
+        call("openReview")
+        openedReviews += Triple(store, reviewers, due)
+        reviewRefusal?.let { throw it }
+        val grants = adminView.stores.first { it.store == store }.grants
+        val opened = reviewView(
+            "review-${reviewViews.size + 1}",
+            store,
+            adminView.members.filter { it.user in reviewers }.map { UserName(it.user, it.name, it.email) },
+            due,
+            items = grants.map { ReviewItemView(it.holder, "", it.role, null, null) },
+        )
+        reviewViews = reviewViews + opened
+        return opened
+    }
+    override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView {
+        call("decideReview")
+        decisions += Triple(review, holder, decision)
+        reviewRefusal?.let { throw it }
+        val known = reviewViews.first { it.review == review }
+        val items = known.items.map { if (it.holder == holder) it.copy(decision = decision, decidedBy = ALICE) else it }
+        val decided = known.copy(items = items, complete = items.all { it.decision != null })
+        reviewViews = reviewViews.map { if (it.review == review) decided else it }
+        return decided
+    }
+
     /** The changes sent, in order; a recorded one shows in [adminView]. */
     val orgChanges = mutableListOf<OrgChange>()
 
@@ -492,13 +562,11 @@ class FakeDevice : DeviceInterface {
     override fun createInvitation(): InvitationToken = unused()
     override fun createScimToken(): ScimToken = unused()
     override fun createStore(label: String): StoreView = unused()
-    override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
     override fun emergencySignIn(userVerified: Boolean): ULong = unused()
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
     override fun invitations(): List<InvitationView> = unused()
     override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
     override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
-    override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
     override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
 
     override fun purgeStore(store: String, identity: DecryptionIdentity?): PurgeResult = unused()
@@ -506,7 +574,6 @@ class FakeDevice : DeviceInterface {
     override fun rekeyStore(store: String): ULong = unused()
     override fun removeWebhook() = unused()
     override fun requirePostQuantumTls(required: Boolean) = unused()
-    override fun reviews(): List<ReviewView> = unused()
     override fun revokeInvitation(invitation: String) = unused()
     override fun revokeScimToken(tokenId: String) = unused()
     override fun rotateWebhook(): ByteArray = unused()

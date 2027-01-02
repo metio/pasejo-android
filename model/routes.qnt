@@ -38,6 +38,9 @@ module routes {
     // the approval of a pending device of the person, which leaves with a
     // lock: "" without one, "typing" or "scanning"
     approval: str,
+    // the access reviews on top of the organization screen: "" while closed,
+    // "list", "review" for one of them or "form" to open one
+    reviews: str,
     store: str,
     entry: bool,
     recipientsOpen: bool,
@@ -70,6 +73,11 @@ module routes {
     teams: int,
     // how many other devices of the person wait for approval
     pendingDevices: int,
+    // the organization has stores, and its admin may open reviews of them;
+    // without one the reviews there are have nothing left to decide
+    mayOpenReview: bool,
+    // the server lists an access review to the person
+    reviewsExist: bool,
   }
 
   type Rendered = { s: S, route: str }
@@ -80,6 +88,7 @@ module routes {
   pure val NAVIGABLE = Set(
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
     "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
+    "Reviews", "Review", "OpenReview",
     "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
   )
 
@@ -112,8 +121,8 @@ module routes {
   pure def forgetEdits(s: S): S =
     s.with("draft", "").with("recipientDraft", false).with("conflicts", false).with("settingsStep", "").with("transfer", "")
 
-  /** closeOrganization(): the organization screen leaves with its settings and its team. */
-  pure def closeOrganization(s: S): S = s.with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false)
+  /** closeOrganization(): the organization screen leaves with its settings, its team and the access reviews. */
+  pure def closeOrganization(s: S): S = s.with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("reviews", "")
 
   pure def lockAll(s: S): S =
     s.with("period", false).with("deviceOpen", false).with("filesOpen", false).with("teamOpen", false).with("approval", "")
@@ -126,6 +135,10 @@ module routes {
   pure def repositoryRoute(s: S): str =
     if (not(s.pending) or s.repositoryEditing) "AddRepositoryForm" else "AddRepositoryKey"
 
+  /** The access reviews' screen in front, as shownReviews() picks it. */
+  pure def reviewsRoute(s: S): str =
+    if (s.reviews == "list") "Reviews" else if (s.reviews == "review") "Review" else "OpenReview"
+
   pure def openRoute(s0: S): Rendered =
     if (s0.syncStore and s0.files.contains("repo")) { s: s0, route: "Sync" }
     else {
@@ -136,7 +149,7 @@ module routes {
       if (s.phoneOpen) { s: s, route: "ThisPhone" }
       else if (s.orgOpen and s.device == "joined" and opened(s).contains("server")) {
         s: s,
-        route: if (s.teamOpen) "OrgTeam" else if (not(s.settingsOpen)) "Organization" else if (s.settingsStep == "review") "SettingsReview" else "OrganizationSettings",
+        route: if (s.reviews != "") reviewsRoute(s) else if (s.teamOpen) "OrgTeam" else if (not(s.settingsOpen)) "Organization" else if (s.settingsStep == "review") "SettingsReview" else "OrganizationSettings",
       }
       else if (s.approval != "") { s: s, route: "ApproveDevice" }
       else if (s.store == "") { s: s, route: "Stores" }
@@ -204,6 +217,8 @@ module routes {
     else if (s.teamOpen) s.with("teamOpen", false)
     else if (s.settingsStep == "review") s.with("settingsStep", "draft")
     else if (s.settingsOpen) s.with("settingsOpen", false).with("settingsStep", "")
+    else if (s.reviews == "list") s.with("reviews", "")
+    else if (s.reviews != "") s.with("reviews", "list")
     else if (s.orgOpen) closeOrganization(s)
     else if (s.approval != "") s.with("approval", "")
     else if (s.conflicts) s.with("conflicts", false)
@@ -281,6 +296,19 @@ module routes {
     // approve and refuse: the device waits no longer
     else s.with("approval", "").with("pendingDevices", s.pendingDevices - 1)
 
+  /** The actions on the access reviews' screens, and the one that opens them. */
+  pure val REVIEW_ACTIONS = Set("openReviews", "refreshReviews", "showReview", "startReview", "submitReview", "submitRefused", "decideReview", "decideRefused")
+
+  /** act() for REVIEW_ACTIONS. */
+  pure def reviewAct(a: str, s: S): S =
+    if (a == "openReviews") s.with("reviews", "list")
+    else if (a == "showReview") s.with("reviews", "review")
+    else if (a == "startReview") s.with("reviews", "form")
+    // the new review shows in place of the form
+    else if (a == "submitReview") s.with("reviews", "review").with("reviewsExist", true)
+    // reading again, a decision and a refusal leave the screen in front
+    else s
+
   /** What `a` changes before its render. */
   pure def act(a: str, s: S): S =
     if (a == "back") back(s)
@@ -320,7 +348,7 @@ module routes {
       // reset() keeps the draft, the recipient draft and the conflicts;
       // the locked screen it is offered on forgot them already
       s.with("adding", false).with("creating", false).with("migrating", false).with("repositoryOpen", false).with("repositoryEditing", false)
-        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "").with("store", "")
+        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "").with("reviews", "").with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
         .with("pending", false)
@@ -331,6 +359,7 @@ module routes {
     else if (a == "openPhone") s.with("phoneOpen", true)
     else if (ORGANIZATION_ACTIONS.contains(a)) organizationAct(a, s)
     else if (APPROVAL_ACTIONS.contains(a)) approvalAct(a, s)
+    else if (REVIEW_ACTIONS.contains(a)) reviewAct(a, s)
     else if (a == "openSync") s.with("syncStore", true)
     else if (a == "removeFile") removed(s, "file")
     else if (a == "removeRepo") removed(s, "repo")
@@ -397,7 +426,11 @@ module routes {
         .union(when(s.device == "signedOut", Set("signIn")))
     }
     else if (route == "ThisPhone") when(s.files.contains("repo"), Set("openSync"))
-    else if (route == "Organization") Set("refreshOrg", "openSettings", "changeMember").union(when(s.teams > 0, Set("openTeam")))
+    else if (route == "Organization") Set("refreshOrg", "openSettings", "changeMember", "openReviews").union(when(s.teams > 0, Set("openTeam")))
+    else if (route == "Reviews")
+      Set("refreshReviews").union(when(s.reviewsExist, Set("showReview"))).union(when(s.mayOpenReview, Set("startReview")))
+    else if (route == "Review") when(s.mayOpenReview, Set("decideReview", "decideRefused"))
+    else if (route == "OpenReview") Set("submitReview", "submitRefused")
     else if (route == "OrgTeam") Set("refreshOrg", "changeTeam", "deleteTeam")
     else if (route == "OrganizationSettings")
       Set("refreshOrg", "editSettings").union(when(s.settingsStep == "draft", Set("reviewSettings")))
@@ -470,9 +503,11 @@ module routes {
     nondet allowCopy = Set(true, false).oneOf()
     nondet serverReadOnly = Set(true, false).oneOf()
     nondet pendingDevices = Set(0, 2).oneOf()
+    nondet mayOpenReview = Set(true, false).oneOf()
+    nondet reviewsExist = Set(true, false).oneOf()
     begin({
       adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-      connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+      connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "", reviews: "",
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
       device: device, files: files, period: period,
@@ -481,7 +516,7 @@ module routes {
       managedServer: managedServer, allowCopy: allowCopy, pending: false,
       secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
       serverReadOnly: serverReadOnly,
-      imports: 0, exports: 0, teams: 1, pendingDevices: pendingDevices,
+      imports: 0, exports: 0, teams: 1, pendingDevices: pendingDevices, mayOpenReview: mayOpenReview, reviewsExist: reviewsExist,
       transfer: "", fileEdited: false,
     })
   }
@@ -511,7 +546,7 @@ module routes {
   val storesIsTheTop = route == "Stores" implies all {
     s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft), s.transfer == "",
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
-    not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), s.approval == "",
+    not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), s.approval == "", s.reviews == "",
   }
 
   /** The server's store holds no draft while its view says it takes no writes. */
@@ -524,7 +559,7 @@ module routes {
   pure val OPENERS = Set(
     "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openTeam", "openSettings", "reviewSettings", "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
-    "openCopy", "openMove", "openPending",
+    "openCopy", "openMove", "openPending", "openReviews", "showReview", "startReview",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
@@ -539,6 +574,15 @@ module routes {
 
   /** No typed approval and no camera stays while the stores are closed or the server cannot be asked. */
   val approvalNeedsServer = s.approval != "" implies (s.device == "joined" and opened(s).contains("server"))
+
+  /** The access reviews' screens show only while the server device is joined and its stores are open. */
+  val reviewsNeedServer = Set("Reviews", "Review", "OpenReview").contains(route) implies (s.device == "joined" and opened(s).contains("server") and s.orgOpen)
+
+  /** The form shows only to somebody who may open a review, and a review only once there is one. */
+  val openReviewNeedsRights = and {
+    route == "OpenReview" implies s.mayOpenReview,
+    route == "Review" implies s.reviewsExist,
+  }
 
   /** The import opens after the store file is created only while the move from Google is under way. */
   val migratingOnlyWhileCreating = s.migrating implies s.creating
@@ -556,6 +600,8 @@ module routes {
     organizationNeedsServer,
     noTeamWhileLocked,
     approvalNeedsServer,
+    reviewsNeedServer,
+    openReviewNeedsRights,
   }
 
   // ---------------------------------------------------------------- witnesses
@@ -587,4 +633,7 @@ module routes {
   val organizationAfterUnlock = lastAction == "unlock" and route == "Organization"
   val settingsReviewed = lastAction == "settingsRecorded" and previous == "SettingsReview" and route == "OrganizationSettings"
   val settingsAfterUnlock = lastAction == "unlock" and route == "OrganizationSettings" and s.settingsStep == ""
+  val reviewShown = route == "Review"
+  val reviewOpenedFromForm = lastAction == "submitReview" and route == "Review"
+  val reviewsAfterUnlock = lastAction == "unlock" and route == "Reviews"
 }

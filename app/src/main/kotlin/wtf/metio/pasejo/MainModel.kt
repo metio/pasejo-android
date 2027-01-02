@@ -11,12 +11,16 @@ import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRefusal
 import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
+import wtf.metio.pasejo.core.GrantHolder
 import wtf.metio.pasejo.core.InvalidReason
 import wtf.metio.pasejo.core.MobileException
+import wtf.metio.pasejo.core.OrgAdminView
 import wtf.metio.pasejo.core.OrgChange
 import wtf.metio.pasejo.core.PasswordOptions
 import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.ProposalView
+import wtf.metio.pasejo.core.ReviewDecision
+import wtf.metio.pasejo.core.ReviewView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
 import wtf.metio.pasejo.core.ServerInfo
@@ -335,6 +339,33 @@ sealed interface Route {
         val outcome: SettingsOutcome?,
     ) : Route
 
+    /**
+     * The access reviews on top of the organization screen: [board] as the
+     * last load left it, `null` before the first one; [loading] while a
+     * load runs, and [problem] says why the last one failed.
+     */
+    data class Reviews(val board: ReviewBoard?, val loading: Boolean, val problem: String?) : Route
+
+    /**
+     * One access review. [problem] says why the last decision was not
+     * taken and [notice] what the last action came to; [sending] while the
+     * server takes a decision.
+     */
+    data class Review(val row: ReviewRow, val problem: String?, val notice: String?, val sending: Boolean = false) : Route
+
+    /**
+     * Opening a review of one of [stores] with what was chosen so far in
+     * [draft]; [problem] says why the last attempt opened none, and
+     * [sending] while one runs.
+     */
+    data class OpenReview(
+        val stores: List<StoreChoice>,
+        val reviewers: List<ReviewerChoice>,
+        val draft: ReviewDraft,
+        val problem: String?,
+        val sending: Boolean = false,
+    ) : Route
+
     /** A settings change to confirm; [sending] while the organization takes it. */
     data class SettingsReview(val review: wtf.metio.pasejo.SettingsReview, val sending: Boolean) : Route
 
@@ -440,6 +471,7 @@ data class MainUi(
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
             route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization || route is Route.OrgTeam ||
             route is Route.OrganizationSettings || route is Route.SettingsReview ||
+            route is Route.Reviews || route is Route.Review || route is Route.OpenReview ||
             route is Route.AddRepository || route is Route.Sync || route is Route.ApproveDevice ||
             (route as? Route.Setup)?.cancellable == true
 }
@@ -636,6 +668,28 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** The ID of the team open on top of the organization screen; unlike [orgOpen] it leaves with a lock. */
     private var teamOpen: String? = null
 
+    /** Which screen of the access reviews is in front of the organization screen, with what it holds. */
+    private sealed interface ReviewPlace {
+        data object Listed : ReviewPlace
+
+        /** One review, with what the last action on it came to. */
+        data class Shown(val review: String, val notice: String? = null, val problem: String? = null) : ReviewPlace
+
+        /** The form that opens a review, and why the last attempt opened none. */
+        data class Opening(val draft: ReviewDraft = ReviewDraft(), val problem: String? = null) : ReviewPlace
+    }
+
+    /** The access reviews' screen, `null` while none is open; like [orgOpen] it survives a lock, and it holds only IDs and a day. */
+    private var reviewPlace: ReviewPlace? = null
+
+    /** What one request read for the access reviews, kept as the core gave it so that a single answer can replace its review. */
+    private data class ReviewReading(val reviews: List<ReviewView>, val view: OrgAdminView, val labels: Map<String, String>, val self: String)
+
+    /** The access reviews as the load after the [locks]th lock left them; only memory holds them, and only while the stores are open. */
+    private data class LoadedReviews(val locks: Int, val reading: ReviewReading?, val problem: String?)
+
+    private var reviews: LoadedReviews? = null
+
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
 
@@ -765,6 +819,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             teamOpen = null
             approval = null
             decided = null
+            reviews = null
+            (reviewPlace as? ReviewPlace.Shown)?.let { reviewPlace = ReviewPlace.Shown(it.review) }
         }
         val device = env.device
         val error = env.restoreError
@@ -982,7 +1038,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * The organization screen, or its settings or a team on top of it, while
+     * The organization screen, or its settings, a team or the access reviews on top of it, while
      * the server device can answer for them: signed in, joined and with its
      * stores open; otherwise they close and `null` leads to the stores
      * screen. Without a load since the last lock it starts one, a request of
@@ -994,6 +1050,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             closeOrganization()
             return null
         }
+        if (reviewPlace != null) return reviewsRoute(device)
         if (settingsEditing?.locks != env.locks) settingsEditing = null
         val known = organization
         if (known != null && known.locks == env.locks) return shownOrganization(known, loading = false)
@@ -1097,7 +1154,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      */
     private fun controls(): Boolean {
         val known = organization ?: return false
-        return orgOpen && !settingsOpen && known.locks == env.locks && known.problem == null && !known.offline && known.org?.admin == true && env.orgReport?.open != true
+        return orgOpen && !settingsOpen && reviewPlace == null && known.locks == env.locks && known.problem == null && !known.offline && known.org?.admin == true && env.orgReport?.open != true
     }
 
     private fun closeOrganization() {
@@ -1106,6 +1163,49 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         settingsEditing = null
         teamOpen = null
         organization = null
+        reviewPlace = null
+        reviews = null
+    }
+
+    /**
+     * The access reviews' screen in front. Without a load since the last
+     * lock it starts one, as [orgRoute] does for the organization; a failed
+     * one is not retried until asked.
+     */
+    private fun reviewsRoute(device: DeviceInterface): Route {
+        val known = reviews
+        if (known != null && known.locks == env.locks) return shownReviews(known, loading = false)
+        val before = env.locks
+        // administer saves the log it fetched into the device state.
+        work({
+            env.persisting {
+                ReviewReading(device.reviews(), device.adminView(), device.stores().associate { it.id to it.label }, device.deviceId())
+            }
+        }) { result ->
+            if (reviewPlace == null || env.locks != before) return@work render()
+            reviews = result.fold({ LoadedReviews(before, it, null) }, { LoadedReviews(before, reviews?.reading, env.describe(it)) })
+            render()
+        }
+        return shownReviews(known, loading = true)
+    }
+
+    /**
+     * The screen for [reviewPlace] over what the last load left. A review
+     * the server no longer lists, and the form once no store is left to
+     * open a review of, lead back to the list.
+     */
+    private fun shownReviews(known: LoadedReviews?, loading: Boolean, sending: Boolean = false): Route {
+        val board = known?.reading?.let { reviewBoardOf(it.reviews, it.view, it.labels, it.self, env.now()) }
+        when (val place = reviewPlace) {
+            is ReviewPlace.Shown -> board?.reviews?.firstOrNull { it.review == place.review }
+                ?.let { return Route.Review(it, place.problem, place.notice, sending) }
+            is ReviewPlace.Opening -> if (board != null && board.openable.isNotEmpty()) {
+                return Route.OpenReview(board.openable, board.reviewers, place.draft.within(board), place.problem, sending)
+            }
+            ReviewPlace.Listed, null -> {}
+        }
+        if (!loading) reviewPlace = ReviewPlace.Listed
+        return Route.Reviews(board, loading, known?.problem.takeUnless { loading })
     }
 
     /** What `change` does to the organization on the screen, or `null` when it cannot be made there. */
@@ -1513,6 +1613,11 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 settingsEditing = null
             }
             teamOpen != null -> teamOpen = null
+            reviewPlace == ReviewPlace.Listed -> {
+                reviewPlace = null
+                reviews = null
+            }
+            reviewPlace != null -> reviewPlace = ReviewPlace.Listed
             orgOpen -> closeOrganization()
             // An approval on its way is answered on its screen.
             approval?.step == ApprovalStep.Sending -> return
@@ -1726,6 +1831,123 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         settingsEditing = null
         organization = organization?.copy(locks = REFRESHING)
         render()
+    }
+
+    /** Opens the access reviews, which reads them afresh. */
+    fun openReviews() {
+        if (working || !orgOpen) return
+        reviewPlace = ReviewPlace.Listed
+        reviews = null
+        render()
+    }
+
+    /** Reads the access reviews again, keeping what the list shows until the answer arrives. */
+    fun refreshReviews() {
+        if (working || reviewPlace != ReviewPlace.Listed) return
+        reviews = reviews?.copy(locks = REFRESHING)
+        render()
+    }
+
+    fun showReview(review: String) {
+        if (working || reviewPlace != ReviewPlace.Listed) return
+        reviewPlace = ReviewPlace.Shown(review)
+        render()
+    }
+
+    /** Opens the form for a review where the person may open one; the only store there is comes chosen. */
+    fun startReview() {
+        if (working) return
+        val stores = (ui.route as? Route.Reviews)?.board?.openable.orEmpty()
+        if (stores.isEmpty()) return
+        reviewPlace = ReviewPlace.Opening(ReviewDraft(store = stores.singleOrNull()?.store))
+        render()
+    }
+
+    fun chooseReviewStore(store: String) = editReview { it.copy(store = store) }
+
+    fun toggleReviewer(user: String) = editReview { it.copy(reviewers = if (user in it.reviewers) it.reviewers - user else it.reviewers + user) }
+
+    /** Takes the last day for decisions, as the start of that day in UTC. */
+    fun chooseReviewDay(utcMillis: Long) = editReview { it.copy(day = utcMillis) }
+
+    private fun editReview(change: (ReviewDraft) -> ReviewDraft) {
+        val place = reviewPlace as? ReviewPlace.Opening ?: return
+        if (working) return
+        reviewPlace = ReviewPlace.Opening(change(place.draft))
+        render()
+    }
+
+    /**
+     * Opens the review and shows it. The server offers no way to close a
+     * review, so an attempt whose answer was lost says that the review may
+     * be open all the same.
+     */
+    fun submitReview() {
+        if (working) return
+        val place = reviewPlace as? ReviewPlace.Opening ?: return
+        val device = env.device ?: return
+        val shown = ui.route as? Route.OpenReview ?: return
+        val (store, chosen, day) = shown.draft
+        val missing = reviewDraftProblem(shown.draft, env.now())
+        if (missing != null || store == null || day == null) {
+            reviewPlace = place.copy(problem = missing?.let { env.text(it) })
+            return render()
+        }
+        val reviewers = shown.reviewers.map { it.user }.filter { it in chosen }
+        val before = env.locks
+        ui = MainUi(route = shown.copy(problem = null, sending = true))
+        work({ env.persisting { device.openReview(store, reviewers, dueOf(day).toULong()) } }) { result ->
+            result.onSuccess { replaceReview(before, it) }
+            // Going back meanwhile gave the form up. A lock did not, and the form would open a second review.
+            if (reviewPlace === place) {
+                reviewPlace = result.fold(
+                    { ReviewPlace.Shown(it.review, notice = env.text(R.string.review_opened)) },
+                    {
+                        val problem = describeReview(R.string.review_open_refused, it)
+                        place.copy(problem = if (refuses(it)) problem else env.text(R.string.review_maybe_opened, problem))
+                    },
+                )
+            }
+            render()
+        }
+    }
+
+    /**
+     * Records the person's decision on the grant of `holder`. A revoke
+     * leaves the grant in place until an admin runs the pending actions,
+     * which the notice says.
+     */
+    fun decide(review: String, holder: GrantHolder, decision: ReviewDecision) {
+        if (working) return
+        val place = (reviewPlace as? ReviewPlace.Shown)?.takeIf { it.review == review } ?: return
+        val device = env.device ?: return
+        val shown = ui.route as? Route.Review ?: return
+        val item = shown.row.items.firstOrNull { it.holder == holder } ?: return
+        if (!item.decidable || item.decision == decision) return
+        val before = env.locks
+        ui = MainUi(route = shown.copy(problem = null, notice = null, sending = true))
+        work({ env.persisting { device.decideReview(review, holder, decision) } }) { result ->
+            result.onSuccess { replaceReview(before, it) }
+            if (reviewPlace === place) {
+                reviewPlace = result.fold(
+                    { ReviewPlace.Shown(review, notice = if (decision == ReviewDecision.REVOKE) env.text(R.string.review_revoke_pending) else null) },
+                    { ReviewPlace.Shown(review, problem = describeReview(R.string.review_decide_refused, it)) },
+                )
+            }
+            render()
+        }
+    }
+
+    /** Puts the server's answer in place of the review it is about, unless a lock since the `locks`th dropped the list. */
+    private fun replaceReview(locks: Int, answer: ReviewView) {
+        val known = reviews?.takeIf { it.locks == locks } ?: return
+        val reading = known.reading ?: return
+        reviews = known.copy(reading = reading.copy(reviews = reading.reviews.filter { it.review != answer.review } + answer))
+    }
+
+    private fun describeReview(refused: Int, error: Throwable): String {
+        val text = reviewErrorText(refused, error) ?: return env.describe(error)
+        return env.text(text.text, *text.args.toTypedArray())
     }
 
     /** The organization as the settings screen shows it to an admin who may change something now, or `null`. */

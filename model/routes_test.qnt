@@ -7,14 +7,14 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "", reviews: "",
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
-    imports: 0, exports: 0, teams: 1, pendingDevices: 0,
+    imports: 0, exports: 0, teams: 1, pendingDevices: 0, mayOpenReview: true, reviewsExist: true,
     transfer: "", fileEdited: false,
   }
 
@@ -212,6 +212,32 @@ module routes_test {
       .then(all { assert(route == "Stores"), does("openPending") })
       .then(does("sessionEnds"))
       .then(all { assert(route == "SignIn"), assert(s.approval == ""), unchanged_all })
+
+  /** A review and the form go back to the list, which goes back to the organization; a new review shows in place of its form. */
+  run reviewsGoBackTest =
+    start(fresh.with("device", "joined").with("period", true).with("deviceOpen", true))
+      .then(does("openOrg"))
+      .then(does("openReviews"))
+      .then(all { assert(route == "Reviews"), does("showReview") })
+      .then(all { assert(route == "Review"), does("decideReview") })
+      .then(all { assert(route == "Review"), does("back") })
+      .then(all { assert(route == "Reviews"), does("startReview") })
+      .then(all { assert(route == "OpenReview"), does("submitRefused") })
+      .then(all { assert(route == "OpenReview"), does("submitReview") })
+      .then(all { assert(route == "Review"), does("back") })
+      .then(all { assert(route == "Reviews"), does("back") })
+      .then(all { assert(route == "Organization"), unchanged_all })
+
+  /** The reviews come back after an unlock and leave with the session. */
+  run reviewsEndWithSessionTest =
+    start(fresh.with("device", "joined").with("files", Set("file")).with("period", true).with("deviceOpen", true).with("filesOpen", true))
+      .then(does("openOrg"))
+      .then(does("openReviews"))
+      .then(does("showReview"))
+      .then(does("lock"))
+      .then(all { assert(route == "Locked"), does("unlock") })
+      .then(all { assert(route == "Review"), does("sessionEnds") })
+      .then(all { assert(route == "Stores"), assert(s.reviews == ""), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 
