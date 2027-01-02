@@ -225,9 +225,16 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
         return request(callback)
     }
 
-    /** A phone holding `identity`, signed in as `subject` and enrolled in `org`, waiting for approval. */
-    fun enrolled(provider: OidcProvider, subject: String, org: String, genesis: String, identity: DecryptionIdentity = pqIdentity()): Phone {
-        val device = Device.create(url, "$subject's phone", softwareSigner(), identity, emptyList())
+    /** A phone holding `identity`, signed in as `subject` and enrolled in `org`, waiting for approval; it reaches the server at `address`. */
+    fun enrolled(
+        provider: OidcProvider,
+        subject: String,
+        org: String,
+        genesis: String,
+        identity: DecryptionIdentity = pqIdentity(),
+        address: String = url,
+    ): Phone {
+        val device = Device.create(address, "$subject's phone", softwareSigner(), identity, emptyList())
         check(device.connect(null).signsIn) { "the server does not sign in at its identity provider" }
         provider.subject = subject
         device.finishSignIn(requireNotNull(followToCallback(device.startSignIn(MainActivity.REDIRECT)).location))
@@ -239,6 +246,59 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
         process.destroy()
         process.waitFor(10, TimeUnit.SECONDS)
         dir.deleteRecursively()
+    }
+}
+
+/**
+ * Stands between a phone and `server`, as a server that lies would. It
+ * passes every request on unchanged, and the answer to the list of
+ * enrollments through [rewrite].
+ */
+class TamperingProxy(private val server: LocalServer) : AutoCloseable {
+    private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    val url = "http://127.0.0.1:${http.address.port}"
+
+    /** What becomes of the listed enrollments. */
+    @Volatile
+    var rewrite: (JSONArray) -> Unit = {}
+
+    init {
+        http.createContext("/", ::forward)
+        http.executor = Executors.newCachedThreadPool()
+        http.start()
+    }
+
+    private fun forward(exchange: HttpExchange) = exchange.use {
+        val connection = URI("${server.url}${exchange.requestURI}").toURL().openConnection() as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        connection.requestMethod = exchange.requestMethod
+        for ((name, values) in exchange.requestHeaders) {
+            if (name.lowercase() !in HOP_HEADERS) values.forEach { connection.addRequestProperty(name, it) }
+        }
+        val sent = exchange.requestBody.readBytes()
+        if (sent.isNotEmpty()) {
+            connection.doOutput = true
+            connection.outputStream.use { it.write(sent) }
+        }
+        val status = connection.responseCode
+        var body = (if (status >= 400) connection.errorStream else connection.inputStream)?.use { it.readBytes() } ?: ByteArray(0)
+        if (status == 200 && exchange.requestMethod == "GET" && exchange.requestURI.path.endsWith("/enrollments")) {
+            val answer = JSONObject(body.decodeToString())
+            rewrite(answer.getJSONArray("enrollments"))
+            body = answer.toString().toByteArray()
+        }
+        for ((name, values) in connection.headerFields) {
+            if (name != null && name.lowercase() !in HOP_HEADERS) values.forEach { exchange.responseHeaders.add(name, it) }
+        }
+        exchange.sendResponseHeaders(status, if (body.isEmpty()) -1 else body.size.toLong())
+        if (body.isNotEmpty()) exchange.responseBody.write(body)
+    }
+
+    override fun close() = http.stop(0)
+
+    private companion object {
+        /** Headers that belong to one connection, or to a body of another length. */
+        val HOP_HEADERS = setOf("host", "connection", "content-length", "transfer-encoding", "accept-encoding")
     }
 }
 
