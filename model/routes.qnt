@@ -38,6 +38,13 @@ module routes {
     // the approval of a pending device of the person, which leaves with a
     // lock: "" without one, "typing" or "scanning"
     approval: str,
+    // the administration: "" while closed, "list" for a section, "lost" for
+    // one that says a secret was dropped, "confirm" and "lostConfirm" for the
+    // question on top of either, and
+    // "revealed" for a secret shown once; it belongs to the app, not to a screen
+    admin: str,
+    // the log gives the person the admin role
+    isAdmin: bool,
     store: str,
     entry: bool,
     recipientsOpen: bool,
@@ -80,7 +87,7 @@ module routes {
   pure val NAVIGABLE = Set(
     "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
     "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
-    "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
+    "Admin", "Revealed", "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
   )
 
   /** Whether the screen shows a back arrow, as MainUi.navigable says. */
@@ -115,8 +122,26 @@ module routes {
   /** closeOrganization(): the organization screen leaves with its settings and its team. */
   pure def closeOrganization(s: S): S = s.with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false)
 
-  pure def lockAll(s: S): S =
+  /** Whether the administration asks before an action. */
+  pure def asking(admin: str): bool = admin == "confirm" or admin == "lostConfirm"
+
+  /** The section below a question; any other phase is its own. */
+  pure def unasked(admin: str): str = if (admin == "confirm") "list" else if (admin == "lostConfirm") "lost" else admin
+
+  /** The administration without its secret or its question, which a lock takes. */
+  pure def adminLocked(s: S): S =
+    s.with("admin", if (s.admin == "revealed") "lost" else unasked(s.admin))
+
+  /** The administration once the server cannot answer: only the word that a secret was dropped stays. */
+  pure def adminUnavailable(s: S): S = {
+    val locked = adminLocked(s)
+    if (locked.admin == "list") locked.with("admin", "") else locked
+  }
+
+  pure def lockAll(s0: S): S = {
+    val s = adminLocked(s0)
     s.with("period", false).with("deviceOpen", false).with("filesOpen", false).with("teamOpen", false).with("approval", "")
+  }
 
   /** deviceArrived(): a device that came into the app locks the open files, so one unlock opens both. */
   pure def arrived(s: S): S = if (s.device != "none" and unlocked(s)) lockAll(s) else s
@@ -132,11 +157,18 @@ module routes {
       // syncRoute forgets a Sync section whose store is no longer listed, and
       // orgRoute and approvalRoute close their screens once the server cannot answer for them
       val s1 = s0.with("syncStore", false)
-      val s = if (s1.phoneOpen or (s1.device == "joined" and opened(s1).contains("server"))) s1 else closeOrganization(s1).with("approval", "")
+      val serves = s1.device == "joined" and opened(s1).contains("server")
+      val s =
+        if (s1.phoneOpen) s1
+        else if (not(serves)) closeOrganization(adminUnavailable(s1)).with("approval", "")
+        // the administration brings the organization back below it, and leaves with the role, but for a secret shown
+        else if (s1.admin == "") s1
+        else if (s1.isAdmin or s1.admin == "revealed") s1.with("orgOpen", true)
+        else s1.with("orgOpen", true).with("admin", "")
       if (s.phoneOpen) { s: s, route: "ThisPhone" }
       else if (s.orgOpen and s.device == "joined" and opened(s).contains("server")) {
         s: s,
-        route: if (s.teamOpen) "OrgTeam" else if (not(s.settingsOpen)) "Organization" else if (s.settingsStep == "review") "SettingsReview" else "OrganizationSettings",
+        route: if (s.admin == "revealed") "Revealed" else if (s.admin != "") "Admin" else if (s.teamOpen) "OrgTeam" else if (not(s.settingsOpen)) "Organization" else if (s.settingsStep == "review") "SettingsReview" else "OrganizationSettings",
       }
       else if (s.approval != "") { s: s, route: "ApproveDevice" }
       else if (s.store == "") { s: s, route: "Stores" }
@@ -179,7 +211,8 @@ module routes {
     // forgets a store that is no longer listed whatever shows.
     val s1 = if (s0.syncStore and not(unlocked(s0)) and not(s0.files.contains("repo"))) s0.with("syncStore", false) else s0
     // The organization leaves memory with the stores, and the team with it.
-    val s = if (unlocked(s1)) s1 else s1.with("teamOpen", false).with("approval", "")
+    val s2 = if (unlocked(s1)) s1 else s1.with("teamOpen", false).with("approval", "")
+    val s = if (s2.device == "joined") s2 else adminUnavailable(s2)
     if (s.adding) { s: s, route: "AddFile" }
     else if (s.creating) { s: s, route: "CreateFile" }
     else if (s.repositoryOpen) { s: s, route: repositoryRoute(s) }
@@ -201,6 +234,9 @@ module routes {
     else if (s.connecting) s.with("connecting", false)
     else if (s.syncStore) s.with("syncStore", false)
     else if (s.phoneOpen) s.with("phoneOpen", false)
+    // a secret shown once leaves only by the word that it is kept
+    else if (s.orgOpen and s.admin != "")
+      s.with("admin", if (s.admin == "revealed") "revealed" else if (asking(s.admin)) unasked(s.admin) else "")
     else if (s.teamOpen) s.with("teamOpen", false)
     else if (s.settingsStep == "review") s.with("settingsStep", "draft")
     else if (s.settingsOpen) s.with("settingsOpen", false).with("settingsStep", "")
@@ -250,6 +286,7 @@ module routes {
   pure val ORGANIZATION_ACTIONS = Set(
     "openOrg", "refreshOrg", "openSettings", "editSettings", "reviewSettings", "settingsRecorded",
     "settingsRefused", "openTeam", "changeMember", "changeTeam", "deleteTeam",
+    "openAdmin", "askAdmin", "confirmAdmin", "dismissAdmin", "reveal", "kept", "dismissLost",
   )
 
   /** act() for ORGANIZATION_ACTIONS; quint cannot evaluate one chain over every action, since it nests too deep. */
@@ -266,6 +303,12 @@ module routes {
     else if (a == "openTeam") s.with("teamOpen", true)
     // a role or a membership changes, which leaves the screen in front
     else if (a == "changeMember" or a == "changeTeam") s
+    else if (a == "openAdmin" or a == "dismissLost" or a == "kept") s.with("admin", "list")
+    else if (a == "askAdmin") s.with("admin", if (s.admin == "lost") "lostConfirm" else "confirm")
+    // the revoke settles what was lost
+    else if (a == "confirmAdmin") s.with("admin", "list")
+    else if (a == "dismissAdmin") s.with("admin", unasked(s.admin))
+    else if (a == "reveal") s.with("admin", "revealed")
     // deleteTeam
     else s.with("teamOpen", false).with("teams", s.teams - 1)
 
@@ -320,7 +363,8 @@ module routes {
       // reset() keeps the draft, the recipient draft and the conflicts;
       // the locked screen it is offered on forgot them already
       s.with("adding", false).with("creating", false).with("migrating", false).with("repositoryOpen", false).with("repositoryEditing", false)
-        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "").with("store", "")
+        .with("connecting", false).with("syncStore", false).with("phoneOpen", false).with("orgOpen", false).with("settingsOpen", false).with("settingsStep", "").with("teamOpen", false).with("approval", "")
+        .with("admin", "").with("isAdmin", true).with("store", "")
         .with("entry", false).with("recipientsOpen", false)
         .with("device", "none").with("files", Set()).with("filesOpen", false).with("deviceOpen", false)
         .with("pending", false)
@@ -367,6 +411,9 @@ module routes {
     // a fetched log takes the writer grant away, which closes a form of the server's store, or gives it back
     else if (a == "grantRevoked") s.with("serverReadOnly", true).with("draft", if (s.store == "server") "" else s.draft)
     else if (a == "grantGiven") s.with("serverReadOnly", false)
+    // another admin takes the role away, which the organization says when it is read again, or gives it back
+    else if (a == "roleLost") s.with("isAdmin", false)
+    else if (a == "roleGiven") s.with("isAdmin", true)
     else s
 
   pure def when(condition: bool, actions: Set[str]): Set[str] = if (condition) actions else Set()
@@ -397,10 +444,14 @@ module routes {
         .union(when(s.device == "signedOut", Set("signIn")))
     }
     else if (route == "ThisPhone") when(s.files.contains("repo"), Set("openSync"))
-    else if (route == "Organization") Set("refreshOrg", "openSettings", "changeMember").union(when(s.teams > 0, Set("openTeam")))
+    else if (route == "Organization") Set("refreshOrg", "openSettings", if (s.isAdmin) "roleLost" else "roleGiven")
+      .union(when(s.isAdmin, Set("openAdmin", "changeMember"))).union(when(s.teams > 0 and s.isAdmin, Set("openTeam")))
+    else if (route == "Admin")
+      (if (asking(s.admin)) Set("confirmAdmin", "dismissAdmin") else Set("askAdmin", "reveal", "roleLost").union(when(s.admin == "lost", Set("dismissLost"))))
+    else if (route == "Revealed") Set("kept")
     else if (route == "OrgTeam") Set("refreshOrg", "changeTeam", "deleteTeam")
     else if (route == "OrganizationSettings")
-      Set("refreshOrg", "editSettings").union(when(s.settingsStep == "draft", Set("reviewSettings")))
+      Set("refreshOrg").union(when(s.isAdmin, Set("editSettings"))).union(when(s.settingsStep == "draft", Set("reviewSettings")))
     else if (route == "SettingsReview") Set("settingsRecorded", "settingsRefused")
     else if (route == "ApproveDevice")
       (if (s.approval == "scanning") Set("stopScan", "scanOther", "approve") else Set("startScan", "approvalRefused", "approve", "refuse"))
@@ -473,6 +524,7 @@ module routes {
     begin({
       adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
       connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
+      admin: "", isAdmin: true,
       store: "", entry: false, recipientsOpen: false,
       conflicts: false, recipientDraft: false, draft: "",
       device: device, files: files, period: period,
@@ -495,10 +547,22 @@ module routes {
   // ---------------------------------------------------------------- properties
 
   /** Every screen with a back arrow leaves on back. */
-  val backLeaves = navigable(route) implies render(back(s)).route != route
+  val backLeaves = (navigable(route) and route != "Revealed" and not(asking(s.admin))) implies render(back(s)).route != route
 
-  /** Every screen offers a way to another screen. */
-  val noDeadEnd = offered(route, s).exists(a => render(act(a, s)).route != route)
+  /** Back leaves a secret shown once in front, and closes a question without leaving its section. */
+  val backKeepsRevealed = and {
+    route == "Revealed" implies render(back(s)).route == "Revealed",
+    (route == "Admin" and asking(s.admin)) implies (render(back(s)).route == "Admin" and not(asking(back(s).admin))),
+  }
+
+  /** A secret shown once is in memory only while the stores are open. */
+  val revealedNeedsUnlock = s.admin == "revealed" implies unlocked(s)
+
+  /** A section of the administration shows only to an admin. */
+  val adminNeedsAdminRole = route == "Admin" implies s.isAdmin
+
+  /** Every screen offers a way to another screen, once its question is answered. */
+  val noDeadEnd = asking(s.admin) or offered(route, s).exists(a => render(act(a, s)).route != route)
 
   /** While the stores are closed no typed secret, recipient, conflict, settings change or transfer stays in the model. */
   val noEditsWhileLocked = not(unlocked(s)) implies
@@ -512,6 +576,8 @@ module routes {
     s.store == "", not(s.entry), not(s.recipientsOpen), s.draft == "", not(s.conflicts), not(s.recipientDraft), s.transfer == "",
     not(s.adding), not(s.creating), not(s.repositoryOpen), not(s.syncStore), not(s.phoneOpen), not(s.orgOpen), not(s.connecting),
     not(s.settingsOpen), s.settingsStep == "", not(s.teamOpen), s.approval == "",
+    // what was lost waits for the server to come back
+    s.admin == "" or (s.admin == "lost" and not(s.device == "joined" and opened(s).contains("server"))),
   }
 
   /** The server's store holds no draft while its view says it takes no writes. */
@@ -524,7 +590,7 @@ module routes {
   pure val OPENERS = Set(
     "connect", "addFile", "newFile", "migrate", "addRepository", "openServer", "openFile", "openRepo", "openPhone", "openOrg",
     "openTeam", "openSettings", "reviewSettings", "openSync", "openEntry", "addSecret", "openRecipients", "addRecipient", "editSecret",
-    "openCopy", "openMove", "openPending",
+    "openCopy", "openMove", "openPending", "openAdmin",
   )
 
   /** A screen the person opened shows a back arrow, and back returns to the screen they opened it from. */
@@ -532,7 +598,7 @@ module routes {
     (navigable(route) and render(back(s)).route == previous)
 
   /** The organization's screens show only while the server device is joined and its stores are open. */
-  val organizationNeedsServer = Set("Organization", "OrgTeam", "OrganizationSettings", "SettingsReview").contains(route) implies (s.device == "joined" and opened(s).contains("server"))
+  val organizationNeedsServer = Set("Organization", "OrgTeam", "OrganizationSettings", "SettingsReview", "Admin", "Revealed").contains(route) implies (s.device == "joined" and opened(s).contains("server"))
 
   /** No team is open while the stores are closed, or without the organization below it. */
   val noTeamWhileLocked = s.teamOpen implies (unlocked(s) and s.orgOpen)
@@ -556,6 +622,9 @@ module routes {
     organizationNeedsServer,
     noTeamWhileLocked,
     approvalNeedsServer,
+    backKeepsRevealed,
+    revealedNeedsUnlock,
+    adminNeedsAdminRole,
   }
 
   // ---------------------------------------------------------------- witnesses
@@ -581,6 +650,8 @@ module routes {
   val deviceApproved = lastAction == "approve" and previous == "ApproveDevice" and route == "Stores"
   val approvalClosedByLock = lastAction == "lock" and previous == "ApproveDevice" and route == "Locked"
   val orgTeamShown = route == "OrgTeam"
+  val secretKept = lastAction == "kept" and previous == "Revealed" and route == "Admin"
+  val secretLostToLock = lastAction == "unlock" and route == "Admin" and s.admin == "lost"
   val transferShown = route == "Transfer"
   val movedIntoServer = lastAction == "transferToServer" and route == "Entries"
   val movedIntoRepo = lastAction == "transferToRepo" and route == "Entries"

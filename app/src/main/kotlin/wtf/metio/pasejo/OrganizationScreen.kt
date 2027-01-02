@@ -58,6 +58,7 @@ fun OrganizationScreen(
     onChange: (ChangeReview) -> Unit = {},
     onTeam: (String) -> Unit = {},
     onDismissReport: () -> Unit = {},
+    onAdmin: (AdminSection) -> Unit = {},
 ) = Page(
     title = org?.name?.ifEmpty { null } ?: stringResource(R.string.organization_title),
     onBack = onBack,
@@ -75,6 +76,7 @@ fun OrganizationScreen(
             )
         }
         Sections(org, controls, onMember = { changing = it }, onNewTeam = { naming = true }, onTeam)
+        if (org.admin) AdminSections(loading, onAdmin)
     }
     if (org == null || !controls) return@Page
     changing?.let { MemberDialog(org, it, onReview, onChange) { changing = null } }
@@ -270,6 +272,26 @@ private fun Grant(store: String, grant: OrgGrant) = ListItem(
     },
     modifier = Modifier.testTag("org-grant-$store-${grant.id}"),
 )
+
+/** What only an admin reaches, each on a screen of its own. */
+@Composable
+private fun AdminSections(loading: Boolean, onAdmin: (AdminSection) -> Unit) {
+    SectionTitle(stringResource(R.string.admin_section))
+    Card(Modifier.fillMaxWidth()) {
+        AdminSection.entries.forEachIndexed { index, section ->
+            if (index > 0) HorizontalDivider()
+            val (text, tag) = when (section) {
+                AdminSection.INVITATIONS -> R.string.admin_invitations to "org-admin-invitations"
+                AdminSection.SCIM -> R.string.admin_scim to "org-admin-scim"
+                AdminSection.WEBHOOK -> R.string.admin_webhook to "org-admin-webhook"
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(text)) },
+                modifier = Modifier.testTag(tag).clickable(enabled = !loading) { onAdmin(section) },
+            )
+        }
+    }
+}
 
 /** A section's heading with how many rows it holds. */
 @Composable

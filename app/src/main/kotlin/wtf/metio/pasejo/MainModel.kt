@@ -19,6 +19,7 @@ import wtf.metio.pasejo.core.PolicyView
 import wtf.metio.pasejo.core.ProposalView
 import wtf.metio.pasejo.core.SettingsChange
 import wtf.metio.pasejo.core.SettingsNotice
+import wtf.metio.pasejo.core.ScimTokenView
 import wtf.metio.pasejo.core.ServerInfo
 import wtf.metio.pasejo.core.StoreView
 import wtf.metio.pasejo.core.TransferEntry
@@ -338,6 +339,52 @@ sealed interface Route {
     /** A settings change to confirm; [sending] while the organization takes it. */
     data class SettingsReview(val review: wtf.metio.pasejo.SettingsReview, val sending: Boolean) : Route
 
+    /**
+     * The organization's invitations: [rows] as the last load left them,
+     * `null` before the first one; [loading] while a load or an action
+     * runs, and [problem] says why the last load failed. [message] says
+     * what became of the last action, [lost] which token nobody kept, and
+     * [confirm] is the action to confirm.
+     */
+    data class Invitations(
+        val rows: List<InvitationRow>?,
+        val loading: Boolean,
+        val problem: String? = null,
+        val message: AdminMessage? = null,
+        val lost: LostSecret? = null,
+        val confirm: AdminAction? = null,
+    ) : Route
+
+    /** The organization's live SCIM tokens; the rest is as for [Invitations]. */
+    data class ScimTokens(
+        val rows: List<ScimTokenView>?,
+        val loading: Boolean,
+        val problem: String? = null,
+        val message: AdminMessage? = null,
+        val lost: LostSecret? = null,
+        val confirm: AdminAction? = null,
+    ) : Route
+
+    /** The organization's audit webhook, which [content] may say there is none of; the rest is as for [Invitations]. */
+    data class Webhook(
+        val content: AdminContent.Webhook?,
+        val loading: Boolean,
+        val problem: String? = null,
+        val message: AdminMessage? = null,
+        val lost: LostSecret? = null,
+        val confirm: AdminAction? = null,
+    ) : Route
+
+    /** A token or secret the server answers only once, until the admin kept it; see [ShownSecret]. */
+    data class Revealed(
+        val kind: SecretKind,
+        val value: String,
+        val id: String,
+        val expires: Long?,
+        val share: String?,
+        val copyAllowed: Boolean,
+    ) : Route
+
     /** Adding a recipient to a store file: what was typed and why the core refused it. */
     data class AddRecipient(val store: StoreView, val name: String, val publicKey: String, val problem: String? = null) : Route
 
@@ -440,6 +487,7 @@ data class MainUi(
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
             route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization || route is Route.OrgTeam ||
             route is Route.OrganizationSettings || route is Route.SettingsReview ||
+            route is Route.Invitations || route is Route.ScimTokens || route is Route.Webhook || route is Route.Revealed ||
             route is Route.AddRepository || route is Route.Sync || route is Route.ApproveDevice ||
             (route as? Route.Setup)?.cancellable == true
 }
@@ -517,6 +565,9 @@ interface MainEnvironment : Platform {
     /** The last change of the organization; it outlives the screens, and a new or forgotten device clears it. */
     var orgReport: OrgChangeReport?
 
+    /** What the administration of the organization shows; it outlives the screens, and a lock reaches it without one. */
+    val adminDesk: AdminDesk
+
     /**
      * Asks the server of [device] about itself without counting among
      * [requests], so no screen waits for the answer; `done` gets it on the
@@ -535,6 +586,9 @@ interface MainEnvironment : Platform {
 
     /** Copies `value` to the clipboard and clears it after `seconds`. */
     fun copy(value: String, seconds: Int)
+
+    /** Lets the person pass `text` on with another app, which `title` heads. */
+    fun share(text: String, title: String)
 
     /** Opens `url` in a browser tab; fails when the phone has no browser. */
     fun browse(url: String)
@@ -613,6 +667,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     )
 
     private var organization: LoadedOrganization? = null
+
+    private val administration = Administration(env, ::render, refused = ::rereadOrganization)
 
     /** Whether the organization's settings are open on top of its screen; survives a lock as [orgOpen] does. */
     private var settingsOpen = false
@@ -765,8 +821,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             teamOpen = null
             approval = null
             decided = null
+            administration.forget()
         }
         val device = env.device
+        if (device == null || !device.signedIn() || !joined(device)) env.adminDesk.send(AdminEvent.Unavailable)
         val error = env.restoreError
         // A store whose host changed its key opens only after the person
         // confirms the new key, which its Sync section offers while every
@@ -911,7 +969,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun openRoute(device: DeviceInterface?): Route {
         syncStore?.let { id -> syncRoute(id)?.let { return it } }
         if (phoneOpen) return phoneRoute()
-        if (orgOpen) orgRoute(device)?.let { return it }
+        if (orgOpen || administering) orgRoute(device)?.let { return it }
         approvalRoute(device)?.let { return it }
         val chosen = store ?: return storesRoute(device)
         // The store as it is now, since edits change its names; a store that
@@ -982,7 +1040,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     }
 
     /**
-     * The organization screen, or its settings or a team on top of it, while
+     * The organization screen, or its settings, a team or a section of the
+     * administration on top of it, while
      * the server device can answer for them: signed in, joined and with its
      * stores open; otherwise they close and `null` leads to the stores
      * screen. Without a load since the last lock it starts one, a request of
@@ -992,11 +1051,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun orgRoute(device: DeviceInterface?): Route? {
         if (device == null || !inOrganization(device)) {
             closeOrganization()
+            env.adminDesk.send(AdminEvent.Unavailable)
             return null
         }
+        // A new activity comes back to the administration, which outlives the one before.
+        orgOpen = true
+        administration.revealedRoute()?.let { return it }
         if (settingsEditing?.locks != env.locks) settingsEditing = null
         val known = organization
-        if (known != null && known.locks == env.locks) return shownOrganization(known, loading = false)
+        if (known?.org?.admin == false) env.adminDesk.send(AdminEvent.RoleLost)
+        if (known != null && known.locks == env.locks) return sectionRoute(known, device, waiting = false) ?: shownOrganization(known, loading = false)
         // A team belongs to the period it was opened in; a refresh keeps it.
         if (known?.locks != REFRESHING) teamOpen = null
         val before = env.locks
@@ -1014,7 +1078,19 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             result.onSuccess { (reading, _) -> settingsEditing = settingsEditing?.let { read(it, reading.org) } }
             render()
         }
-        return shownOrganization(known, loading = true)
+        return sectionRoute(known, device, waiting = true) ?: shownOrganization(known, loading = true)
+    }
+
+    /** Whether the administration is open, wherever it was opened. */
+    private val administering: Boolean get() = env.adminDesk.phase != AdminPhase.Closed
+
+    /** The open section of the administration, once the organization is `known` to have this phone's user as an admin. */
+    private fun sectionRoute(known: LoadedOrganization?, device: DeviceInterface, waiting: Boolean): Route? =
+        if (known?.org?.admin == true) administration.sectionRoute(device, waiting) else null
+
+    /** Has the next render read the organization again, which keeps what it shows until the answer arrives. */
+    private fun rereadOrganization() {
+        organization = organization?.copy(locks = REFRESHING)
     }
 
     /**
@@ -1106,6 +1182,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         settingsEditing = null
         teamOpen = null
         organization = null
+        administration.forget()
     }
 
     /** What `change` does to the organization on the screen, or `null` when it cannot be made there. */
@@ -1505,6 +1582,11 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
                 syncProblem = null
             }
             phoneOpen -> phoneOpen = false
+            orgOpen && administering -> {
+                env.adminDesk.send(AdminEvent.Back)
+                // The section was not in front yet, or the organization could not be read for it.
+                if (ui.route is Route.Organization) closeOrganization()
+            }
             // A change on its way is answered on the review.
             settingsEditing?.sending == true -> return
             settingsEditing?.review != null -> settingsEditing = settingsEditing?.copy(review = null)
@@ -1711,9 +1793,78 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Reads the organization again, keeping what the screen shows until the answer arrives. */
     fun refreshOrganization() {
         if (working || !orgOpen || settingsEditing?.review != null) return
-        organization = organization?.copy(locks = REFRESHING)
+        rereadOrganization()
         settingsEditing = settingsEditing?.copy(outcome = null)
         render()
+    }
+
+    /** Opens a section of the administration, which an admin finds on the organization screen. */
+    fun openAdmin(section: AdminSection) {
+        if (working || ui.route !is Route.Organization || organization?.org?.admin != true) return
+        administration.forget()
+        env.adminDesk.send(AdminEvent.Open(section))
+        render()
+    }
+
+    /** Lists the open section again. */
+    fun refreshAdmin() {
+        if (working) return
+        administration.refresh()
+        render()
+    }
+
+    /** Starts `action`, or asks first when it takes something away. A URL that cannot be a webhook's is refused here. */
+    fun askAdmin(action: AdminAction) {
+        if (working || env.adminDesk.phase !is AdminPhase.Listing) return
+        env.adminDesk.send { AdminEvent.Ask(action, it) }
+        val problem = (action as? AdminAction.SetWebhook)?.let { webhookUrlProblem(it.url) }
+        if (problem != null) {
+            env.adminDesk.send { AdminEvent.Answered(AdminAnswer.Refused(AdminMessage(env.text(problem), Tone.ERROR)), it) }
+        }
+        sendAdmin()
+    }
+
+    fun confirmAdmin() {
+        if (working) return
+        env.adminDesk.send(AdminEvent::Confirm)
+        sendAdmin()
+    }
+
+    /** Sends the action the desk holds as on its way, if any. */
+    private fun sendAdmin() {
+        val device = env.device
+        if (device == null || env.adminDesk.phase !is AdminPhase.Sending) return render()
+        administration.sendingRoute()?.let { ui = MainUi(route = it) }
+        administration.send(device, organization?.org?.name.orEmpty())
+    }
+
+    fun dismissAdmin() = toAdmin(AdminEvent.Dismiss)
+
+    /** Acknowledges that a secret was lost. */
+    fun dismissLost() = toAdmin(AdminEvent.DismissLost)
+
+    /** The admin kept the secret, which leaves the phone's memory. */
+    fun kept() = toAdmin(AdminEvent.Kept)
+
+    private fun toAdmin(event: AdminEvent) {
+        if (working) return
+        env.adminDesk.send(event)
+        render()
+    }
+
+    /** The secret in front, while it may leave the screen; the managed configuration may have changed since it was revealed. */
+    private fun copyable(): Route.Revealed? = (ui.route as? Route.Revealed)?.takeIf { !working && it.copyAllowed && env.managed.allowCopy }
+
+    fun copyRevealed() {
+        val secret = copyable() ?: return
+        val device = env.device ?: return
+        env.copy(secret.value, device.clipboardSeconds(env.managed.clipboardSeconds().toUInt()).toInt())
+    }
+
+    /** Passes an invitation on; the other secrets have no text to share. */
+    fun shareRevealed() {
+        val text = copyable()?.share ?: return
+        env.share(text, env.text(R.string.invitation_share_title))
     }
 
     /**
@@ -1724,7 +1875,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         if (working || !orgOpen) return
         settingsOpen = true
         settingsEditing = null
-        organization = organization?.copy(locks = REFRESHING)
+        rereadOrganization()
         render()
     }
 

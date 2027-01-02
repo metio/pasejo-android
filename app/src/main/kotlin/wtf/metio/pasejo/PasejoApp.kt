@@ -69,6 +69,9 @@ class PasejoApp : Application() {
      */
     @Volatile
     var orgReport: OrgChangeReport? = null
+
+    /** The organization's administration, kept here for the same reasons; the lock takes its secrets. */
+    val adminDesk = AdminDesk(::locks)
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
 
@@ -305,6 +308,7 @@ class PasejoApp : Application() {
         main.removeCallbacks(expire)
         clock.lock()
         lockCount.incrementAndGet()
+        adminDesk.send(AdminEvent.Locked)
         val current = device
         locker.execute {
             current?.lock()
@@ -340,6 +344,7 @@ class PasejoApp : Application() {
         runCatching { device?.signOut() }
         device = null
         orgReport = null
+        adminDesk.send(AdminEvent.Forgotten)
         policy = null
         restoreError = null
         states.delete()

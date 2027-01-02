@@ -7,6 +7,7 @@ import wtf.metio.pasejo.core.ArchiveExport
 import wtf.metio.pasejo.core.ArchiveSink
 import wtf.metio.pasejo.core.AuditPageView
 import wtf.metio.pasejo.core.AuditVerification
+import wtf.metio.pasejo.core.InvitationState
 import wtf.metio.pasejo.core.InvitationToken
 import wtf.metio.pasejo.core.InvitationView
 import wtf.metio.pasejo.core.OfflineReadPeriod
@@ -16,6 +17,7 @@ import wtf.metio.pasejo.core.ReviewView
 import wtf.metio.pasejo.core.RotationView
 import wtf.metio.pasejo.core.ScimToken
 import wtf.metio.pasejo.core.ScimTokenView
+import wtf.metio.pasejo.core.UserName
 import wtf.metio.pasejo.core.WebhookSet
 import wtf.metio.pasejo.core.WebhookView
 import wtf.metio.pasejo.core.DeviceApproval
@@ -119,6 +121,11 @@ fun match(name: String, confirm: Boolean = false) =
  * waits for approval. Ops reads the store `s1`, Bob's grant on it expired
  * at 500 ms.
  */
+/** The fixed values of every invitation; the fingerprint is that of the genesis hash, which holds both characters base64url adds. */
+val ORG_ID = "0a".repeat(16)
+val GENESIS = "-_Aa" + "A".repeat(39)
+const val FINGERPRINT = "fbf01a00 00000000 00000000 00000000 00000000"
+
 fun orgView() = OrgAdminView(
     org = "org-1",
     name = "Acme",
@@ -489,13 +496,48 @@ class FakeDevice : DeviceInterface {
     override fun accountAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
     override fun changeKeysAttested(identity: DecryptionIdentity, agreementChain: List<ByteArray>) = unused()
     override fun classicKeyExchange(): String? = unused()
-    override fun createInvitation(): InvitationToken = unused()
-    override fun createScimToken(): ScimToken = unused()
+
+    /** The invitations, SCIM tokens and webhook the server holds, and how often each call for them was made. */
+    val invitationList = mutableListOf<InvitationView>()
+    val scimList = mutableListOf<ScimTokenView>()
+    var hook: WebhookView? = null
+    val adminCalls = mutableListOf<String>()
+
+    /** Why the administration calls fail, and why they do once the server acted. */
+    var adminError: Throwable? = null
+    var adminAnswerLost: Throwable? = null
+
+    /** What happens at the server while an administration call runs. */
+    var onAdmin: () -> Unit = {}
+
+    /** Every secret the server answered, to see what becomes of its bytes. */
+    val answered = mutableListOf<ByteArray>()
+
+    private fun <T> admin(name: String, work: () -> T): T {
+        call(name)
+        adminCalls += name
+        onAdmin()
+        adminError?.let { throw it }
+        return work().also { adminAnswerLost?.let { throw it } }
+    }
+
+    private fun secret(prefix: String) = (prefix + "${answered.size}".repeat(43)).encodeToByteArray().also(answered::add)
+
+    override fun createInvitation(): InvitationToken = admin("createInvitation") {
+        val id = "invitation-${invitationList.size + 1}"
+        invitationList += InvitationView(id, UserName("user-alice", "Alice", ""), 100u, 700u, null, null, InvitationState.OPEN)
+        InvitationToken(id, secret("pasejo-invite-"), 700u, ORG_ID, GENESIS, FINGERPRINT)
+    }
+    override fun createScimToken(): ScimToken = admin("createScimToken") {
+        val id = "scim-${scimList.size + 1}"
+        scimList += ScimTokenView(id, 100u)
+        ScimToken(id, secret("pasejo-scim-"))
+    }
     override fun createStore(label: String): StoreView = unused()
     override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
     override fun emergencySignIn(userVerified: Boolean): ULong = unused()
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
-    override fun invitations(): List<InvitationView> = unused()
+    override fun invitations(): List<InvitationView> = admin("invitations") { invitationList.toList() }
     override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
     override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
     override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
@@ -504,19 +546,35 @@ class FakeDevice : DeviceInterface {
     override fun purgeStore(store: String, identity: DecryptionIdentity?): PurgeResult = unused()
 
     override fun rekeyStore(store: String): ULong = unused()
-    override fun removeWebhook() = unused()
+    override fun removeWebhook() = admin("removeWebhook") {
+        hook ?: throw MobileException.NotFound()
+        hook = null
+    }
     override fun requirePostQuantumTls(required: Boolean) = unused()
     override fun reviews(): List<ReviewView> = unused()
-    override fun revokeInvitation(invitation: String) = unused()
-    override fun revokeScimToken(tokenId: String) = unused()
-    override fun rotateWebhook(): ByteArray = unused()
+    override fun revokeInvitation(invitation: String) = admin("revokeInvitation") {
+        val index = invitationList.indexOfFirst { it.invitation == invitation && it.state == InvitationState.OPEN }
+        if (index < 0) throw MobileException.NotFound()
+        invitationList[index] = invitationList[index].copy(state = InvitationState.REVOKED)
+    }
+    override fun revokeScimToken(tokenId: String) = admin("revokeScimToken") {
+        if (!scimList.removeIf { it.tokenId == tokenId }) throw MobileException.NotFound()
+    }
+    override fun rotateWebhook(): ByteArray = admin("rotateWebhook") {
+        hook = hook?.copy(rotated = 200u) ?: throw MobileException.NotFound()
+        secret("")
+    }
     override fun rotation(store: String, user: String): RotationView = unused()
     override fun runStoreActions(store: String?, identity: DecryptionIdentity?): List<ActionOutcome> = unused()
-    override fun scimTokens(): List<ScimTokenView> = unused()
-    override fun setWebhook(url: String): WebhookSet = unused()
+    override fun scimTokens(): List<ScimTokenView> = admin("scimTokens") { scimList.toList() }
+    override fun setWebhook(url: String): WebhookSet = admin("setWebhook") {
+        val created = hook == null
+        hook = hook?.copy(url = url) ?: WebhookView(url, 100u, 100u)
+        WebhookSet(url, if (created) secret("") else null)
+    }
     override fun verifyAccountAudit(): AuditVerification = unused()
     override fun verifyOrgAudit(): AuditVerification = unused()
-    override fun webhook(): WebhookView? = unused()
+    override fun webhook(): WebhookView? = admin("webhook") { hook }
     override fun recoverOrg(identity: ByteArray): List<RecoveredStore> = unused()
     override fun workloadNotices(change: OrgChange): List<WorkloadNotice> = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
@@ -1341,6 +1399,9 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     var saved: String? = null
     override var locks = 0
 
+    /** What PasejoApp keeps for the whole app and tells of a lock. */
+    open val adminDesk = AdminDesk { locks }
+
     /** Whether a request's work runs right now. */
     var inRequest = false
 
@@ -1351,6 +1412,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
     override fun lock() {
         periodOpen = false
         locks++
+        adminDesk.send(AdminEvent.Locked)
         device?.lock()
         vault.lock()
     }
@@ -1403,7 +1465,7 @@ open class FakePlatform(override var device: DeviceInterface?, vararg files: Sto
 }
 
 /** The main screen's environment over the shared fake app. */
-class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakePlatform(device, *files), MainEnvironment {
+open class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakePlatform(device, *files), MainEnvironment {
     val copied = mutableListOf<String>()
     var createError: Throwable? = null
 
@@ -1446,6 +1508,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
 
     override fun reset() {
         keysDeleted = true
+        adminDesk.send(AdminEvent.Forgotten)
         forgotten = device as? FakeDevice ?: forgotten
         device = null
         vault.forget(pendingRepositories)
@@ -1473,6 +1536,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     }
     override fun forgetServer() {
         resetInsideRequest = inRequest
+        adminDesk.send(AdminEvent.Forgotten)
         forgotten = device as? FakeDevice ?: forgotten
         device = null
     }
@@ -1528,6 +1592,13 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         if (request) requestsStarted++
     }
     override var orgReport: OrgChangeReport? = null
+    override val adminDesk get() = super.adminDesk
+
+    /** What was shared with another app, in order. */
+    val shared = mutableListOf<String>()
+    override fun share(text: String, title: String) {
+        shared += text
+    }
 
     /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
     var confirmation: Result<Unit>? = Result.success(Unit)
