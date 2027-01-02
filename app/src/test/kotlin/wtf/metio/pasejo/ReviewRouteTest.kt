@@ -10,8 +10,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import wtf.metio.pasejo.core.GrantHolder
+import wtf.metio.pasejo.core.GrantView
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.ReviewDecision
+import wtf.metio.pasejo.core.StoreRoleKind
 
 /** Opening, reading and leaving the access reviews, deciding in one and opening another. */
 class ReviewRouteTest {
@@ -159,9 +161,9 @@ class ReviewRouteTest {
         assertEquals("review-2", shown.row.review)
         assertEquals(env.text(R.string.review_opened), shown.notice)
         assertTrue(device.outsideCalls.none { it == "openReview" })
+        assertEquals("read again for the grants made meanwhile", 2, device.reviewLoads)
         model.back()
         assertEquals(setOf("review-1", "review-2"), list.board!!.reviews.map { it.review }.toSet())
-        assertEquals(1, device.reviewLoads)
     }
 
     @Test
@@ -184,6 +186,120 @@ class ReviewRouteTest {
         model.submitReview()
         env.finishAll()
         assertEquals(env.text(R.string.review_maybe_opened, env.describe(lost)), form.problem)
+    }
+
+    @Test
+    fun aReviewOpenedDespiteALostAnswerIsInTheList() {
+        filled()
+        val lost = MobileException.Network("down")
+        device.reviewLost = lost
+        model.submitReview()
+        env.finishAll()
+        assertEquals(env.text(R.string.review_maybe_opened, env.describe(lost)), form.problem)
+        assertFalse(form.sending)
+        model.back()
+        assertEquals(setOf("review-1", "review-2"), list.board!!.reviews.map { it.review }.toSet())
+    }
+
+    @Test
+    fun goingBackBeforeALostAnswerStillReadsTheList() {
+        filled()
+        device.reviewLost = MobileException.Network("down")
+        model.submitReview()
+        model.back()
+        env.finishAll()
+        assertEquals(setOf("review-1", "review-2"), list.board!!.reviews.map { it.review }.toSet())
+    }
+
+    @Test
+    fun aListThatCannotBeReadAfterALostAnswerSaysSo() {
+        filled()
+        device.reviewLost = MobileException.Network("down")
+        device.reviewsError = MobileException.Network("down")
+        model.submitReview()
+        env.finishAll()
+        assertNotNull(form.problem)
+        model.back()
+        assertNotNull(list.problem)
+    }
+
+    @Test
+    fun aRefusedReviewDoesNotReadTheListAgain() {
+        filled()
+        device.reviewRefusal = MobileException.Refused("no")
+        model.submitReview()
+        env.finishAll()
+        assertEquals(1, device.reviewLoads)
+    }
+
+    /** Grants `s1` to Carol, which the loaded list does not know. */
+    private fun grantMeanwhile(): GrantHolder {
+        val carol = GrantHolder.User("user-carol")
+        device.adminView = device.adminView.run {
+            copy(stores = stores.map { if (it.store == "s1") it.copy(grants = it.grants + GrantView(carol, StoreRoleKind.READER, null)) else it })
+        }
+        return carol
+    }
+
+    @Test
+    fun aGrantMadeAfterTheListWasReadIsNotCalledRemoved() {
+        filled()
+        model.toggleReviewer("user-alice")
+        val carol = grantMeanwhile()
+        model.submitReview()
+        env.finish()
+        assertFalse("while the list is read again", shown.row.items.single { it.holder == carol }.gone)
+        assertTrue(shown.sending)
+        env.finishAll()
+        assertFalse(shown.sending)
+        assertEquals(env.text(R.string.review_opened), shown.notice)
+        assertTrue(shown.row.items.single { it.holder == carol }.decidable)
+    }
+
+    @Test
+    fun aGrantMadeMeanwhileIsNotCalledRemovedWhenTheListCannotBeReadAgain() {
+        filled()
+        val carol = grantMeanwhile()
+        device.reviewsError = MobileException.Network("down")
+        model.submitReview()
+        env.finishAll()
+        assertEquals("review-2", shown.row.review)
+        assertFalse(shown.row.items.single { it.holder == carol }.gone)
+    }
+
+    @Test
+    fun aRevokeWhoseAnswerWasLostShowsAndCanBeTakenBack() {
+        reviews()
+        model.showReview("review-1")
+        model.decide("review-1", bob, ReviewDecision.KEEP)
+        env.finishAll()
+        val lost = MobileException.Network("down")
+        device.reviewLost = lost
+        model.decide("review-1", bob, ReviewDecision.REVOKE)
+        env.finishAll()
+        assertEquals(env.describe(lost), shown.problem)
+        assertEquals(ReviewDecision.REVOKE, shown.row.items.last().decision)
+        device.reviewLost = null
+        model.decide("review-1", bob, ReviewDecision.KEEP)
+        env.finishAll()
+        assertEquals(ReviewDecision.KEEP, device.reviewViews.single().items.last().decision)
+    }
+
+    @Test
+    fun theDecisionOnTheScreenCanBeSentAgainWhenTheReviewsCannotBeRead() {
+        reviews()
+        model.showReview("review-1")
+        model.decide("review-1", bob, ReviewDecision.KEEP)
+        env.finishAll()
+        device.reviewLost = MobileException.Network("down")
+        device.reviewsError = MobileException.Network("down")
+        model.decide("review-1", bob, ReviewDecision.REVOKE)
+        env.finishAll()
+        assertEquals("the reading is the old one", ReviewDecision.KEEP, shown.row.items.last().decision)
+        device.reviewLost = null
+        model.decide("review-1", bob, ReviewDecision.KEEP)
+        env.finishAll()
+        assertEquals(ReviewDecision.KEEP, device.reviewViews.single().items.last().decision)
     }
 
     @Test

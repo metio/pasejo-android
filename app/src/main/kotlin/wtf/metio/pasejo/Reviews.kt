@@ -7,6 +7,7 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.TimeZone
 import wtf.metio.pasejo.core.GrantHolder
+import wtf.metio.pasejo.core.GrantView
 import wtf.metio.pasejo.core.OrgAdminView
 import wtf.metio.pasejo.core.ReviewDecision
 import wtf.metio.pasejo.core.ReviewItemView
@@ -184,3 +185,16 @@ fun reviewBoardOf(reviews: List<ReviewView>, view: OrgAdminView, labels: Map<Str
         you = you,
     )
 }
+
+/**
+ * The organization with the grants `opened` lists and this view lacks. The
+ * server lists every grant of the store in a review it has just opened, so
+ * these were made after the view was read.
+ */
+fun OrgAdminView.withGrantsOf(opened: ReviewView): OrgAdminView = copy(
+    stores = stores.map { store ->
+        if (store.store != opened.store) return@map store
+        val known = store.grants.map { it.holder }.toSet()
+        store.copy(grants = store.grants + opened.items.filter { it.holder !in known }.map { GrantView(it.holder, it.role, null) })
+    },
+)

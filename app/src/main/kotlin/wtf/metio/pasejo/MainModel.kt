@@ -1192,15 +1192,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * The screen for [reviewPlace] over what the last load left. A review
      * the server no longer lists, and the form once no store is left to
-     * open a review of, lead back to the list.
+     * open a review of, lead back to the list. Neither takes a choice while
+     * the reviews load.
      */
-    private fun shownReviews(known: LoadedReviews?, loading: Boolean, sending: Boolean = false): Route {
+    private fun shownReviews(known: LoadedReviews?, loading: Boolean): Route {
         val board = known?.reading?.let { reviewBoardOf(it.reviews, it.view, it.labels, it.self, env.now()) }
         when (val place = reviewPlace) {
             is ReviewPlace.Shown -> board?.reviews?.firstOrNull { it.review == place.review }
-                ?.let { return Route.Review(it, place.problem, place.notice, sending) }
+                ?.let { return Route.Review(it, place.problem, place.notice, sending = loading) }
             is ReviewPlace.Opening -> if (board != null && board.openable.isNotEmpty()) {
-                return Route.OpenReview(board.openable, board.reviewers, place.draft.within(board), place.problem, sending)
+                return Route.OpenReview(board.openable, board.reviewers, place.draft.within(board), place.problem, sending = loading)
             }
             ReviewPlace.Listed, null -> {}
         }
@@ -1844,8 +1845,13 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /** Reads the access reviews again, keeping what the list shows until the answer arrives. */
     fun refreshReviews() {
         if (working || reviewPlace != ReviewPlace.Listed) return
-        reviews = reviews?.copy(locks = REFRESHING)
+        readReviewsAgain()
         render()
+    }
+
+    /** Has the next render read the access reviews, which keep what they show until the answer arrives. */
+    private fun readReviewsAgain() {
+        reviews = reviews?.copy(locks = REFRESHING)
     }
 
     fun showReview(review: String) {
@@ -1880,7 +1886,8 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Opens the review and shows it. The server offers no way to close a
      * review, so an attempt whose answer was lost says that the review may
-     * be open all the same.
+     * be open all the same. Unless the server refused, the list is read
+     * again: it lacks the new review or the grants made since it was read.
      */
     fun submitReview() {
         if (working) return
@@ -1898,6 +1905,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         ui = MainUi(route = shown.copy(problem = null, sending = true))
         work({ env.persisting { device.openReview(store, reviewers, dueOf(day).toULong()) } }) { result ->
             result.onSuccess { replaceReview(before, it) }
+            if (result.exceptionOrNull()?.let(::refuses) != true) readReviewsAgain()
             // Going back meanwhile gave the form up. A lock did not, and the form would open a second review.
             if (reviewPlace === place) {
                 reviewPlace = result.fold(
@@ -1915,7 +1923,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Records the person's decision on the grant of `holder`. A revoke
      * leaves the grant in place until an admin runs the pending actions,
-     * which the notice says.
+     * which the notice says. An answer that was lost leaves open what the
+     * server recorded, so the reviews are read again, and while that fails
+     * the decision on the screen can be sent once more.
      */
     fun decide(review: String, holder: GrantHolder, decision: ReviewDecision) {
         if (working) return
@@ -1923,11 +1933,11 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         val device = env.device ?: return
         val shown = ui.route as? Route.Review ?: return
         val item = shown.row.items.firstOrNull { it.holder == holder } ?: return
-        if (!item.decidable || item.decision == decision) return
+        if (!item.decidable || (item.decision == decision && reviews?.problem == null)) return
         val before = env.locks
         ui = MainUi(route = shown.copy(problem = null, notice = null, sending = true))
         work({ env.persisting { device.decideReview(review, holder, decision) } }) { result ->
-            result.onSuccess { replaceReview(before, it) }
+            result.onSuccess { replaceReview(before, it) }.onFailure { if (!refuses(it)) readReviewsAgain() }
             if (reviewPlace === place) {
                 reviewPlace = result.fold(
                     { ReviewPlace.Shown(review, notice = if (decision == ReviewDecision.REVOKE) env.text(R.string.review_revoke_pending) else null) },
@@ -1942,7 +1952,9 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     private fun replaceReview(locks: Int, answer: ReviewView) {
         val known = reviews?.takeIf { it.locks == locks } ?: return
         val reading = known.reading ?: return
-        reviews = known.copy(reading = reading.copy(reviews = reading.reviews.filter { it.review != answer.review } + answer))
+        val others = reading.reviews.filter { it.review != answer.review }
+        val opened = others.size == reading.reviews.size
+        reviews = known.copy(reading = reading.copy(reviews = others + answer, view = if (opened) reading.view.withGrantsOf(answer) else reading.view))
     }
 
     private fun describeReview(refused: Int, error: Throwable): String {

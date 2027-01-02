@@ -430,6 +430,9 @@ class FakeDevice : DeviceInterface {
 
     /** What [openReview] and [decideReview] throw while it is set, before they change anything. */
     var reviewRefusal: Throwable? = null
+
+    /** What [openReview] and [decideReview] throw while it is set, after they changed the reviews: an answer that was lost. */
+    var reviewLost: Throwable? = null
     var reviewLoads = 0
 
     /** The reviews opened, as store, reviewers and due time. */
@@ -457,6 +460,7 @@ class FakeDevice : DeviceInterface {
             items = grants.map { ReviewItemView(it.holder, "", it.role, null, null) },
         )
         reviewViews = reviewViews + opened
+        reviewLost?.let { throw it }
         return opened
     }
     override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView {
@@ -467,6 +471,7 @@ class FakeDevice : DeviceInterface {
         val items = known.items.map { if (it.holder == holder) it.copy(decision = decision, decidedBy = ALICE) else it }
         val decided = known.copy(items = items, complete = items.all { it.decision != null })
         reviewViews = reviewViews.map { if (it.review == review) decided else it }
+        reviewLost?.let { throw it }
         return decided
     }
 
