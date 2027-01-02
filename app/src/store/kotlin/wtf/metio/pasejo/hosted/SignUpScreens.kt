@@ -59,6 +59,7 @@ fun SignUpContent(ui: SignUpUi, model: SignUpModel) = when (ui) {
         onKept = model::codesKept,
     )
     is SignUpUi.Found -> FoundScreen(ui, model::found, model::requestAccess, model::back)
+    is SignUpUi.FoundingWaits -> FoundingWaitsScreen(ui, model::finishFounding, model::back)
     is SignUpUi.Request -> RequestScreen(ui, model::sendRequest, model::cancelRequest)
     is SignUpUi.Done -> DoneScreen(ui, model::done)
 }
@@ -205,6 +206,24 @@ fun FoundScreen(ui: SignUpUi.Found, onFound: (String) -> Unit, onRequest: () -> 
                     modifier = Modifier.fillMaxWidth().testTag("sign-up-found"),
                 ) { Text(stringResource(R.string.action_sign_up_found)) }
             }
+        }
+        OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
+            Text(stringResource(R.string.action_later))
+        }
+    }
+
+/**
+ * A founding that is not settled, as after a lost answer or after the app
+ * ended during the request. The name is fixed, since the server may hold
+ * the organization under it already. "Later" keeps the founding waiting.
+ */
+@Composable
+fun FoundingWaitsScreen(ui: SignUpUi.FoundingWaits, onFinish: () -> Unit, onLater: () -> Unit) =
+    Page(title = stringResource(R.string.sign_up_found_title)) {
+        Text(stringResource(R.string.sign_up_founding_waits, ui.name), style = MaterialTheme.typography.bodyMedium)
+        if (ui.problem != null) Notice(ui.problem, Tone.ERROR, Icons.Filled.Warning)
+        Button(onClick = onFinish, modifier = Modifier.fillMaxWidth().testTag("sign-up-finish-founding")) {
+            Text(stringResource(R.string.action_sign_up_finish_founding))
         }
         OutlinedButton(onClick = onLater, modifier = Modifier.fillMaxWidth().testTag("sign-up-later")) {
             Text(stringResource(R.string.action_later))

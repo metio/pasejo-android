@@ -309,7 +309,9 @@
     <string name="invalid_server_path">서버 주소에는 경로나 쿼리 없이 서버만 지정해야 합니다.</string>
     <string name="invalid_organization">조직이 올바른 식별자가 아닙니다. 오타가 있는지 확인하세요.</string>
     <string name="invalid_genesis">조직 지문이 올바르지 않습니다. 오타가 있는지 확인하세요.</string>
+    <string name="invalid_fingerprint_mismatch">서버의 조직이 이 지문이 가리키는 조직이 아닙니다. 어떤 조직에도 참여하지 않았습니다. 관리자에게 조직과 지문을 확인하세요.</string>
     <string name="invalid_other_organization">이 기기는 이미 다른 조직에 속해 있습니다.</string>
+    <string name="invalid_organization_name">조직 이름이 너무 깁니다. 더 짧은 이름을 선택하세요.</string>
     <string name="invalid_not_joined">이 기기는 아직 조직에 가입하지 않았습니다.</string>
     <string name="invalid_not_approved">조직에서 아직 이 기기를 승인하지 않았습니다.</string>
     <string name="invalid_no_sign_in">진행 중인 로그인이 없습니다. 로그인을 다시 시작하세요.</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">허용되는 가장 오래된 pasejo 릴리스</string>
     <string name="restriction_min_client_version_description">값을 읽을 수 있는 가장 오래된 릴리스이며 YYYY.M.D 형식으로 씁니다.</string>
     <string name="error_outdated">이 조직은 더 새로운 pasejo를 사용합니다. 앱을 업데이트하세요.</string>
+    <string name="error_server_outdated">이 서버는 너무 오래되어 저장소의 키를 변경할 수 없습니다. 서버 운영자가 업그레이드해야 합니다. 아무것도 변경되지 않았습니다.</string>
     <string name="policy_denied">%1$s %2$s</string>
     <string name="policy_forbidden">정책 %1$s에 따라 금지되어 있습니다.</string>
     <string name="policy_limit">정책 %1$s은(는) 최대 %2$d초까지 허용합니다.</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">패스키와 계정을 만드는 중…</string>
     <string name="sign_up_confirming">계정이 있는지 확인하는 중…</string>
     <string name="sign_up_founding">조직을 만드는 중…</string>
+    <string name="sign_up_founding_waits">조직 %1$s 만들기가 끝나지 않았습니다. 서버에 이미 있을 수 있습니다. 완료해도 두 번째 조직이 만들어지지 않습니다.</string>
     <string name="sign_up_no_passkeys">%1$s에서는 이 앱의 패스키로 계정을 만들 수 없습니다.</string>
     <string name="sign_up_not_written">passkeys 저장소를 쓸 수 없어 계정이 만들어지지 않았습니다.</string>
     <string name="sign_up_pending">패스키가 저장되어 계정을 기다리고 있습니다. 서버는 %1$s까지 받습니다.</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">조직을 만들려면 호스팅 서비스 구독이 필요합니다. 앱에서 구독하는 기능은 아직 없습니다.</string>
     <string name="sign_up_organization">조직 이름</string>
     <string name="action_sign_up_found">조직 만들기</string>
+    <string name="action_sign_up_finish_founding">완료하기</string>
     <string name="action_later">나중에</string>
     <string name="sign_up_done_title">완료</string>
     <string name="sign_up_done">%1$s이(가) 만들어졌고 이 휴대전화가 첫 번째 기기입니다. 잠금을 해제해 저장소를 여세요.</string>
@@ -493,6 +498,7 @@
     <string name="account_title">내 계정</string>
     <string name="account_pending">%1$s용 패스키가 저장되어 계정을 기다리고 있습니다.</string>
     <string name="account_no_organization">%1$s의 계정에는 아직 조직이 없습니다.</string>
+    <string name="account_founding_waits">%2$s에서 조직 %1$s 만들기가 끝나지 않았습니다. 서버에 이미 있을 수 있습니다. 처음부터 다시 시작하면 이 휴대전화에서 그 조직을 포기합니다.</string>
     <string name="founding_checking">계정으로 조직을 만들 수 있는지 확인하는 중…</string>
     <string name="founding_forbidden">이 서버에서는 계정으로 조직을 만들 수 없습니다. 기존 조직의 관리자에게 추가를 요청하거나, 서버 운영자에게 조직을 만들 수 있게 해 달라고 요청하세요.</string>
     <string name="founding_request_intro">이 서비스는 얼리 액세스 중입니다. 조직은 초대로만 만들 수 있습니다. 얼리 액세스를 요청하면 운영자가 계정에 조직 생성을 허용합니다.</string>
@@ -505,6 +511,9 @@
     <string name="founding_note_too_long">메모는 최대 %1$d자까지 쓸 수 있습니다.</string>
     <string name="founding_note_control">메모는 제어 문자 없이 한 줄로 쓰세요.</string>
     <string name="founding_no_requests">이 서버는 얼리 액세스 요청을 받지 않습니다.</string>
+    <string name="founding_waiting">이 휴대전화에서 조직 만들기가 끝나지 않아 다른 조직에 참여할 수 없습니다. 그 조직을 포기하려면 서버 잊기를 선택하세요.</string>
+    <string name="founding_other_account">다른 계정이 이 조직을 만들기 시작했습니다. 완료하려면 그 계정으로 로그인하세요. 아무것도 전송되지 않았습니다.</string>
+    <string name="founding_clock_set_back">조직을 만들기 시작할 때 이 휴대전화의 시계가 앞서 있어 아무것도 만들어지지 않았습니다. 날짜와 시간을 확인한 다음 다시 만드세요.</string>
     <string name="keys_files_unseal_description">이 휴대전화의 저장소 파일 키를 엽니다</string>
     <string name="keys_rotate_seal_description">화면 잠금으로 이 휴대전화의 새 저장소 파일 키를 봉인합니다</string>
     <string name="key_rotate">키 교체</string>
@@ -770,4 +779,6 @@
     <string name="admin_invalid_link">기기의 승인 코드가 아닙니다.</string>
     <string name="admin_not_member">이 기기의 소유자는 아직 조직의 구성원이 아닙니다.</string>
     <string name="admin_attestation">이 기기는 조직이 요구하는 키 보호를 증명하지 않습니다.</string>
+    <string name="admin_rotating_device">이 휴대전화는 저장소의 새 키를 열 수 없습니다. 이 휴대전화의 키가 양자 내성이 아니거나 정책에서 제외되었습니다. 아무것도 변경되지 않았습니다.</string>
+    <string name="admin_recovery_recipient">저장소의 키를 조직의 복구 수신자용으로 암호화할 수 없습니다. 아무것도 변경되지 않았습니다.</string>
 </resources>

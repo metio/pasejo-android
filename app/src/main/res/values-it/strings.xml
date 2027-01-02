@@ -309,7 +309,9 @@
     <string name="invalid_server_path">L’indirizzo del server deve indicare solo il server, senza percorso né query.</string>
     <string name="invalid_organization">L’organizzazione non è un identificatore valido. Controlla che non ci siano errori di battitura.</string>
     <string name="invalid_genesis">L’impronta dell’organizzazione non è valida. Controlla che non ci siano errori di battitura.</string>
+    <string name="invalid_fingerprint_mismatch">L’organizzazione sul server non è quella indicata da questa impronta. Non è avvenuta alcuna adesione. Controlla l’organizzazione e l’impronta con un amministratore.</string>
     <string name="invalid_other_organization">Questo dispositivo appartiene già a un’altra organizzazione.</string>
+    <string name="invalid_organization_name">Il nome dell’organizzazione è troppo lungo. Scegline uno più corto.</string>
     <string name="invalid_not_joined">Questo dispositivo non è ancora entrato in un’organizzazione.</string>
     <string name="invalid_not_approved">L’organizzazione non ha ancora approvato questo dispositivo.</string>
     <string name="invalid_no_sign_in">Nessun accesso in corso. Avvia di nuovo l’accesso.</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">Versione di pasejo più vecchia consentita</string>
     <string name="restriction_min_client_version_description">La versione più vecchia che può leggere valori, scritta come AAAA.M.G.</string>
     <string name="error_outdated">Questa organizzazione usa un pasejo più recente. Aggiorna l’app.</string>
+    <string name="error_server_outdated">Questo server è troppo vecchio per cambiare le chiavi di un archivio. Il suo operatore deve aggiornarlo. Non è stato modificato nulla.</string>
     <string name="policy_denied">%1$s %2$s</string>
     <string name="policy_forbidden">Il criterio %1$s lo vieta.</string>
     <string name="policy_limit">Il criterio %1$s consente al massimo %2$d secondi.</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">Creo la passkey e l’account…</string>
     <string name="sign_up_confirming">Verifico se l’account esiste…</string>
     <string name="sign_up_founding">Creo l’organizzazione…</string>
+    <string name="sign_up_founding_waits">La creazione dell’organizzazione %1$s non è completata. Il server potrebbe averla già. Completarla non ne crea una seconda.</string>
     <string name="sign_up_no_passkeys">%1$s non consente di creare account con una passkey da questa app.</string>
     <string name="sign_up_not_written">Non è stato possibile scrivere l’archivio passkeys, quindi nessun account è stato creato.</string>
     <string name="sign_up_pending">Una passkey è salvata e attende il suo account. Il server la accetta fino alle %1$s.</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">Fondare un’organizzazione richiede un abbonamento al servizio ospitato. Sottoscriverlo dall’app non è ancora possibile.</string>
     <string name="sign_up_organization">Nome dell’organizzazione</string>
     <string name="action_sign_up_found">Crea l’organizzazione</string>
+    <string name="action_sign_up_finish_founding">Completa</string>
     <string name="action_later">Più tardi</string>
     <string name="sign_up_done_title">Pronto</string>
     <string name="sign_up_done">%1$s esiste, con questo telefono come primo dispositivo. Sblocca per aprire i suoi archivi.</string>
@@ -493,6 +498,7 @@
     <string name="account_title">Il tuo account</string>
     <string name="account_pending">Una passkey per %1$s è salvata e attende il suo account.</string>
     <string name="account_no_organization">Il tuo account su %1$s non ha ancora un’organizzazione.</string>
+    <string name="account_founding_waits">La creazione dell’organizzazione %1$s su %2$s non è completata. Il server potrebbe averla già. Ricominciare vi rinuncia su questo telefono.</string>
     <string name="founding_checking">Verifico se il tuo account può creare un’organizzazione…</string>
     <string name="founding_forbidden">Questo server non consente al tuo account di creare organizzazioni. Chiedi a un amministratore di un’organizzazione esistente di aggiungerti, oppure all’operatore del server di consentirti di crearne una.</string>
     <string name="founding_request_intro">Questo servizio è in accesso anticipato: le organizzazioni si creano su invito. Richiedi l’accesso anticipato e l’operatore permetterà al tuo account di crearne una.</string>
@@ -505,6 +511,9 @@
     <string name="founding_note_too_long">La nota può avere al massimo %1$d caratteri.</string>
     <string name="founding_note_control">Scrivi la nota su una sola riga, senza caratteri di controllo.</string>
     <string name="founding_no_requests">Questo server non accetta richieste di accesso anticipato.</string>
+    <string name="founding_waiting">Questo telefono non ha finito di creare un’organizzazione, quindi non può aderire a un’altra. Dimentica il server per rinunciare a quell’organizzazione.</string>
+    <string name="founding_other_account">Un altro account ha iniziato a creare questa organizzazione. Accedi con quell’account per completarla. Non è stato inviato nulla.</string>
+    <string name="founding_clock_set_back">L’orologio di questo telefono era avanti quando hai iniziato a creare l’organizzazione, quindi non è stato creato nulla. Controlla data e ora, poi creala di nuovo.</string>
     <string name="keys_files_unseal_description">Apri la chiave dei file di archivio di questo telefono</string>
     <string name="keys_rotate_seal_description">Sigilla la nuova chiave dei file di archivio di questo telefono con il blocco schermo</string>
     <string name="key_rotate">Sostituisci chiave</string>
@@ -770,4 +779,6 @@
     <string name="admin_invalid_link">Questo non è il codice di approvazione di un dispositivo.</string>
     <string name="admin_not_member">Il proprietario di questo dispositivo non è ancora membro dell’organizzazione.</string>
     <string name="admin_attestation">Questo dispositivo non dimostra la protezione delle chiavi richiesta dall’organizzazione.</string>
+    <string name="admin_rotating_device">Questo telefono non potrebbe aprire le nuove chiavi dell’archivio: la sua chiave non è post-quantistica oppure una policy la esclude. Non è stato modificato nulla.</string>
+    <string name="admin_recovery_recipient">Le chiavi dell’archivio non si possono cifrare per il destinatario di recupero dell’organizzazione. Non è stato modificato nulla.</string>
 </resources>

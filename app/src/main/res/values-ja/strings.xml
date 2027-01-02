@@ -309,7 +309,9 @@
     <string name="invalid_server_path">サーバーのアドレスにはパスやクエリを含めず、サーバーだけを指定してください。</string>
     <string name="invalid_organization">組織が有効な識別子ではありません。入力ミスがないか確認してください。</string>
     <string name="invalid_genesis">組織のフィンガープリントが無効です。入力ミスがないか確認してください。</string>
+    <string name="invalid_fingerprint_mismatch">サーバー上の組織は、このフィンガープリントが示す組織ではありません。どの組織にも参加していません。組織とフィンガープリントを管理者に確認してください。</string>
     <string name="invalid_other_organization">このデバイスはすでに別の組織に属しています。</string>
+    <string name="invalid_organization_name">組織名が長すぎます。短い名前にしてください。</string>
     <string name="invalid_not_joined">このデバイスはまだ組織に参加していません。</string>
     <string name="invalid_not_approved">組織はまだこのデバイスを承認していません。</string>
     <string name="invalid_no_sign_in">進行中のサインインはありません。もう一度サインインを開始してください。</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">許可する最も古い pasejo リリース</string>
     <string name="restriction_min_client_version_description">値を読み取れる最も古いリリース。YYYY.M.D の形式で指定します。</string>
     <string name="error_outdated">この組織は新しい pasejo を使用しています。アプリを更新してください。</string>
+    <string name="error_server_outdated">このサーバーは古いため、ストアの鍵を変更できません。サーバーの運用者がアップグレードする必要があります。何も変更されていません。</string>
     <string name="policy_denied">%1$s%2$s</string>
     <string name="policy_forbidden">ポリシー %1$s により禁止されています。</string>
     <string name="policy_limit">ポリシー %1$s で許可されるのは最大 %2$d 秒です。</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">パスキーとアカウントを作成しています…</string>
     <string name="sign_up_confirming">アカウントがあるか確認しています…</string>
     <string name="sign_up_founding">組織を作成しています…</string>
+    <string name="sign_up_founding_waits">組織 %1$s の作成が完了していません。サーバーにはすでに作成されている可能性があります。完了しても、2 つ目の組織は作成されません。</string>
     <string name="sign_up_no_passkeys">%1$s では、このアプリのパスキーでアカウントを作成できません。</string>
     <string name="sign_up_not_written">passkeys ストアを書き込めなかったため、アカウントは作成されていません。</string>
     <string name="sign_up_pending">パスキーが保存され、アカウントの作成を待っています。サーバーは %1$s まで受け付けます。</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">組織を作成するにはホスティングサービスのサブスクリプションが必要です。アプリからの購入はまだできません。</string>
     <string name="sign_up_organization">組織名</string>
     <string name="action_sign_up_found">組織を作成</string>
+    <string name="action_sign_up_finish_founding">完了する</string>
     <string name="action_later">後で</string>
     <string name="sign_up_done_title">完了</string>
     <string name="sign_up_done">%1$s を作成しました。このスマートフォンが最初のデバイスです。ロックを解除してストアを開いてください。</string>
@@ -493,6 +498,7 @@
     <string name="account_title">アカウント</string>
     <string name="account_pending">%1$s のパスキーが保存され、アカウントの作成を待っています。</string>
     <string name="account_no_organization">%1$s のアカウントにはまだ組織がありません。</string>
+    <string name="account_founding_waits">%2$s での組織 %1$s の作成が完了していません。サーバーにはすでに作成されている可能性があります。最初からやり直すと、このスマートフォンではその組織を取りやめます。</string>
     <string name="founding_checking">アカウントで組織を作成できるか確認しています…</string>
     <string name="founding_forbidden">このサーバーでは、あなたのアカウントは組織を作成できません。既存の組織の管理者に追加を依頼するか、サーバーの運用者に作成の許可を依頼してください。</string>
     <string name="founding_request_intro">このサービスはアーリーアクセス中です。組織は招待制で作成されます。アーリーアクセスをリクエストすると、運用者があなたのアカウントに組織の作成を許可します。</string>
@@ -505,6 +511,9 @@
     <string name="founding_note_too_long">メモは%1$d文字以内にしてください。</string>
     <string name="founding_note_control">メモは制御文字を使わず、1行で書いてください。</string>
     <string name="founding_no_requests">このサーバーはアーリーアクセスのリクエストを受け付けていません。</string>
+    <string name="founding_waiting">このスマートフォンでは組織の作成が完了していないため、別の組織に参加できません。作成中の組織を取りやめるには、サーバーを削除してください。</string>
+    <string name="founding_other_account">この組織の作成は別のアカウントが始めました。完了するには、そのアカウントでサインインしてください。何も送信されていません。</string>
+    <string name="founding_clock_set_back">組織の作成を始めたときにこのスマートフォンの時計が進んでいたため、何も作成されませんでした。日付と時刻を確認して、もう一度作成してください。</string>
     <string name="keys_files_unseal_description">この端末のストアファイルの鍵を開きます</string>
     <string name="keys_rotate_seal_description">この端末の新しいストアファイル用の鍵を画面ロックで封印します</string>
     <string name="key_rotate">鍵を置き換える</string>
@@ -770,4 +779,6 @@
     <string name="admin_invalid_link">これはデバイスの承認コードではありません。</string>
     <string name="admin_not_member">このデバイスの所有者はまだ組織のメンバーではありません。</string>
     <string name="admin_attestation">このデバイスは、組織が求める鍵の保護を証明していません。</string>
+    <string name="admin_rotating_device">このスマートフォンはストアの新しい鍵を開けません。このスマートフォンの鍵が耐量子ではないか、ポリシーで除外されています。何も変更されていません。</string>
+    <string name="admin_recovery_recipient">ストアの鍵を組織の復旧用受信者宛てに暗号化できません。何も変更されていません。</string>
 </resources>
