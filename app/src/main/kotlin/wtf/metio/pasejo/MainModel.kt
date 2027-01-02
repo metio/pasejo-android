@@ -190,6 +190,8 @@ sealed interface Route {
         val pending: List<PendingRow> = emptyList(),
         /** What became of the last pending device the person decided about. */
         val approvalNotice: String? = null,
+        /** Whether the audit screen can open: the server device is signed in and joined. */
+        val audit: Boolean = false,
     ) : Route
 
     /** The approval of a pending device of the person, with what they [typed]; [canScan] says whether the phone has a camera. */
@@ -335,6 +337,19 @@ sealed interface Route {
         val outcome: SettingsOutcome?,
     ) : Route
 
+    /**
+     * The audit trails the server keeps of the [organization] and of the
+     * signed-in [account], with the one of [tab] in front.
+     */
+    data class Audit(val tab: AuditTab, val organization: AuditChain, val account: AuditChain) : Route {
+        /** The trail in front. */
+        val chain: AuditChain
+            get() = when (tab) {
+                AuditTab.ORGANIZATION -> organization
+                AuditTab.ACCOUNT -> account
+            }
+    }
+
     /** A settings change to confirm; [sending] while the organization takes it. */
     data class SettingsReview(val review: wtf.metio.pasejo.SettingsReview, val sending: Boolean) : Route
 
@@ -439,7 +454,7 @@ data class MainUi(
         get() = route is Route.Entries || route is Route.Entry || route is Route.EditSecret || route is Route.Conflicts ||
             route is Route.AddFile || route is Route.CreateFile || route is Route.Recipients || route is Route.AddRecipient ||
             route is Route.Transfer || route is Route.BrowserSignIn || route is Route.ThisPhone || route is Route.Organization || route is Route.OrgTeam ||
-            route is Route.OrganizationSettings || route is Route.SettingsReview ||
+            route is Route.OrganizationSettings || route is Route.SettingsReview || route is Route.Audit ||
             route is Route.AddRepository || route is Route.Sync || route is Route.ApproveDevice ||
             (route as? Route.Setup)?.cancellable == true
 }
@@ -523,6 +538,9 @@ interface MainEnvironment : Platform {
      * main thread. Reads the device, so it is called while no request runs.
      */
     fun askServer(done: (Result<ServerInfo>) -> Unit)
+
+    /** Verifies audit trails beside [requests], so no screen waits for one. */
+    val audits: AuditLane
 
     /**
      * Signs `device` in with `passkey` of an open store file, as this app
@@ -635,6 +653,22 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
 
     /** The ID of the team open on top of the organization screen; unlike [orgOpen] it leaves with a lock. */
     private var teamOpen: String? = null
+
+    /** The trail in front while the audit screen is open, which survives a lock as [orgOpen] does; `null` while it is closed. */
+    private var auditTab: AuditTab? = null
+
+    /**
+     * The audit trails of [device], whose events were read after the
+     * [locks]th lock. What a verification says outlives a lock and the
+     * screen, since one may run through both.
+     */
+    private data class AuditTrails(val device: DeviceInterface, val locks: Int, val chains: Map<AuditTab, AuditChain> = emptyMap()) {
+        fun chain(tab: AuditTab) = chains[tab] ?: AuditChain()
+        fun with(tab: AuditTab, chain: AuditChain) = copy(chains = chains + (tab to chain))
+        fun withoutEvents(locks: Int = this.locks) = copy(locks = locks, chains = chains.mapValues { it.value.withoutEvents() })
+    }
+
+    private var auditTrails: AuditTrails? = null
 
     /** Why the device's last join failed while store files were listed; the join runs again only when asked. */
     private var joinProblem: Throwable? = null
@@ -765,6 +799,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             teamOpen = null
             approval = null
             decided = null
+            auditTrails = auditTrails?.withoutEvents()
         }
         val device = env.device
         val error = env.restoreError
@@ -889,12 +924,16 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
      * store files open without the server, so they stay reachable and the
      * sign-in is offered beside them.
      */
-    private fun signedOut(device: DeviceInterface): Route = when {
-        passkeyRefused -> Route.BrowserSignIn(device.serverUrl()).also { if (!env.unlocked()) forgetEdits() }
-        // A form of the server's store leaves with the session, as with a lock.
-        env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl()).also { forgetEdits() }
-        !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
-        else -> openRoute(device)
+    private fun signedOut(device: DeviceInterface): Route {
+        // The next sign-in may be another account's.
+        auditTrails = null
+        return when {
+            passkeyRefused -> Route.BrowserSignIn(device.serverUrl()).also { if (!env.unlocked()) forgetEdits() }
+            // A form of the server's store leaves with the session, as with a lock.
+            env.vault.files.listed().isEmpty() -> Route.SignIn(device.serverUrl()).also { forgetEdits() }
+            !env.unlocked() -> Route.FilesLocked(env.keyTier, signIn = true).also { forgetEdits() }
+            else -> openRoute(device)
+        }
     }
 
     /**
@@ -912,6 +951,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         syncStore?.let { id -> syncRoute(id)?.let { return it } }
         if (phoneOpen) return phoneRoute()
         if (orgOpen) orgRoute(device)?.let { return it }
+        auditRoute(device)?.let { return it }
         approvalRoute(device)?.let { return it }
         val chosen = store ?: return storesRoute(device)
         // The store as it is now, since edits change its names; a store that
@@ -1106,6 +1146,116 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         settingsEditing = null
         teamOpen = null
         organization = null
+    }
+
+    /** Whether the server can be asked for audit trails, which needs no open store. */
+    private fun audited(device: DeviceInterface?) = device != null && device.signedIn() && joined(device)
+
+    /**
+     * The audit screen, while the server can be asked for the trails;
+     * otherwise it closes and `null` leads to the screen below. The trail in
+     * front is read once after every unlock, and a failed read is not
+     * repeated until asked.
+     */
+    private fun auditRoute(device: DeviceInterface?): Route? {
+        val tab = auditTab ?: return null
+        if (device == null || !audited(device)) {
+            closeAudit()
+            return null
+        }
+        if (trails(device).chain(tab).pages == AuditPages.Unread) readAudit(device, tab, AuditRead.FIRST)
+        return shownAudit(device, tab)
+    }
+
+    private fun shownAudit(device: DeviceInterface, tab: AuditTab) =
+        trails(device).run { Route.Audit(tab, chain(AuditTab.ORGANIZATION), chain(AuditTab.ACCOUNT)) }
+
+    /** The trails of `device`, without what was read from another device or before the last lock. */
+    private fun trails(device: DeviceInterface): AuditTrails {
+        val known = auditTrails?.takeIf { it.device === device } ?: AuditTrails(device, env.locks)
+        return (if (known.locks == env.locks) known else known.withoutEvents(env.locks)).also { auditTrails = it }
+    }
+
+    /** Puts an answer into the trail it was asked for, unless the trails of `device` were given up meanwhile. */
+    private fun answerAudit(device: DeviceInterface, tab: AuditTab, answer: (AuditChain) -> AuditChain) {
+        if (env.device !== device || auditTrails?.device !== device) return
+        val current = trails(device)
+        auditTrails = current.with(tab, answer(current.chain(tab)))
+    }
+
+    /** Starts a read of the trail of `tab` as a request of its own. */
+    private fun readAudit(device: DeviceInterface, tab: AuditTab, read: AuditRead) {
+        val current = trails(device)
+        val chain = current.chain(tab)
+        val reading = AuditPages.Reading(chain.pages.events)
+        auditTrails = current.with(tab, chain.copy(pages = reading))
+        // The organization's offline-read periods come from a log that is saved into the device state.
+        work({ env.persisting { device.readAudit(tab, read) } }) { result ->
+            answerAudit(device, tab) { it.answered(reading, read, result, env::describe) }
+            render()
+        }
+    }
+
+    /** Reads what `choose` finds left to read in the trail in front, if anything. */
+    private fun readShownAudit(choose: (AuditChain) -> AuditRead?) {
+        val shown = ui.route as? Route.Audit ?: return
+        val device = env.device ?: return
+        if (working) return
+        val read = choose(trails(device).chain(shown.tab)) ?: return
+        readAudit(device, shown.tab, read)
+        ui = MainUi(route = shownAudit(device, shown.tab))
+    }
+
+    /** Opens the audit screen with the organization's trail in front. */
+    fun openAudit() {
+        if (working) return
+        auditTab = AuditTab.ORGANIZATION
+        render()
+    }
+
+    /** Brings the trail of `tab` to the front. */
+    fun selectAudit(tab: AuditTab) {
+        if (working || auditTab == null) return
+        auditTab = tab
+        render()
+    }
+
+    /** Reads the next page of the trail in front. */
+    fun moreAudit() = readShownAudit { chain -> chain.pages.events?.next?.let { AuditRead(it, append = true) } }
+
+    /** Shows the newest events of the trail in front in place of the ones read so far. */
+    fun newestAudit() = readShownAudit { it.newest }
+
+    /** Reads the trail in front again from its oldest event. */
+    fun refreshAudit() = readShownAudit { AuditRead.FIRST }
+
+    /** Repeats the read of the trail in front that failed. */
+    fun retryAudit() = readShownAudit { (it.pages as? AuditPages.Failed)?.read }
+
+    /**
+     * Verifies the trail in front on [MainEnvironment.audits], also while a request
+     * runs. The answer stays with the trail whatever screen is in front
+     * when it arrives.
+     */
+    fun verifyAudit() {
+        val tab = (ui.route as? Route.Audit)?.tab ?: return
+        val device = env.device ?: return
+        val current = trails(device)
+        val chain = current.chain(tab)
+        if (!chain.verifiable) return
+        val running = AuditCheck.Running(chain.check)
+        auditTrails = current.with(tab, chain.copy(check = running))
+        ui = MainUi(route = shownAudit(device, tab))
+        env.audits.run({ device.verifyAudit(tab) }) { answer ->
+            answerAudit(device, tab) { it.verified(running, answer, env::describe) }
+            // Any other screen may show a value that a redraw hides.
+            if (ui.route is Route.Audit) render()
+        }
+    }
+
+    private fun closeAudit() {
+        auditTab = null
+        auditTrails = null
     }
 
     /** What `change` does to the organization on the screen, or `null` when it cannot be made there. */
@@ -1397,6 +1547,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             report = env.orgReport,
             pending = if (inOrganization(device)) pendingDevices.rows(env.locks) else emptyList(),
             approvalNotice = (decided as? Decided.Done)?.notice,
+            audit = audited(device),
         )
     }
 
@@ -1514,6 +1665,10 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
             }
             teamOpen != null -> teamOpen = null
             orgOpen -> closeOrganization()
+            auditTab != null -> {
+                auditTab = null
+                auditTrails = auditTrails?.withoutEvents()
+            }
             // An approval on its way is answered on its screen.
             approval?.step == ApprovalStep.Sending -> return
             approval != null -> approval = null
@@ -2874,6 +3029,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         phoneOpen = false
         recipient = null
         closeOrganization()
+        closeAudit()
         env.orgReport = null
         connecting = false
         repositoryOpen = false
@@ -2903,6 +3059,7 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
         accountPage = null
         joinProblem = null
         unenrolled = false
+        closeAudit()
         env.orgReport = null
         connecting = false
         pendingDevices.forget()
