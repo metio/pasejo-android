@@ -171,7 +171,10 @@ class MainModelTest {
         env.periodOpen = false
         model.render()
         val route = model.ui.route as Route.Locked
-        assertEquals("pasejo org approve device-1 --fingerprint 'ABCD 1234' --org acme", route.command)
+        assertEquals("pasejo org approve device-1 --fingerprint '$FAKE_CODE' --org acme", route.command)
+        assertEquals(FAKE_FINGERPRINT, route.fingerprint)
+        assertEquals(FAKE_CODE, route.code)
+        assertEquals(approvalLink("acme", "device-1", FAKE_FINGERPRINT), route.link)
         env.finishAll()
         assertEquals(true, model.ui.lockStatus?.canUnlock)
     }

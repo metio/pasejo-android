@@ -57,12 +57,16 @@ class ErrorsTest {
             AdminRefusal.NotAdmin to R.string.admin_not_admin,
             AdminRefusal.TeamExists("Ops") to R.string.team_name_taken,
             AdminRefusal.UnknownTeam("team-ops") to R.string.admin_unknown_team,
+            AdminRefusal.FingerprintMismatch to R.string.admin_fingerprint_mismatch,
+            AdminRefusal.InvalidApprovalLink to R.string.admin_invalid_link,
+            AdminRefusal.NotPending("d") to R.string.admin_not_pending,
+            AdminRefusal.NotMember("u") to R.string.admin_not_member,
+            AdminRefusal.Attestation("none") to R.string.admin_attestation,
         )
         val general = listOf(
-            AdminRefusal.UnknownDevice("d"), AdminRefusal.UnknownStore("s"), AdminRefusal.NotMember("u"), AdminRefusal.Attestation("none"),
+            AdminRefusal.UnknownDevice("d"), AdminRefusal.UnknownStore("s"),
             AdminRefusal.NotPaper, AdminRefusal.InvalidPolicyKey("k"), AdminRefusal.UnknownPolicyKey("k"), AdminRefusal.InvalidPolicyValue("k"),
-            AdminRefusal.RepeatedPolicyKey("k"), AdminRefusal.NotJson("k"), AdminRefusal.BadSignature, AdminRefusal.FingerprintMismatch,
-            AdminRefusal.NotPending("d"), AdminRefusal.UnknownProposal("p"),
+            AdminRefusal.RepeatedPolicyKey("k"), AdminRefusal.NotJson("k"), AdminRefusal.BadSignature, AdminRefusal.UnknownProposal("p"),
         )
         for ((refusal, text) in named + general.associateWith { R.string.admin_refused }) {
             assertEquals("$refusal", text to emptyList<Any>(), errorText(MobileException.Admin(refusal)))

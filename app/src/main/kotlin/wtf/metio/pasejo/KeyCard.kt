@@ -150,10 +150,10 @@ private fun keyTypeName(publicKey: String): String {
  * asks for.
  */
 @Composable
-fun QrCode(text: String, description: String) {
+fun QrCode(text: String, description: String, tag: String = "key-qr-code") {
     val modules = qrModules(text)
     Canvas(
-        Modifier.fillMaxWidth().widthIn(max = 320.dp).aspectRatio(1f).testTag("key-qr-code").semantics { contentDescription = description },
+        Modifier.fillMaxWidth().widthIn(max = 320.dp).aspectRatio(1f).testTag(tag).semantics { contentDescription = description },
     ) {
         val count = modules.size + 2 * QR_QUIET_ZONE
         val module = size.minDimension / count

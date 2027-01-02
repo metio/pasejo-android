@@ -105,11 +105,12 @@ sealed interface Shown {
 
 /**
  * The command an approver runs to approve this device, ready to paste into
- * a POSIX shell. The fingerprint holds spaces and is always quoted; the
- * device and organization only when they hold anything but safe characters.
+ * a POSIX shell. `--fingerprint` takes the approval `code` as well as the
+ * fingerprint, which holds spaces, so it is always quoted; the device and
+ * organization only when they hold anything but safe characters.
  */
-fun approveCommand(device: String, fingerprint: String, org: String?): String = buildString {
-    append("pasejo org approve ").append(shellWord(device)).append(" --fingerprint ").append(quoted(fingerprint))
+fun approveCommand(device: String, code: String, org: String?): String = buildString {
+    append("pasejo org approve ").append(shellWord(device)).append(" --fingerprint ").append(quoted(code))
     if (org != null) append(" --org ").append(shellWord(org))
 }
 
@@ -652,6 +653,9 @@ fun LockedScreen(
     tier: Tier?,
     status: LockStatus?,
     onUnlock: () -> Unit,
+    code: String,
+    link: String,
+    onCheckAgain: () -> Unit,
     onReset: () -> Unit,
 ) = Page(title = null) {
     Hero(stringResource(R.string.locked_title))
@@ -665,6 +669,12 @@ fun LockedScreen(
     // server, and neither needs an approval.
     if (status?.approval == true) ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.locked_approval_code), style = MaterialTheme.typography.bodyMedium)
+            Grouped(code, Modifier.testTag("approval-code"))
+            QrCode(link, stringResource(R.string.locked_approval_qr), tag = "approval-qr")
+            OutlinedButton(onClick = onCheckAgain, modifier = Modifier.fillMaxWidth().testTag("check-again")) {
+                Text(stringResource(R.string.action_check_again))
+            }
             Text(stringResource(R.string.locked_fingerprint), style = MaterialTheme.typography.bodyMedium)
             Grouped(fingerprint, Modifier.testTag("fingerprint"))
             Text(stringResource(R.string.locked_approve), style = MaterialTheme.typography.bodyMedium)
@@ -801,6 +811,10 @@ fun StoresScreen(
     onOrganization: (() -> Unit)? = null,
     report: OrgChangeReport? = null,
     onDismissReport: () -> Unit = {},
+    pending: List<PendingRow> = emptyList(),
+    approvalNotice: String? = null,
+    onApprovePending: (String) -> Unit = {},
+    onRefusePending: (String) -> Unit = {},
 ) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -850,6 +864,8 @@ fun StoresScreen(
         },
     ) {
         if (report != null) ChangeReport(report, onDismissReport)
+        if (approvalNotice != null) Notice(approvalNotice, icon = Icons.Filled.Info)
+        PendingDevicesCard(pending, onApprovePending, onRefusePending)
         if (offline) Notice(stringResource(R.string.offline_notice), Tone.WARNING, Icons.Filled.Warning)
         if (outdated != null) Notice(stringResource(R.string.policy_outdated, outdated), Tone.WARNING, Icons.Filled.Warning)
         keyMove.forEach { Notice(it, Tone.INFO, Icons.Filled.Info) }

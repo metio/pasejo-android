@@ -4,6 +4,7 @@
 package wtf.metio.pasejo
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -207,6 +208,9 @@ class MainActivity : ComponentActivity() {
                 current.tier,
                 ui.lockStatus,
                 model::unlock,
+                code = current.code,
+                link = current.link,
+                onCheckAgain = model::checkAgain,
             ) {
                 confirmingReset = true
             }
@@ -243,6 +247,21 @@ class MainActivity : ComponentActivity() {
                 onOrganization = if (current.organization) model::openOrganization else null,
                 report = current.report,
                 onDismissReport = model::dismissReport,
+                pending = current.pending,
+                approvalNotice = current.approvalNotice,
+                onApprovePending = model::openPending,
+                onRefusePending = model::refuse,
+            )
+            is Route.ApproveDevice -> ApproveDeviceScreen(
+                current,
+                onType = model::typeApproval,
+                onApprove = model::approveTyped,
+                onRefuse = { model.refuse(current.device) },
+                onScan = if (current.canScan) model::startScan else null,
+                onStopScan = model::stopScan,
+                onScanned = model::scanned,
+                onCameraUnavailable = model::cameraUnavailable,
+                onBack = model::back,
             )
             is Route.ThisPhone -> ThisPhoneScreen(
                 current.recipient,
@@ -436,6 +455,7 @@ class MainActivity : ComponentActivity() {
         private fun authenticateForNewKeys(cipher: Cipher?) = Unlocker.authenticateForNewKeys(this@MainActivity, cipher)
 
         override val deviceName: String get() = Build.MODEL
+        override val hasCamera: Boolean get() = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
         override val signUpAvailable: Boolean get() = this@MainActivity.signUpAvailable
         override fun startSignUp(request: Boolean) {
             startActivity(signUpIntent().putExtra(SIGN_UP_REQUEST, request))

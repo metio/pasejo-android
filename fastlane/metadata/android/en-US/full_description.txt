@@ -1,6 +1,6 @@
 pasejo is a password manager for teams that encrypts every secret with age. This app opens the stores of a pasejo server on an Android phone.
 
-The app signs in through the system browser and enrolls the phone as a device that an admin of the organization approves. It then lists stores and entries, reveals secrets, shows TOTP codes, and fills logins in apps and browsers through Android's autofill framework. It reads only: editing secrets and approving devices are done with the pasejo CLI.
+The app signs in through the system browser and enrolls the phone as a device that an admin of the organization approves. It then lists stores and entries, reveals secrets, shows TOTP codes, and fills logins in apps and browsers through Android's autofill framework. An approved phone approves the person's further devices by scanning the QR code they show or by their typed approval code.
 
 Security:
 * The signing key and the age identity are generated in the phone's secure hardware. On phones whose key store lacks Curve25519, they are generated in memory and sealed under hardware keys. The app refuses to enroll when the key store keeps any key in software, and keys are never backed up.
