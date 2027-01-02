@@ -771,14 +771,14 @@
     <string name="admin_not_member">Die Person, der dieses Gerät gehört, ist noch kein Mitglied der Organisation.</string>
     <string name="admin_attestation">Dieses Gerät weist den Schlüsselschutz nicht nach, den die Organisation verlangt.</string>
     <string name="audit_title">Audit-Protokoll</string>
-    <string name="audit_tab_account">Ihr Konto</string>
+    <string name="audit_tab_account">Dein Konto</string>
     <string name="audit_verify">Verifizieren</string>
     <string name="audit_reading">Ereignisse werden gelesen…</string>
     <string name="audit_more">Mehr anzeigen</string>
     <string name="audit_newest">Neueste Ereignisse</string>
     <string name="audit_empty">Keine Ereignisse</string>
     <string name="audit_not_run">Verifizieren prüft jedes Ereignis gegen die signierten Checkpoints des Servers und seinen Audit-Baum. Dieses Telefon merkt sich, wie weit es verifiziert hat, daher umfassen spätere Prüfungen nur neue Ereignisse. Wird der Server vergessen, geht auch das verloren.</string>
-    <string name="audit_running">Wird verifiziert… Die erste Prüfung liest das ganze Protokoll und kann einige Minuten dauern. Sie können diesen Bildschirm inzwischen verlassen.</string>
+    <string name="audit_running">Wird verifiziert… Die erste Prüfung liest das ganze Protokoll und kann einige Minuten dauern. Du kannst diesen Bildschirm inzwischen verlassen.</string>
     <string name="audit_verified">%1$s Audit-Ereignisse und %2$s Checkpoints verifiziert.</string>
     <string name="audit_verified_cosigned">%1$s Audit-Ereignisse, %2$s Checkpoints und %3$s Mitsignaturen verifiziert.</string>
     <string name="audit_anchored">Die Kette bis Ereignis %1$s ist Teil des Audit-Baumkopfs %2$s.</string>
@@ -792,8 +792,8 @@
     <string name="audit_actor_device">%1$s, Gerät %2$s</string>
     <string name="audit_store">Speicher %1$s</string>
     <string name="audit_not_permitted">Nur Admins und Prüfende der Organisation können ihr Audit-Protokoll lesen.</string>
-    <string name="audit_not_offered">Dieser Server stellt keine Audit-Protokolle bereit. Ein pasejo-server, den Ihre Organisation betreibt, tut das; der gehostete Dienst noch nicht.</string>
-    <string name="audit_failed">%1$s Was der Server zurückgegeben hat, lässt sich nicht verifizieren. Vertrauen Sie diesem Server nicht, bis seine Betreiber den Grund erklären.</string>
+    <string name="audit_not_offered">Dieser Server stellt keine Audit-Protokolle bereit. Ein pasejo-server, den deine Organisation betreibt, tut das; der gehostete Dienst noch nicht.</string>
+    <string name="audit_failed">%1$s Was der Server zurückgegeben hat, lässt sich nicht verifizieren. Vertraue diesem Server nicht, bis seine Betreiber den Grund erklären.</string>
     <string name="audit_failed_checkpoint">Ein Checkpoint ist nicht vom Server signiert, nennt eine andere Kette oder widerspricht den Ereignissen.</string>
     <string name="audit_failed_cosignature">Eine Mitsignatur stammt von einem unbekannten Gerät oder lässt sich nicht verifizieren.</string>
     <string name="audit_failed_chain">Ereignisse fehlen, wurden verändert oder sind nicht in der richtigen Reihenfolge.</string>

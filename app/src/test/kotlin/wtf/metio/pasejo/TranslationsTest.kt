@@ -46,6 +46,26 @@ class TranslationsTest {
         }
     }
 
+    /** Every failure of an audit trail is worded by `audit_failed` around what failed (see ErrorsTest). */
+    @Test
+    fun aFailedAuditSaysWhatFailedAndThenNotToTrustTheServer() {
+        val advice = mapOf(
+            "values" to "Do not trust this server until",
+            "values-de" to "Vertraue diesem Server nicht, bis",
+            "values-es" to "No confíes en este servidor hasta que",
+            "values-fr" to "Ne faites pas confiance à ce serveur tant que",
+            "values-it" to "Non fidarti di questo server finché",
+            "values-ja" to "このサーバーを信頼しないでください",
+            "values-ko" to "이 서버를 신뢰하지 마세요",
+            "values-zh" to "请勿信任此服务器",
+        )
+        assertEquals(languages.size + 1, advice.size)
+        for ((dir, words) in advice) {
+            val text = strings(dir).getValue("audit_failed")
+            assertTrue("$dir: $text", text.startsWith("%1\$s") && words in text)
+        }
+    }
+
     @Test
     fun noLanguageFolderIsLeftUntested() {
         val folders = res.listFiles().orEmpty()
