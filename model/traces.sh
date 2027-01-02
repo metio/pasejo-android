@@ -18,7 +18,7 @@ mkdir -p "${dir}"
 
 for witness in conflictsShown storedDraftShown recipientDraftShown lockedSyncShown setupCancellable deployKeyShown \
   repositoryEntryShown signInShown filesLockedShown createdStoreShown phoneSyncShown draftDroppedByPolicy serverDraftReloaded serverReadOnlyShown serverDraftClosedByGrant serverSecretAdded migrationImported \
-  organizationShown orgTeamShown organizationAfterUnlock settingsReviewed settingsAfterUnlock transferShown movedIntoServer movedIntoRepo; do
+  organizationShown orgTeamShown organizationAfterUnlock settingsReviewed settingsAfterUnlock transferShown movedIntoServer movedIntoRepo deviceApproved approvalClosedByLock; do
   # Reaching the witness is a violation of its negation, so quint exits 1.
   if "${quint}" run "${here}/routes.qnt" --main routes --max-steps 40 --max-samples 20000 \
     --seed "${seed}" --verbosity 0 --invariant "not(${witness})" \

@@ -173,8 +173,19 @@ fun OrgAdminView.with(change: OrgChange): OrgAdminView = when (change) {
         teams = teams.filter { it.team != change.team },
         stores = stores.map { store -> store.copy(grants = store.grants.filter { it.holder != GrantHolder.Team(change.team) }) },
     )
+    is OrgChange.ApproveDevice -> copy(pending = pending.filter { it.device != change.device })
     else -> unused()
 }
+
+/** A device of the phone's own person that waits for approval, as the server lists it. */
+fun ownPending(device: String, label: String = "Laptop", requested: ULong = 700u, automatic: Boolean = false) = PendingDevice(
+    device, "user-me", "me@example.com", "", label, FAKE_FINGERPRINT, digest = "digest-$device",
+    approvalCode = approvalCode(FAKE_FINGERPRINT), member = true, requested = requested, attestation = null, automatic = automatic,
+)
+
+/** The device fingerprint of the core's test vector, whose approval code is [FAKE_CODE]. */
+const val FAKE_FINGERPRINT = "352016a8 42187e6d 4960d597 e0d7afc9 092119bd"
+const val FAKE_CODE = "6MG1-DA22-31Z6-TJB0"
 
 /**
  * A device whose answers the tests set, and which records a call made
@@ -279,7 +290,7 @@ class FakeDevice : DeviceInterface {
         fills += name
         return credential.run { FillCredential(username, password.toByteArray(), totp?.toByteArray(), hotp) }
     }
-    override fun fingerprint() = "ABCD 1234".also { call("fingerprint") }
+    override fun fingerprint() = FAKE_FINGERPRINT.also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
     /**
      * Joins as the core does: a device pinned to another organization is
@@ -410,7 +421,10 @@ class FakeDevice : DeviceInterface {
         onAdminister()
         administerError?.takeIf { !answerLost }?.let { throw it }
         when (val outcome = changeOutcome) {
-            ChangeOutcome.Recorded -> adminView = adminView.with(change)
+            ChangeOutcome.Recorded -> {
+                adminView = adminView.with(change)
+                if (change is OrgChange.ApproveDevice) pendingOwn.removeAll { it.device == change.device }
+            }
             is ChangeOutcome.Proposed -> if (change is OrgChange.SetRole) waiting += ProposalView(outcome.proposal, "member.role", "device-1", "Pixel", 700u)
         }
         administerError?.let { throw it }
@@ -446,6 +460,27 @@ class FakeDevice : DeviceInterface {
         return notices
     }
 
+    /** The person's other pending devices; asking for them fails with [pendingError] while it is set. */
+    var pendingOwn = mutableListOf<PendingDevice>()
+    var pendingError: Throwable? = null
+    var pendingAsked = 0
+    override fun ownPendingDevices(): List<PendingDevice> {
+        call("ownPendingDevices")
+        pendingAsked++
+        pendingError?.let { throw it }
+        return pendingOwn.toList()
+    }
+
+    /** The devices [refuseDevice] refused, in order; it fails with [refuseError] while that is set. */
+    val refusedDevices = mutableListOf<String>()
+    var refuseError: Throwable? = null
+    override fun refuseDevice(device: String) {
+        call("refuseDevice")
+        refuseError?.let { throw it }
+        refusedDevices += device
+        pendingOwn.removeAll { it.device == device }
+    }
+
     // No screen co-signs a proposal or runs the pending actions.
     override fun cosign(proposal: String) = unused()
     override fun runOrgActions(): List<ActionOutcome> = unused()
@@ -465,9 +500,9 @@ class FakeDevice : DeviceInterface {
     override fun offlineReadPeriods(): List<OfflineReadPeriod> = unused()
     override fun openReview(store: String, reviewers: List<String>, due: ULong): ReviewView = unused()
     override fun orgAuditPage(since: ULong, limit: UInt): AuditPageView = unused()
-    override fun ownPendingDevices(): List<PendingDevice> = unused()
+
     override fun purgeStore(store: String, identity: DecryptionIdentity?): PurgeResult = unused()
-    override fun refuseDevice(device: String) = unused()
+
     override fun rekeyStore(store: String): ULong = unused()
     override fun removeWebhook() = unused()
     override fun requirePostQuantumTls(required: Boolean) = unused()
@@ -1429,6 +1464,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         rotationsRequested++
     }
     override val deviceName = "Pixel 9a"
+    override var hasCamera = true
 
     /** The names the document picker was asked to suggest, in order. */
     val documentRequests = mutableListOf<String>()
@@ -1448,6 +1484,9 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
     var savesBeforeBrowsing = -1
     /** Whether a device [create] makes holds a writer grant on its store. */
     var createWritable = true
+
+    /** The devices that wait for approval beside a device made by [create]; the list is the device's own. */
+    var createPending = mutableListOf<PendingDevice>()
     override fun create(server: String): DeviceInterface = FakeDevice().also {
         (device as? FakeDevice ?: forgotten)?.let { previous ->
             it.names.clear()
@@ -1460,6 +1499,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         it.connectError = createError
         it.info = createInfo
         it.writable = createWritable
+        it.pendingOwn = createPending
         device = it
     }
 

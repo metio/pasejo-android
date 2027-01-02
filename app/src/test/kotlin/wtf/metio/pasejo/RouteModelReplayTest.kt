@@ -9,6 +9,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import wtf.metio.pasejo.core.AdminRefusal
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.MobileException
 import wtf.metio.pasejo.core.OrgChange
@@ -41,6 +42,7 @@ class RouteModelReplayTest {
 private const val DOCUMENT = "content://personal"
 private const val REPOSITORY = "git-1"
 private const val SERVER = "s1"
+private const val ORGANIZATION = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
 
 private class Replay(private val trace: String, private val states: JSONArray) {
     private val first = states.getJSONObject(0).getJSONObject("s")
@@ -71,6 +73,9 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             it.unlocked = false
             it.writable = env.createWritable
         }
+        // Traces written before the model had pending devices hold no field, as if none waited.
+        for (number in 1..counter(first, "pendingDevices")) env.createPending += ownPending("0$number".repeat(16))
+        (env.device as? FakeDevice)?.pendingOwn = env.createPending
     }
 
     fun run() {
@@ -167,6 +172,27 @@ private class Replay(private val trace: String, private val states: JSONArray) {
                 change(OrgChange.SetTeamMember(team.team, "user-bob", member = "user-bob" !in team.memberIds))
             }
             "deleteTeam" -> change(OrgChange.DeleteTeam((model.ui.route as Route.OrgTeam).team.team))
+            "openPending" -> model.openPending(env.createPending.first().device)
+            "startScan" -> {
+                // The core reads only links whose organization is an identifier of the server.
+                fake.organization = ORGANIZATION
+                model.startScan()
+            }
+            "stopScan" -> model.stopScan()
+            "scanOther" -> assertTrue("$trace: the camera goes on", model.scanned(approvalLink(ORGANIZATION, "0f".repeat(16), FAKE_FINGERPRINT)))
+            "approve", "approvalRefused" -> {
+                val shown = model.ui.route as Route.ApproveDevice
+                if (action == "approvalRefused") fake.administerError = MobileException.Admin(AdminRefusal.FingerprintMismatch)
+                if (shown.step == ApprovalStep.Scanning) {
+                    assertTrue("$trace: the camera goes on", model.scanned(approvalLink(ORGANIZATION, shown.device, FAKE_FINGERPRINT)))
+                } else {
+                    model.typeApproval(FAKE_CODE)
+                    model.approveTyped()
+                }
+                env.finishAll()
+                fake.administerError = null
+            }
+            "refuse" -> model.refuse(env.createPending.first().device)
             "openSync" -> if (model.ui.route is Route.Entries) model.openSync() else model.openSync(REPOSITORY)
             "removeFile" -> model.removeFile(row(fileId))
             "removeRepo" -> model.removeFile(row(REPOSITORY))
@@ -267,11 +293,17 @@ private class Replay(private val trace: String, private val states: JSONArray) {
             assertEquals("$step: store", store, kind(shown.id))
             assertEquals("$step: secrets", number(map(s.get("secrets")).getValue(store)), shown.secrets.size)
         }
+        if (route == "ApproveDevice") {
+            val approval = (model.ui.route as Route.ApproveDevice).step
+            assertEquals("$step: camera", s.getString("approval") == "scanning", approval == ApprovalStep.Scanning)
+        }
         if (route == "Stores") {
             val open = (model.ui.route as Route.Stores).stores.mapNotNull { it.view?.id }.map(::kind).toSet()
             assertEquals("$step: open stores", opened(s), open)
             val organization = s.getString("device") == "joined" && "server" in opened(s)
             assertEquals("$step: organization", organization, (model.ui.route as Route.Stores).organization)
+            val pending = if (organization) counter(s, "pendingDevices") else 0
+            assertEquals("$step: pending devices", pending, (model.ui.route as Route.Stores).pending.size)
         }
     }
 
@@ -293,7 +325,7 @@ private class Replay(private val trace: String, private val states: JSONArray) {
         val NAVIGABLE = setOf(
             "Entries", "Entry", "EditSecret", "Conflicts", "AddFile", "CreateFile", "Recipients",
             "AddRecipient", "ThisPhone", "Organization", "OrgTeam", "OrganizationSettings", "SettingsReview",
-            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer",
+            "AddRepositoryForm", "AddRepositoryKey", "Sync", "SetupCancellable", "Transfer", "ApproveDevice",
         )
         val STORE_ROUTES = setOf("Entries", "Entry", "EditSecret", "Conflicts", "Recipients", "AddRecipient", "Transfer")
 

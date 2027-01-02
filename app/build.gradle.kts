@@ -234,8 +234,12 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
     // Background sync of the stores in git repositories.
     implementation("androidx.work:work-runtime:2.10.1")
-    // QR codes of public keys; pure Java, Apache-2.0.
+    // QR codes of public keys and of new devices; pure Java, Apache-2.0.
     implementation("com.google.zxing:core:3.5.3")
+    // The camera that scans a new device's QR code; AndroidX alone, without Play Services.
+    implementation("androidx.camera:camera-camera2:1.7.0")
+    implementation("androidx.camera:camera-lifecycle:1.7.0")
+    implementation("androidx.camera:camera-view:1.7.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("net.java.dev.jna:jna:5.19.1")
     testImplementation("org.json:json:20240303")

@@ -7,14 +7,14 @@ module routes_test {
 
   pure val fresh: S = {
     adding: false, creating: false, migrating: false, repositoryOpen: false, repositoryEditing: false,
-    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false,
+    connecting: false, syncStore: false, phoneOpen: false, orgOpen: false, settingsOpen: false, settingsStep: "", teamOpen: false, approval: "",
     store: "", entry: false, recipientsOpen: false,
     conflicts: false, recipientDraft: false, draft: "",
     device: "none", files: Set(), period: false, deviceOpen: false, filesOpen: false,
     managedServer: false, allowCopy: true, pending: false,
     secrets: Map("server" -> 2, "file" -> 1, "repo" -> 1),
     serverReadOnly: false,
-    imports: 0, exports: 0, teams: 1,
+    imports: 0, exports: 0, teams: 1, pendingDevices: 0,
     transfer: "", fileEdited: false,
   }
 
@@ -189,6 +189,29 @@ module routes_test {
       .then(all { assert(route == "Organization"), does("openTeam") })
       .then(all { assert(route == "OrgTeam"), does("deleteTeam") })
       .then(all { assert(route == "Organization"), assert(not(offered(route, s).contains("openTeam"))), unchanged_all })
+
+  pure val withPending: S = fresh.with("device", "joined").with("period", true).with("deviceOpen", true).with("pendingDevices", 2)
+
+  /** A scan of another device's code keeps the approval open, and approving the right one returns to the stores. */
+  run aPendingDeviceIsApprovedTest =
+    start(withPending)
+      .then(all { assert(route == "Stores"), does("openPending") })
+      .then(all { assert(route == "ApproveDevice"), does("startScan") })
+      .then(all { assert(s.approval == "scanning"), does("scanOther") })
+      .then(all { assert(route == "ApproveDevice"), assert(s.approval == "typing"), does("approve") })
+      .then(all { assert(route == "Stores"), assert(s.pendingDevices == 1), does("refuse") })
+      .then(all { assert(route == "Stores"), assert(not(offered(route, s).contains("openPending"))), unchanged_all })
+
+  /** A lock and the end of the session close the approval, and the next unlock shows the stores. */
+  run aLockClosesTheApprovalTest =
+    start(withPending)
+      .then(does("openPending"))
+      .then(does("startScan"))
+      .then(does("lock"))
+      .then(all { assert(route == "Locked"), assert(s.approval == ""), does("unlock") })
+      .then(all { assert(route == "Stores"), does("openPending") })
+      .then(does("sessionEnds"))
+      .then(all { assert(route == "SignIn"), assert(s.approval == ""), unchanged_all })
 
   action unchanged_all = all { s' = s, route' = route, lastAction' = lastAction, previous' = previous }
 

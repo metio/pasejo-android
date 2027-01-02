@@ -307,17 +307,31 @@ class ScreensUiTest {
     fun onlyAnActiveDeviceCanUnlockAndOnlyAnUnapprovedOneShowsHowToApprove() {
         var status: LockStatus? by mutableStateOf(null)
         val fingerprint = "0123abcd 4567ef01 89abcdef 01234567 89abcdef"
-        val command = approveCommand("0f0f", fingerprint, "a1b2")
-        compose.setContent { PasejoTheme { LockedScreen(fingerprint, command, Tier.SEALED, status, onUnlock = {}, onReset = {}) } }
+        val code = approvalCode(fingerprint)
+        val command = approveCommand("0f0f", code, "a1b2")
+        var checks = 0
+        compose.setContent {
+            PasejoTheme {
+                LockedScreen(
+                    fingerprint, command, Tier.SEALED, status, onUnlock = {},
+                    code = code, link = approvalLink("a1b2", "0f0f", fingerprint), onCheckAgain = { checks++ }, onReset = {},
+                )
+            }
+        }
         val unlock = compose.onNodeWithText(text(R.string.action_unlock))
         unlock.assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.locked_checking)).assertExists()
         compose.onNodeWithTag("fingerprint").assertDoesNotExist()
+        compose.onNodeWithTag("approval-code").assertDoesNotExist()
         compose.onNodeWithText(text(R.string.tier_sealed)).assertExists()
         status = LockStatus(text(R.string.locked_pending, "metio"), canUnlock = false, approval = true)
         compose.onNodeWithText(text(R.string.locked_pending, "metio")).assertExists()
         compose.onNodeWithTag("fingerprint").assertTextEquals(fingerprint)
         compose.onNodeWithTag("approve").assertTextEquals(command)
+        compose.onNodeWithTag("approval-code").assertTextEquals(code)
+        compose.onNodeWithTag("approval-qr").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("check-again").performScrollTo().performClick()
+        assertEquals(1, checks)
         unlock.assertIsNotEnabled()
         status = LockStatus(text(R.string.locked_active, "metio"), canUnlock = true)
         unlock.assertIsEnabled()
@@ -865,6 +879,60 @@ class ScreensUiTest {
         compose.onNodeWithText(row.fingerprint).performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("repository-Team").performClick()
         assertEquals("git-1", opened)
+    }
+
+    @Test
+    fun thePendingDevicesAreApprovedOnTheirOwnScreenAndRefusedAfterAQuestion() {
+        val opened = mutableListOf<String>()
+        val refused = mutableListOf<String>()
+        val rows = listOf(PendingRow("manual", "Laptop", 0, automatic = false), PendingRow("automatic", "Tablet", 0, automatic = true)) +
+            List(3) { PendingRow("more-$it", "Phone $it", 0, automatic = false) }
+        compose.setContent {
+            PasejoTheme {
+                StoresScreen(
+                    listOf(StoreRow(store.label, store, file = false)), offline = false, autofill = null,
+                    unlockChoices = ManagedConfig().unlockChoices(), unlockSeconds = 300,
+                    onChooseUnlock = {}, onOpen = {}, onAutofill = {}, onLock = {},
+                    pending = rows, onApprovePending = { opened += it }, onRefusePending = { refused += it },
+                )
+            }
+        }
+        compose.onNodeWithTag("approve-manual").performScrollTo().performClick()
+        assertEquals(listOf("manual"), opened)
+        compose.onNodeWithTag("approve-automatic").assertDoesNotExist()
+        compose.onNodeWithTag("refuse-automatic").performScrollTo().performClick()
+        assertEquals(emptyList<String>(), refused)
+        compose.onNodeWithText(text(R.string.refuse_confirm_title, "Tablet")).assertIsDisplayed()
+        compose.onAllNodesWithText(text(R.string.action_not_mine)).onLast().performClick()
+        assertEquals(listOf("automatic"), refused)
+        compose.onNodeWithTag("pending-more-0").assertExists()
+        compose.onNodeWithTag("pending-more-1").assertDoesNotExist()
+        compose.onNodeWithTag("pending-more").assertTextEquals(text(R.string.pending_more, 2))
+    }
+
+    @Test
+    fun anApprovalNeedsTextAndAPhoneWithoutACameraOffersNoScan() {
+        var route by mutableStateOf(Route.ApproveDevice("d", "Laptop", 0, "", ApprovalStep.Typing(), canScan = false))
+        var approved = 0
+        compose.setContent {
+            PasejoTheme {
+                ApproveDeviceScreen(
+                    route, onType = { route = route.copy(typed = it) }, onApprove = { approved++ }, onRefuse = {},
+                    onScan = if (route.canScan) ({}) else null, onStopScan = {}, onScanned = { true }, onCameraUnavailable = {}, onBack = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("approve-typed").assertIsNotEnabled()
+        compose.onNodeWithTag("scan").assertDoesNotExist()
+        compose.onNodeWithTag("approval-field").performTextInput("6MG1")
+        compose.onNodeWithTag("approve-typed").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(1, approved)
+        route = route.copy(canScan = true, step = ApprovalStep.Typing("no match"))
+        compose.onNodeWithTag("scan").assertExists()
+        compose.onNodeWithText("no match").assertExists()
+        route = route.copy(step = ApprovalStep.Sending)
+        compose.onNodeWithTag("approve-typed").assertIsNotEnabled()
+        compose.onNodeWithTag("approval-field").assertIsNotEnabled()
     }
 
     @Test

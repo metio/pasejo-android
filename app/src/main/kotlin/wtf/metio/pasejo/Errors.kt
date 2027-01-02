@@ -125,13 +125,19 @@ fun foundingRefusalText(refusal: FoundingRefusal): Pair<Int, List<Any>> = when (
 /**
  * Why the core refused a change of the organization before signing it. A
  * change by somebody who is no admin mostly fails in the log's rules
- * instead, as [MobileException.Refused].
+ * instead, as [MobileException.Refused]. The reason inside
+ * [AdminRefusal.Attestation] is English and stays out.
  */
 fun adminRefusalText(refusal: AdminRefusal): Int = when (refusal) {
     AdminRefusal.Unchanged -> R.string.admin_unchanged
     AdminRefusal.NotAdmin -> R.string.admin_not_admin
     is AdminRefusal.TeamExists -> R.string.team_name_taken
     is AdminRefusal.UnknownTeam -> R.string.admin_unknown_team
+    AdminRefusal.FingerprintMismatch -> R.string.admin_fingerprint_mismatch
+    AdminRefusal.InvalidApprovalLink -> R.string.admin_invalid_link
+    is AdminRefusal.NotPending -> R.string.admin_not_pending
+    is AdminRefusal.NotMember -> R.string.admin_not_member
+    is AdminRefusal.Attestation -> R.string.admin_attestation
     else -> R.string.admin_refused
 }
 
