@@ -41,6 +41,15 @@ class AuditLaneTest {
     }
 
     @Test
+    fun theScreenInFrontHearsOfAnAnswerOnceItIsKept() {
+        lane.answered = { events += "answered" }
+        run { 1 }
+        executor.removeFirst().run()
+        main.removeFirst().run()
+        assertEquals(listOf("work", "save", "done", "answered"), events)
+    }
+
+    @Test
     fun aFailureIsSavedTooAndHidesAFailingSave() {
         val error = IllegalStateException("altered")
         saveError = java.io.IOException("disk full")

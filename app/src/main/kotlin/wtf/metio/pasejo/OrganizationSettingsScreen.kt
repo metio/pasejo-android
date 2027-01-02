@@ -230,5 +230,5 @@ private fun approvalNote(approval: DeviceApproval) = when (approval) {
 
 /** `value` as text, a [Phrase] with its arguments worded first. */
 @Composable
-private fun worded(value: Any): String =
+fun worded(value: Any): String =
     if (value is Phrase) stringResource(value.text, *value.args.map { if (it is Phrase) worded(it) else it }.toTypedArray()) else value.toString()

@@ -1588,6 +1588,7 @@ class FakeEnvironment(device: DeviceInterface?, vararg files: StoreFile) : FakeP
         if (request) requestsStarted++
     }
     override var orgReport: OrgChangeReport? = null
+    override var auditChecks: AuditChecks? = null
 
     /** What the person answers when asked to confirm; `null` leaves the prompt open in [prompts]. */
     var confirmation: Result<Unit>? = Result.success(Unit)

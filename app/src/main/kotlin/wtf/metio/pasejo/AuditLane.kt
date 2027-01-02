@@ -14,12 +14,21 @@ import java.util.concurrent.Executor
  */
 class AuditLane(private val executor: Executor, private val post: (Runnable) -> Unit, private val save: () -> Unit) {
     /**
+     * Called on the main thread after each answer, so the screen in front
+     * shows it also when the one that asked is gone.
+     */
+    var answered: (() -> Unit)? = null
+
+    /**
      * Runs `work`, saves the device state whatever its outcome, since the
      * core keeps the log it fetched and the trust point it reached there,
      * and hands the result to `done` on the main thread.
      */
     fun <T> run(work: () -> T, done: (Result<T>) -> Unit) = executor.execute {
         val result = runCatching { saving(save, work) }
-        post { done(result) }
+        post {
+            done(result)
+            answered?.invoke()
+        }
     }
 }

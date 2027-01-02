@@ -1725,11 +1725,11 @@ class ScreensUiTest {
     @Test
     fun aTrailThatDoesNotVerifyMarksItsEventsAndAnOutageDoesNot() {
         val pages = AuditPages.Read(auditEvents)
-        val show = audit(AuditChain(pages, AuditCheck.Untrusted("altered")))
-        compose.onNodeWithText("altered").assertIsDisplayed()
+        val show = audit(AuditChain(pages, AuditCheck.Untrusted(Phrase(R.string.audit_failed, listOf(Phrase(R.string.audit_failed_chain))))))
+        compose.onNodeWithText(text(R.string.audit_failed, text(R.string.audit_failed_chain))).assertIsDisplayed()
         inAudit("audit-unverified").assertIsDisplayed()
-        show(AuditChain(pages, AuditCheck.Interrupted("offline")))
-        inAuditText("offline")
+        show(AuditChain(pages, AuditCheck.Interrupted(Phrase(R.string.audit_unverified))))
+        inAuditText(text(R.string.audit_unverified))
         inAudit("audit-event-1")
         compose.onNodeWithTag("audit-unverified").assertDoesNotExist()
     }

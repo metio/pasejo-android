@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         prompt?.cancel()
+        model.leave()
         super.onDestroy()
     }
 
@@ -487,6 +488,11 @@ class MainActivity : ComponentActivity() {
             get() = app.orgReport
             set(report) {
                 app.orgReport = report
+            }
+        override var auditChecks: AuditChecks?
+            get() = app.auditChecks
+            set(checks) {
+                app.auditChecks = checks
             }
         override fun ensureKeys() = app.ensureKeys(::authenticateForNewKeys)
         override fun recipient() = app.ageRecipient()

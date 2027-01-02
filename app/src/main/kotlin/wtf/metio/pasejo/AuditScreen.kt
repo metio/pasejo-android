@@ -96,7 +96,7 @@ fun AuditScreen(
 private fun LazyListScope.chain(chain: AuditChain, onVerify: () -> Unit, onMore: () -> Unit, onNewest: () -> Unit, onRetry: () -> Unit) {
     val pages = chain.pages
     if (pages is AuditPages.Unavailable) {
-        chain.check.distrust?.let { item { Notice(it.problem, Tone.ERROR, Icons.Filled.Warning) } }
+        chain.check.distrust?.let { item { Notice(worded(it.problem), Tone.ERROR, Icons.Filled.Warning) } }
         item {
             val text = when (pages.why) {
                 AuditUnavailable.NOT_OFFERED -> R.string.audit_not_offered
@@ -160,8 +160,8 @@ private fun LazyListScope.chain(chain: AuditChain, onVerify: () -> Unit, onMore:
 private fun Verification(chain: AuditChain, onVerify: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     val check = chain.check
     // A failure stays in front until a later verification takes it back.
-    check.distrust?.let { Notice(it.problem, Tone.ERROR, Icons.Filled.Warning) }
-    if (check is AuditCheck.Interrupted) Notice(check.problem, Tone.ERROR, Icons.Filled.Warning)
+    check.distrust?.let { Notice(worded(it.problem), Tone.ERROR, Icons.Filled.Warning) }
+    if (check is AuditCheck.Interrupted) Notice(worded(check.problem), Tone.ERROR, Icons.Filled.Warning)
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (check) {

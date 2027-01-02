@@ -3,6 +3,9 @@
 
 package wtf.metio.pasejo
 
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -99,6 +102,33 @@ class FillModelTest {
         env.finishAll()
         assertEquals(listOf(listOf("u" to "me", "p" to "hunter2", "o" to "123456")), env.delivered)
         assertEquals(1, env.saves)
+    }
+
+    @Test
+    fun aRunningVerificationOfAnAuditTrailHoldsUpNoFill() {
+        val (model, env) = model()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            AuditLane(executor, Runnable::run, env::save).run({
+                started.countDown()
+                release.await()
+                env.fake.verifyAudit(AuditTab.ORGANIZATION)
+            }) {}
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            model.start()
+            env.finishAll()
+            model.choose(match("mail"))
+            env.finishAll()
+            assertEquals(1, env.delivered.size)
+            assertEquals(emptyList<AuditTab>(), env.fake.verified)
+        } finally {
+            release.countDown()
+            executor.shutdown()
+            assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS))
+        }
+        assertEquals(listOf(AuditTab.ORGANIZATION), env.fake.verified)
     }
 
     @Test

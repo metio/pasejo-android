@@ -69,6 +69,10 @@ class PasejoApp : Application() {
      */
     @Volatile
     var orgReport: OrgChangeReport? = null
+
+    /** What the verifications of the audit trails said, kept here since one outlives the activity that started it. */
+    @Volatile
+    var auditChecks: AuditChecks? = null
     private val main = Handler(Looper.getMainLooper())
     private val expire = Runnable { lock() }
 
@@ -348,6 +352,7 @@ class PasejoApp : Application() {
             states.delete()
         }
         orgReport = null
+        auditChecks = null
         policy = null
         restoreError = null
     }

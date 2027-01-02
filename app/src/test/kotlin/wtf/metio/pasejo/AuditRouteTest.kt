@@ -126,6 +126,28 @@ class AuditRouteTest {
     }
 
     @Test
+    fun theOfflineReadPeriodsComeWithTheFirstEventsThatShow() {
+        for (next in listOf(MainModel::newestAudit, MainModel::retryAudit)) {
+            val device = FakeDevice().apply { auditErrors[AuditTab.ORGANIZATION] = MobileException.Network("down") }
+            val env = environment(device)
+            val model = env.model()
+            fun chain() = (model.ui.route as Route.Audit).chain
+            model.openAudit()
+            env.finishAll()
+            assertNull(chain().pages.events)
+            model.verifyAudit()
+            env.finishVerifications()
+            // A newest read that fails leaves a retry that is not the first page.
+            model.newestAudit()
+            env.finishAll()
+            device.auditErrors.clear()
+            next(model)
+            env.finishAll()
+            assertEquals(listOf(OfflinePeriod(100, 200)), chain().pages.events?.periods)
+        }
+    }
+
+    @Test
     fun aServerWithoutTrailsSaysSoOnBothTabsAndOffersNoVerification() {
         AuditTab.entries.forEach { device.auditErrors[it] = MobileException.Audit(AuditRefusal.NOT_OFFERED) }
         open()
@@ -212,7 +234,7 @@ class AuditRouteTest {
         open()
         verify()
         val failed = shown.chain.check
-        assertEquals(AuditCheck.Untrusted(env.describe(tampered.exceptionOrNull()!!)), failed)
+        assertEquals(AuditCheck.Untrusted(Phrase(R.string.audit_failed, listOf(Phrase(R.string.audit_failed_chain)))), failed)
         device.verifications[AuditTab.ORGANIZATION] = Result.failure(MobileException.Network("down"))
         verify()
         assertEquals(failed, shown.chain.check)
@@ -220,6 +242,57 @@ class AuditRouteTest {
         open()
         assertEquals(failed, shown.chain.check)
         assertEquals(AuditCheck.NotRun, shown.account.check)
+    }
+
+    /** The model of the activity that replaces the one of [model], with the audit screen opened again. */
+    private fun recreated(): MainModel {
+        val next = MainModel(env)
+        model.leave()
+        env.redraw = next::render
+        next.render()
+        env.finishAll()
+        next.openAudit()
+        env.finishAll()
+        return next
+    }
+
+    private val MainModel.check get() = (ui.route as Route.Audit).chain.check
+
+    @Test
+    fun leavingTheScreenAndComingBackShowsTheVerificationStillRunning() {
+        open()
+        model.verifyAudit()
+        model.back()
+        open()
+        assertTrue(shown.chain.check is AuditCheck.Running)
+        assertFalse(shown.chain.verifiable)
+        env.finishVerifications()
+        env.finishAll()
+        assertTrue(shown.chain.check is AuditCheck.Verified)
+    }
+
+    @Test
+    fun aFailedVerificationOutlivesTheActivity() {
+        device.verifications[AuditTab.ORGANIZATION] = tampered
+        open()
+        verify()
+        val failed = shown.chain.check
+        assertTrue(failed is AuditCheck.Untrusted)
+        assertEquals(failed, recreated().check)
+    }
+
+    @Test
+    fun aVerificationThatOutlivesTheActivityAnswersTheNextOne() {
+        device.verifications[AuditTab.ORGANIZATION] = tampered
+        open()
+        model.verifyAudit()
+        val next = recreated()
+        assertTrue(next.check is AuditCheck.Running)
+        next.verifyAudit()
+        env.finishVerifications()
+        env.finishAll()
+        assertTrue(next.check is AuditCheck.Untrusted)
+        assertEquals(listOf(AuditTab.ORGANIZATION), device.verified)
     }
 
     @Test

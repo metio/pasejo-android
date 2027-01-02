@@ -61,23 +61,25 @@ class AuditTest {
     private val intact = Result.success(AuditSummary(1, 1, 0, 250, null, null))
     private val word = { error: Throwable -> error::class.simpleName.orEmpty() }
 
+    private fun phrase(answer: Result<*>) = errorText(answer.exceptionOrNull()!!).let { (text, args) -> Phrase(text, args) }
+
     /** The check after a verification that answered with `answer` over `chain`. */
     private fun verified(chain: AuditChain, answer: Result<AuditSummary>): AuditChain {
         val running = AuditCheck.Running(chain.check)
-        return chain.copy(check = running).verified(running, answer, word)
+        return chain.copy(check = running).verified(running, answer)
     }
 
     @Test
     fun anOutageIsNoStatementAboutTheTrail() {
         val chain = verified(AuditChain(), outage)
-        assertEquals(AuditCheck.Interrupted("Network"), chain.check)
+        assertEquals(AuditCheck.Interrupted(phrase(outage)), chain.check)
         assertNull(chain.check.distrust)
     }
 
     @Test
     fun onlyASuccessTakesAFailedVerificationBack() {
         val untrusted = verified(AuditChain(), tampered)
-        assertEquals(AuditCheck.Untrusted("AuditFailed"), untrusted.check)
+        assertEquals(AuditCheck.Untrusted(phrase(tampered)), untrusted.check)
         assertEquals(untrusted.check, AuditCheck.Running(untrusted.check).distrust)
         assertEquals(untrusted.check, verified(untrusted, outage).check)
         val refused = verified(untrusted, Result.failure(MobileException.Audit(AuditRefusal.NOT_OFFERED)))
@@ -89,7 +91,7 @@ class AuditTest {
     @Test
     fun anAnswerNobodyWaitsForChangesNothing() {
         val waiting = AuditChain(AuditPages.Reading(null), AuditCheck.Running(AuditCheck.NotRun))
-        assertSame(waiting, waiting.verified(AuditCheck.Running(AuditCheck.NotRun), intact, word))
+        assertSame(waiting, waiting.verified(AuditCheck.Running(AuditCheck.NotRun), intact))
         assertSame(waiting, waiting.answered(AuditPages.Reading(null), AuditRead.FIRST, Result.failure(MobileException.Network("down")), word))
     }
 

@@ -85,7 +85,11 @@ sealed interface AuditPages {
     data class Unavailable(val why: AuditUnavailable) : AuditPages
 }
 
-/** What is known about a trail holding together, as a whole and never about single events. */
+/**
+ * What is known about a trail holding together, as a whole and never about
+ * single events. It outlives the screen and its language, so a problem is
+ * worded where it is shown.
+ */
 sealed interface AuditCheck {
     data object NotRun : AuditCheck
 
@@ -97,10 +101,10 @@ sealed interface AuditCheck {
     data class Verified(val summary: AuditSummary) : AuditCheck
 
     /** The verification ended without an answer about the trail, as in an outage. */
-    data class Interrupted(val problem: String) : AuditCheck
+    data class Interrupted(val problem: Phrase) : AuditCheck
 
     /** The trail failed verification, so its events cannot be trusted. */
-    data class Untrusted(val problem: String) : AuditCheck
+    data class Untrusted(val problem: Phrase) : AuditCheck
 }
 
 /** The failed verification that still stands: only a later one that succeeds takes it back. */
@@ -110,6 +114,12 @@ val AuditCheck.distrust: AuditCheck.Untrusted?
         is AuditCheck.Running -> before as? AuditCheck.Untrusted
         else -> null
     }
+
+/** What the verifications of the trails of [device] said; a check names nobody, so it stays while the stores are locked. */
+data class AuditChecks(val device: DeviceInterface, private val checks: Map<AuditTab, AuditCheck> = emptyMap()) {
+    fun of(tab: AuditTab): AuditCheck = checks[tab] ?: AuditCheck.NotRun
+    fun with(tab: AuditTab, check: AuditCheck) = copy(checks = checks + (tab to check))
+}
 
 /** One trail on the audit screen: the events read and what the last verification said. */
 data class AuditChain(val pages: AuditPages = AuditPages.Unread, val check: AuditCheck = AuditCheck.NotRun) {
@@ -141,23 +151,21 @@ data class AuditChain(val pages: AuditPages = AuditPages.Unread, val check: Audi
     }
 
     /** The trail once the verification [running] answered with `answer`. */
-    fun verified(running: AuditCheck.Running, answer: Result<AuditSummary>, describe: (Throwable) -> String): AuditChain {
+    fun verified(running: AuditCheck.Running, answer: Result<AuditSummary>): AuditChain {
         if (check !== running) return this
         return answer.fold(
             { copy(check = AuditCheck.Verified(it)) },
             { error ->
                 val refused = unavailable(error)
+                val problem = errorText(error).let { (text, args) -> Phrase(text, args) }
                 when {
-                    error is MobileException.AuditFailed -> copy(check = AuditCheck.Untrusted(describe(error)))
+                    error is MobileException.AuditFailed -> copy(check = AuditCheck.Untrusted(problem))
                     refused != null -> AuditChain(AuditPages.Unavailable(refused), running.distrust ?: AuditCheck.NotRun)
-                    else -> copy(check = running.distrust ?: AuditCheck.Interrupted(describe(error)))
+                    else -> copy(check = running.distrust ?: AuditCheck.Interrupted(problem))
                 }
             },
         )
     }
-
-    /** The trail without its events, which name people, devices and stores; what a verification said names nobody. */
-    fun withoutEvents(): AuditChain = copy(pages = AuditPages.Unread)
 }
 
 /** How many events one page reads. */
@@ -199,13 +207,14 @@ fun auditSummaryOf(verification: AuditVerification, tab: AuditTab) = AuditSummar
 
 /**
  * Reads one page of the trail of `tab` from the server, which records the
- * read in the trail itself. The first page of the organization's trail
- * also reads its offline-read periods, which may change the device state.
+ * read in the trail itself. The organization's offline-read periods, which
+ * may change the device state, are read with the first page and with any
+ * page while no events are `shown`, so events never stand without them.
  */
-fun DeviceInterface.readAudit(tab: AuditTab, read: AuditRead): AuditEvents {
+fun DeviceInterface.readAudit(tab: AuditTab, read: AuditRead, shown: AuditEvents?): AuditEvents {
     val since = read.since.toULong()
     val limit = AUDIT_PAGE.toUInt()
-    val periods = if (tab == AuditTab.ORGANIZATION && read == AuditRead.FIRST) offlineReadPeriods().map(::offlinePeriodOf) else emptyList()
+    val periods = if (tab == AuditTab.ORGANIZATION && (shown == null || read == AuditRead.FIRST)) offlineReadPeriods().map(::offlinePeriodOf) else emptyList()
     val page: AuditPageView = when (tab) {
         AuditTab.ORGANIZATION -> orgAuditPage(since, limit)
         AuditTab.ACCOUNT -> accountAuditPage(since, limit)
