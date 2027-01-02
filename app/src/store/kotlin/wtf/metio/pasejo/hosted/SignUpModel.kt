@@ -61,6 +61,14 @@ sealed interface SignUpUi {
      */
     data class Request(val note: String, val maxNote: Int, val problem: String?) : SignUpUi
 
+    /**
+     * The founding of the organization `name` was prepared and is not
+     * settled: the server may hold the organization already. Finishing it is
+     * safe to repeat and founds no second one. `problem` says why it did not
+     * finish.
+     */
+    data class FoundingWaits(val name: String, val problem: String?) : SignUpUi
+
     /** The organization exists; the passkeys store `store` holds the account passkey on this phone alone. */
     data class Done(val organization: String, val store: String) : SignUpUi
 }
@@ -161,6 +169,8 @@ class SignUpModel(
             founded != null -> SignUpUi.Done(founded!!, PASSKEYS)
             device == null -> SignUpUi.Explain(server, name, problem)
             device.pendingPasskeySignUp() != null -> SignUpUi.Pending(device.pendingPasskeySignUp()!!.expires.toLong(), problem)
+            // A founding waits also once the session ended, so it comes before the signed-in steps.
+            device.organization() == null && device.pendingFounding() != null -> SignUpUi.FoundingWaits(device.pendingFounding()!!, problem)
             device.signedIn() && device.organization() == null -> foundStep()
             created -> SignUpUi.Explain(server, name, problem)
             else -> SignUpUi.Explain(server, name, env.text(R.string.sign_up_blocked), blocked = true)
@@ -431,11 +441,39 @@ class SignUpModel(
         if (env.requests.busy || name.isBlank()) return
         val device = env.device ?: return render()
         organization = name.trim()
+        settleFounding(device) { device.beginFounding(organization) }
+    }
+
+    /** Finishes the founding kept in the device state, whose answer was lost or whose request was never sent. */
+    fun finishFounding() {
+        if (env.requests.busy) return
+        val device = env.device ?: return render()
+        val waiting = device.pendingFounding() ?: return render()
+        // A founding the server refuses leads back to the form with its name.
+        organization = waiting
+        settleFounding(device) { waiting }
+    }
+
+    /**
+     * Sends the founding that `prepare` names. The device state is saved
+     * before the request, so an app that ends after it finishes the same
+     * founding at the next start instead of founding a second organization;
+     * a save that fails sends nothing. The step that follows is read from
+     * the device and not from the error, since the core alone knows whether
+     * the founding still waits, and the phone may be in its organization
+     * although the save after the answer failed.
+     */
+    private fun settleFounding(device: DeviceInterface, prepare: () -> String) {
         problem = null
         busy(R.string.sign_up_founding)
-        env.background({ env.persisting { device.foundOrganization(organization) } }) { result ->
+        env.background({
+            val name = prepare()
+            env.save()
+            runCatching { env.persisting { device.finishFounding() } }.onFailure { if (device.organization() == null) throw it }
+            name
+        }) { result ->
             result.onSuccess {
-                founded = it.name
+                founded = it
                 // The next unlock opens the passkeys store and the new
                 // organization's stores with one authentication.
                 env.lock()

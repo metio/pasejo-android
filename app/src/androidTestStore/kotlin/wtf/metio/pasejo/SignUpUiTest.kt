@@ -31,6 +31,7 @@ import wtf.metio.pasejo.core.Founding
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.hosted.ExplainScreen
 import wtf.metio.pasejo.hosted.FoundScreen
+import wtf.metio.pasejo.hosted.FoundingWaitsScreen
 import wtf.metio.pasejo.hosted.RecoveryCodesScreen
 import wtf.metio.pasejo.hosted.RequestScreen
 import wtf.metio.pasejo.hosted.SignUpActivity
@@ -141,6 +142,31 @@ class SignUpUiTest {
         compose.onNodeWithTag("account-start-over").performClick()
         assertEquals(1, continued)
         assertEquals(1, startedOver)
+    }
+
+    @Test
+    fun aFoundingThatWaitsNamesTheOrganizationAndFinishesOrWaitsOn() {
+        var finished = 0
+        var later = 0
+        compose.setContent { PasejoTheme { FoundingWaitsScreen(SignUpUi.FoundingWaits("acme", "offline"), { finished++ }) { later++ } } }
+        compose.onNodeWithText(text(R.string.sign_up_founding_waits, "acme")).assertIsDisplayed()
+        compose.onNodeWithText("offline").assertIsDisplayed()
+        compose.onNodeWithTag("sign-up-organization").assertDoesNotExist()
+        compose.onNodeWithTag("sign-up-finish-founding").performScrollTo().performClick()
+        compose.onNodeWithTag("sign-up-later").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1 to 1, finished to later) }
+    }
+
+    @Test
+    fun anAccountWhoseFoundingWaitsNamesTheOrganization() {
+        var continued = 0
+        var startedOver = 0
+        val route = Route.Account("https://app.pasejo.org", pending = false, founding = "acme")
+        compose.setContent { PasejoTheme { AccountScreen(route, { continued++ }, {}) { startedOver++ } } }
+        compose.onNodeWithText(text(R.string.account_founding_waits, "acme", "https://app.pasejo.org")).assertIsDisplayed()
+        compose.onNodeWithTag("account-continue").performScrollTo().performClick()
+        compose.onNodeWithTag("account-start-over").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1 to 1, continued to startedOver) }
     }
 
     @Test

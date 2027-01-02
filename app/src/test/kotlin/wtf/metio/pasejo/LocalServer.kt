@@ -19,6 +19,7 @@ import java.security.SecureRandom
 import java.security.Signature
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
@@ -252,7 +253,7 @@ class LocalServer(binary: File, provider: OidcProvider, extra: String = "") : Au
 /**
  * Stands between a phone and `server`, as a server that lies would. It
  * passes every request on unchanged, and the answer to the list of
- * enrollments through [rewrite].
+ * enrollments through [rewrite]. It can also lose the answer to a founding.
  */
 class TamperingProxy(private val server: LocalServer) : AutoCloseable {
     private val http = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -261,6 +262,17 @@ class TamperingProxy(private val server: LocalServer) : AutoCloseable {
     /** What becomes of the listed enrollments. */
     @Volatile
     var rewrite: (JSONArray) -> Unit = {}
+
+    /** The status the server gave each request that founds an organization, in order. */
+    val foundings = CopyOnWriteArrayList<Int>()
+
+    /** Whether the answer to the next founding is lost on its way to the phone. */
+    @Volatile
+    var dropFounding = false
+
+    /** Runs once the server answered a founding, before the phone learns of it. */
+    @Volatile
+    var founded: () -> Unit = {}
 
     init {
         http.createContext("/", ::forward)
@@ -282,6 +294,15 @@ class TamperingProxy(private val server: LocalServer) : AutoCloseable {
         }
         val status = connection.responseCode
         var body = (if (status >= 400) connection.errorStream else connection.inputStream)?.use { it.readBytes() } ?: ByteArray(0)
+        if (exchange.requestMethod == "POST" && exchange.requestURI.path == "/v1/orgs") {
+            foundings += status
+            founded()
+            if (dropFounding) {
+                dropFounding = false
+                // Closing the exchange without an answer ends the connection.
+                return@use
+            }
+        }
         if (status == 200 && exchange.requestMethod == "GET" && exchange.requestURI.path.endsWith("/enrollments")) {
             val answer = JSONObject(body.decodeToString())
             rewrite(answer.getJSONArray("enrollments"))

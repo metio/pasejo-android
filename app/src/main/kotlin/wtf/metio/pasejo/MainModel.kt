@@ -142,13 +142,15 @@ sealed interface Route {
      * ([pending]), or the account has no organization yet. The sign-up
      * continues it. On a server that founds by invitation, [request] is
      * where the account's request for early access stands, and
-     * [mayRequest] says that the server offers one.
+     * [mayRequest] says that the server offers one. [founding] names the
+     * organization whose founding waits to be finished.
      */
     data class Account(
         val server: String,
         val pending: Boolean,
         val request: FoundingRequestState? = null,
         val mayRequest: Boolean = false,
+        val founding: String? = null,
     ) : Route
     /** Locked with a server device; [code] and [link] are what an approver types or scans while it waits. */
     data class Locked(val fingerprint: String, val code: String, val link: String, val command: String, val tier: Tier?) : Route
@@ -895,12 +897,15 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * Whether the device came from a sign-up that is not over: its passkey
      * waits for the account, or the account it signed in has no
-     * organization and nothing names one to join. Only a build with the
-     * sign-up creates such a device.
+     * organization and either a founding waits to be finished or nothing
+     * names an organization to join. The core joins none while a founding
+     * waits, so the founding comes before a managed or set-up organization.
+     * Only a build with the sign-up creates such a device.
      */
     private fun awaitsSignUp(device: DeviceInterface): Boolean = env.signUpAvailable && (
         device.pendingPasskeySignUp() != null ||
-            (device.signedIn() && device.organization() == null && env.managed.organization == null && env.setup.org.isEmpty())
+            (device.signedIn() && device.organization() == null &&
+                (device.pendingFounding() != null || (env.managed.organization == null && env.setup.org.isEmpty())))
         )
 
     /** Opens the sign-up, which continues a sign-up the device waits on. */
@@ -922,10 +927,12 @@ class MainModel(private val env: MainEnvironment, private val changed: (MainUi) 
     /**
      * The account of a sign-up that is not over, with what the server says
      * about its founding once asked. The device is asked once per sign-up
-     * visit; a failed answer leaves the route as it is without one.
+     * visit; a failed answer leaves the route as it is without one. While a
+     * founding waits, whether the account may found is not the question.
      */
     private fun accountRoute(device: DeviceInterface): Route {
         val pending = device.pendingPasskeySignUp() != null
+        device.pendingFounding()?.let { return Route.Account(device.serverUrl(), pending, founding = it) }
         val known = founding?.takeIf { it.first === device }
         if (known == null && !pending && device.signedIn()) foundingToAsk = device
         val answer = known?.second?.takeIf { it.mayFound == false }

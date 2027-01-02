@@ -309,7 +309,9 @@
     <string name="invalid_server_path">La dirección del servidor solo debe indicar el servidor, sin ruta ni consulta.</string>
     <string name="invalid_organization">La organización no es un identificador válido. Comprueba si tiene erratas.</string>
     <string name="invalid_genesis">La huella de la organización no es válida. Comprueba si tiene erratas.</string>
+    <string name="invalid_fingerprint_mismatch">La organización del servidor no es la que indica esta huella. No te has unido a ninguna. Comprueba la organización y la huella con un administrador.</string>
     <string name="invalid_other_organization">Este dispositivo ya pertenece a otra organización.</string>
+    <string name="invalid_organization_name">El nombre de la organización es demasiado largo. Elige uno más corto.</string>
     <string name="invalid_not_joined">Este dispositivo aún no se ha unido a ninguna organización.</string>
     <string name="invalid_not_approved">La organización aún no ha aprobado este dispositivo.</string>
     <string name="invalid_no_sign_in">No hay ningún inicio de sesión en curso. Vuelve a iniciar sesión.</string>
@@ -349,6 +351,7 @@
     <string name="restriction_min_client_version">Versión de pasejo más antigua permitida</string>
     <string name="restriction_min_client_version_description">La versión más antigua que puede leer valores, escrita como AAAA.M.D.</string>
     <string name="error_outdated">Esta organización usa un pasejo más reciente. Actualiza la app.</string>
+    <string name="error_server_outdated">Este servidor es demasiado antiguo para cambiar las claves de un almacén. Su operador tiene que actualizarlo. No se cambió nada.</string>
     <string name="policy_denied">%1$s %2$s</string>
     <string name="policy_forbidden">La política %1$s prohíbe esto.</string>
     <string name="policy_limit">La política %1$s permite como máximo %2$d segundos.</string>
@@ -467,6 +470,7 @@
     <string name="sign_up_registering">Creando la llave de acceso y la cuenta…</string>
     <string name="sign_up_confirming">Comprobando si la cuenta existe…</string>
     <string name="sign_up_founding">Creando la organización…</string>
+    <string name="sign_up_founding_waits">La creación de la organización %1$s no ha terminado. Puede que el servidor ya la tenga. Terminar no crea una segunda.</string>
     <string name="sign_up_no_passkeys">%1$s no permite crear cuentas con una llave de acceso desde esta app.</string>
     <string name="sign_up_not_written">No se pudo escribir el almacén passkeys, así que no se creó ninguna cuenta.</string>
     <string name="sign_up_pending">Hay una llave de acceso guardada que espera su cuenta. El servidor la acepta hasta las %1$s.</string>
@@ -482,6 +486,7 @@
     <string name="sign_up_found_subscription">Fundar una organización requiere una suscripción al servicio alojado. Todavía no se puede contratar desde la app.</string>
     <string name="sign_up_organization">Nombre de la organización</string>
     <string name="action_sign_up_found">Crear la organización</string>
+    <string name="action_sign_up_finish_founding">Terminar</string>
     <string name="action_later">Más tarde</string>
     <string name="sign_up_done_title">Listo</string>
     <string name="sign_up_done">%1$s existe, con este teléfono como su primer dispositivo. Desbloquea para abrir sus almacenes.</string>
@@ -493,6 +498,7 @@
     <string name="account_title">Tu cuenta</string>
     <string name="account_pending">Hay una llave de acceso para %1$s guardada que espera su cuenta.</string>
     <string name="account_no_organization">Tu cuenta en %1$s aún no tiene organización.</string>
+    <string name="account_founding_waits">La creación de la organización %1$s en %2$s no ha terminado. Puede que el servidor ya la tenga. Empezar de nuevo renuncia a ella en este teléfono.</string>
     <string name="founding_checking">Comprobando si tu cuenta puede crear una organización…</string>
     <string name="founding_forbidden">Este servidor no permite que tu cuenta cree organizaciones. Pide a un administrador de una organización existente que te añada, o al operador del servidor que te permita crear una.</string>
     <string name="founding_request_intro">Este servicio está en acceso anticipado: las organizaciones se crean por invitación. Solicita acceso anticipado y el operador permitirá que tu cuenta cree una.</string>
@@ -505,6 +511,9 @@
     <string name="founding_note_too_long">La nota puede tener como máximo %1$d caracteres.</string>
     <string name="founding_note_control">Escribe la nota en una sola línea, sin caracteres de control.</string>
     <string name="founding_no_requests">Este servidor no acepta solicitudes de acceso anticipado.</string>
+    <string name="founding_waiting">Este teléfono no ha terminado de crear una organización, así que no puede unirse a otra. Olvida el servidor para renunciar a aquella organización.</string>
+    <string name="founding_other_account">Otra cuenta empezó a crear esta organización. Inicia sesión con esa cuenta para terminar. No se envió nada.</string>
+    <string name="founding_clock_set_back">El reloj de este teléfono iba adelantado cuando empezaste a crear la organización, así que no se creó nada. Comprueba la fecha y la hora y créala de nuevo.</string>
     <string name="keys_files_unseal_description">Abre la clave de los archivos de almacén de este teléfono</string>
     <string name="keys_rotate_seal_description">Sella la nueva clave de archivos de almacén de este teléfono con tu bloqueo de pantalla</string>
     <string name="key_rotate">Sustituir clave</string>
@@ -825,4 +834,6 @@
     <string name="lost_invitation">El token de la invitación %1$s se descartó antes de que lo guardaras. Revoca la invitación y crea otra.</string>
     <string name="lost_scim">El token SCIM %1$s se descartó antes de que lo guardaras. Revócalo y crea otro.</string>
     <string name="lost_webhook">El secreto del webhook se descartó antes de que lo guardaras. Reemplaza el secreto.</string>
+    <string name="admin_rotating_device">Este teléfono no podría abrir las claves nuevas del almacén: su propia clave no es poscuántica o una política la excluye. No se cambió nada.</string>
+    <string name="admin_recovery_recipient">Las claves del almacén no se pueden cifrar para el destinatario de recuperación de la organización. No se cambió nada.</string>
 </resources>

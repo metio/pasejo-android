@@ -43,6 +43,7 @@ fun errorText(error: Throwable): Pair<Int, List<Any>> = when (error) {
     is MobileException.Password -> passwordRefusalText(error.refusal) to emptyList()
     is MobileException.Invalid -> invalidText(error.reason) to emptyList()
     is MobileException.Outdated -> R.string.error_outdated to emptyList()
+    is MobileException.ServerOutdated -> R.string.error_server_outdated to emptyList()
     is MobileException.Policy -> policyText(error.denial)
     is MobileException.Write -> writeRefusalText(error.refusal)
     is MobileException.Plan -> planRefusalText(error.refusal) to emptyList()
@@ -115,8 +116,13 @@ fun passkeyRefusalText(refusal: PasskeyRefusal): Int = when (refusal) {
     PasskeyRefusal.PRF_SYNTAX -> R.string.passkey_prf_syntax
 }
 
-/** Why a request for early access was refused. */
+/** Why founding an organization, or a request for early access to it, was refused. */
 fun foundingRefusalText(refusal: FoundingRefusal): Pair<Int, List<Any>> = when (refusal) {
+    FoundingRefusal.WAITING -> R.string.founding_waiting to emptyList()
+    FoundingRefusal.OTHER_ACCOUNT -> R.string.founding_other_account to emptyList()
+    FoundingRefusal.CLOCK_SET_BACK -> R.string.founding_clock_set_back to emptyList()
+    // The app finishes a founding only while one waits.
+    FoundingRefusal.NO_FOUNDING -> R.string.error_unexpected to emptyList()
     FoundingRefusal.NO_REQUESTS -> R.string.founding_no_requests to emptyList()
     FoundingRefusal.NOTE_TOO_LONG -> R.string.founding_note_too_long to listOf(maxFoundingNote().toInt())
     FoundingRefusal.NOTE_CONTROL_CHARACTER -> R.string.founding_note_control to emptyList()
@@ -138,6 +144,8 @@ fun adminRefusalText(refusal: AdminRefusal): Int = when (refusal) {
     is AdminRefusal.NotPending -> R.string.admin_not_pending
     is AdminRefusal.NotMember -> R.string.admin_not_member
     is AdminRefusal.Attestation -> R.string.admin_attestation
+    AdminRefusal.RotatingDevice -> R.string.admin_rotating_device
+    AdminRefusal.RecoveryRecipient -> R.string.admin_recovery_recipient
     else -> R.string.admin_refused
 }
 
@@ -167,7 +175,9 @@ fun invalidText(reason: InvalidReason): Int = when (reason) {
     InvalidReason.SERVER_WITH_PATH -> R.string.invalid_server_path
     InvalidReason.NOT_AN_IDENTIFIER -> R.string.invalid_organization
     InvalidReason.NOT_A_FINGERPRINT -> R.string.invalid_genesis
+    InvalidReason.FINGERPRINT_MISMATCH -> R.string.invalid_fingerprint_mismatch
     InvalidReason.OTHER_ORGANIZATION -> R.string.invalid_other_organization
+    InvalidReason.ORGANIZATION_NAME -> R.string.invalid_organization_name
     InvalidReason.NOT_JOINED -> R.string.invalid_not_joined
     InvalidReason.NOT_APPROVED -> R.string.invalid_not_approved
     InvalidReason.NO_SIGN_IN -> R.string.invalid_no_sign_in
@@ -179,7 +189,9 @@ fun invalidText(reason: InvalidReason): Int = when (reason) {
     InvalidReason.EPOCH_KEYS -> R.string.invalid_store_epoch_keys
     InvalidReason.APP_LINKS, InvalidReason.NOT_A_HOST_NAME -> R.string.invalid_app_links
     // The core never refuses a request of this app for these reasons: it asks for nothing unsupported, redeems no invitation and sets no recovery recipient.
-    InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.NOT_A_RECIPIENT_KEY -> R.string.error_unexpected
+    InvalidReason.UNSUPPORTED, InvalidReason.INVITATION_UNUSABLE, InvalidReason.INVITATION_FOR_OTHER_ORGANIZATION,
+    InvalidReason.NOT_A_RECIPIENT_KEY,
+    -> R.string.error_unexpected
 }
 
 /**

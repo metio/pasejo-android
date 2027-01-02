@@ -48,6 +48,7 @@ import wtf.metio.pasejo.core.DeviceTier
 import wtf.metio.pasejo.core.DomainVerifier
 import wtf.metio.pasejo.core.Enrollment
 import wtf.metio.pasejo.core.Founding
+import wtf.metio.pasejo.core.FoundingRefusal
 import wtf.metio.pasejo.core.FoundingRequestState
 import wtf.metio.pasejo.core.FileConflict
 import wtf.metio.pasejo.core.FileRecipient
@@ -72,6 +73,7 @@ import wtf.metio.pasejo.core.QueryResult
 import wtf.metio.pasejo.core.RecoveredStore
 import wtf.metio.pasejo.core.SaveOutcome
 import wtf.metio.pasejo.core.ServerInfo
+import wtf.metio.pasejo.core.ServerStatus
 import wtf.metio.pasejo.core.StoreChange
 import wtf.metio.pasejo.core.StoreGrants
 import wtf.metio.pasejo.core.StoreRoleKind
@@ -300,14 +302,16 @@ class FakeDevice : DeviceInterface {
     override fun fingerprint() = FAKE_FINGERPRINT.also { call("fingerprint") }
     override fun finishSignIn(redirect: String) = call("finishSignIn")
     /**
-     * Joins as the core does: a device pinned to another organization is
-     * refused, and the organization is pinned only once the server knows
-     * the device, so a failed join leaves the device as it was.
+     * Joins as the core does: a device pinned to another organization, or
+     * with a founding that waits, is refused, and the organization is
+     * pinned only once the server knows the device, so a failed join leaves
+     * the device as it was.
      */
     override fun join(org: String, genesis: String): Enrollment {
         call("join")
         joins++
         if (organization != null && organization != org) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
+        if (waitingFounding != null) throw MobileException.Founding(FoundingRefusal.WAITING)
         joinError?.let { throw it }
         val enrolled = enrollment ?: Enrollment(pending = true, active = false)
         enrollment = enrolled
@@ -354,7 +358,30 @@ class FakeDevice : DeviceInterface {
         unlocked = true
         return stores()
     }
-    override fun foundOrganization(name: String): OrgInfo = unused()
+    /** The name of the founding that waits to be finished, which the device state holds. */
+    var waitingFounding: String? = null
+
+    /** What the next calls of [finishFounding] throw, in order; without one left the founding succeeds. */
+    val finishErrors = ArrayDeque<Throwable>()
+    override fun beginFounding(name: String): String {
+        if (organization != null) throw MobileException.Invalid(InvalidReason.OTHER_ORGANIZATION)
+        return waitingFounding ?: name.trim().also { waitingFounding = it }
+    }
+    override fun pendingFounding(): String? = waitingFounding
+
+    /** As in the core, a refusal for good and a clock that was set back give the founding up, and any other failure keeps it. */
+    override fun finishFounding(): OrgInfo {
+        val name = waitingFounding ?: throw MobileException.Founding(FoundingRefusal.NO_FOUNDING)
+        finishErrors.removeFirstOrNull()?.let { error ->
+            val over = error is MobileException.Refused || error is MobileException.Plan || error is MobileException.Policy ||
+                (error is MobileException.Founding && error.refusal == FoundingRefusal.CLOCK_SET_BACK)
+            if (over) waitingFounding = null
+            throw error
+        }
+        waitingFounding = null
+        organization = "org-1"
+        return OrgInfo(name, active = true, offlineReads = false)
+    }
 
     /** What the server says about the account founding an organization; it does not say. */
     var founding = Founding(mayFound = null, request = null, inviteOnly = false, mayRequest = false)
@@ -536,6 +563,7 @@ class FakeDevice : DeviceInterface {
     override fun createStore(label: String): StoreView = unused()
     override fun decideReview(review: String, holder: GrantHolder, decision: ReviewDecision): ReviewView = unused()
     override fun emergencySignIn(userVerified: Boolean): ULong = unused()
+    override fun genesis(): String? = unused()
     override fun exportOrg(sink: ArchiveSink): ArchiveExport = unused()
     override fun invitations(): List<InvitationView> = admin("invitations") { invitationList.toList() }
     override fun joinWithInvitation(org: String, genesis: String, invitation: String): Enrollment = unused()
@@ -577,6 +605,7 @@ class FakeDevice : DeviceInterface {
     override fun webhook(): WebhookView? = admin("webhook") { hook }
     override fun recoverOrg(identity: ByteArray): List<RecoveredStore> = unused()
     override fun workloadNotices(change: OrgChange): List<WorkloadNotice> = unused()
+    override fun status(): ServerStatus = unused()
     override fun startSignIn(redirectUri: String) = "https://pasejo.example/auth".also { call("startSignIn") }
     override fun state() = state.also { call("state") }
     override fun stores() = listOf(teamStore.copy(secrets = names.toList(), otp = otp.toList(), writable = writable && !offline)).also { call("stores") }
